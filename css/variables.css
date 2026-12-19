@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@300;400;500;600&family=Montserrat:wght@400;500;600;700&family=Outfit:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700&family=Outfit:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 
 html {
   background: transparent !important;
@@ -52,6 +52,20 @@ html {
   --status-success: #43d17a;
   --status-warning: #ffb340;
   --status-error: #ff6961;
+  --header-bg: rgba(10, 10, 14, 0.42);
+  --header-border: rgba(255, 255, 255, 0.06);
+  --header-text-color: #f5f5f7;
+  --header-text-dim: rgba(245, 245, 247, 0.62);
+  --sidebar-bg: rgba(12, 13, 19, 0.94);
+  --sidebar-text-color: #f5f5f7;
+  --sidebar-text-dim: rgba(245, 245, 247, 0.62);
+  --control-bg: rgba(255, 255, 255, 0.06);
+  --control-hover-bg: rgba(255, 255, 255, 0.12);
+  --control-border: rgba(255, 255, 255, 0.12);
+  --card-highlight: rgba(255, 255, 255, 0.07);
+  --radius-card: 16px;
+  --radius-control: 11px;
+  --wallpaper-blur: 0px;
 }
 
 .theme-dark-glass {
@@ -92,6 +106,20 @@ html {
   --status-success: #18753b;
   --status-warning: #925400;
   --status-error: #bd2c26;
+  --header-bg: rgba(255, 242, 255, 0.56);
+  --header-border: rgba(44, 14, 58, 0.08);
+  --header-text-color: #2c0e3a;
+  --header-text-dim: rgba(44, 14, 58, 0.64);
+  --sidebar-bg: rgba(255, 246, 255, 0.90);
+  --sidebar-text-color: #2c0e3a;
+  --sidebar-text-dim: rgba(44, 14, 58, 0.64);
+  --control-bg: rgba(44, 14, 58, 0.06);
+  --control-hover-bg: rgba(44, 14, 58, 0.12);
+  --control-border: rgba(44, 14, 58, 0.14);
+  --card-highlight: rgba(255, 255, 255, 0.62);
+  --on-accent: #ffffff;
+  --play-main-color: #ffffff;
+  --primary-btn-color: #ffffff;
 }
 
 .theme-silver-matrix {
@@ -128,6 +156,20 @@ html {
   --status-success: #146c35;
   --status-warning: #875000;
   --status-error: #b52b25;
+  --header-bg: rgba(242, 242, 247, 0.62);
+  --header-border: rgba(28, 28, 30, 0.10);
+  --header-text-color: #1c1c1e;
+  --header-text-dim: rgba(28, 28, 30, 0.62);
+  --sidebar-bg: rgba(242, 243, 248, 0.92);
+  --sidebar-text-color: #1c1c1e;
+  --sidebar-text-dim: rgba(28, 28, 30, 0.62);
+  --control-bg: rgba(28, 28, 30, 0.06);
+  --control-hover-bg: rgba(28, 28, 30, 0.12);
+  --control-border: rgba(28, 28, 30, 0.15);
+  --card-highlight: rgba(255, 255, 255, 0.68);
+  --on-accent: #ffffff;
+  --play-main-color: #ffffff;
+  --primary-btn-color: #ffffff;
 }
 
 * {

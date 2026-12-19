@@ -32,5 +32,7 @@
 @import './css/views/library-redesign.css';
 @import './css/views/home-recommendations.css';
 @import './css/effects/theme-builder.css';
+@import './css/views/studio-redesign.css';
 @import './css/components/misc.css';
+@import './css/components/ui-polish.css';
 @import './css/components/runtime-pwa.css';

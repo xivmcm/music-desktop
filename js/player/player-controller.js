@@ -480,7 +480,7 @@
   }
 
   function maybeCommitQualifiedPlay() {
-    const track = playlist[currentTrackIndex];
+    const track = activePlayingTrack || playlist[currentTrackIndex];
     const player = getAudioPlayer();
     if (!track || playCountSession.counted || playCountSession.trackId !== track.id) return;
 
@@ -504,7 +504,9 @@
 
   async function syncStatsWithCloud() {
     if (typeof window === 'undefined') return;
-    const token = localStorage.getItem('token') || (window.currentUser && window.currentUser.token);
+    const token = (typeof localStorage !== 'undefined' && (localStorage.getItem('auth_token') || localStorage.getItem('token'))) ||
+      window.token ||
+      (window.currentUser && window.currentUser.token);
     if (!token) return;
 
     try {
@@ -610,7 +612,7 @@
     }
 
     updateMediaSessionPlaybackState(isPlaying);
-    updateNativeMediaControls(playlist[currentTrackIndex], isPlaying);
+    updateNativeMediaControls(activePlayingTrack || playlist[currentTrackIndex], isPlaying);
     updateCoverPlayButtons();
   }
 
@@ -1177,7 +1179,7 @@
         if (typeof e.preventDefault === 'function') e.preventDefault();
         if (typeof e.stopPropagation === 'function') e.stopPropagation();
       }
-      const track = playlist[currentTrackIndex];
+      const track = activePlayingTrack || playlist[currentTrackIndex];
       if (!track) return;
       if (typeof window !== 'undefined' && typeof window.toggleLike === 'function') {
         window.toggleLike(e, track);
@@ -1210,10 +1212,14 @@
 
       progressSlider.addEventListener('input', () => {
         isSeeking = true;
+        const pct = Math.max(0, Math.min(100, parseFloat(progressSlider.value) || 0));
+        if (progressSlider.style && typeof progressSlider.style.setProperty === 'function') {
+          progressSlider.style.setProperty('--range-progress', `${pct}%`);
+        }
         const player = getAudioPlayer();
         const duration = currentTrackDuration || (player ? player.duration : 0) || 0;
         if (currentTimeText) {
-          currentTimeText.textContent = _formatTime((parseFloat(progressSlider.value) / 100) * duration);
+          currentTimeText.textContent = _formatTime((pct / 100) * duration);
         }
       });
 
@@ -1243,10 +1249,18 @@
     }
 
     if (volumeSlider) {
+      const syncVolumeVisual = () => {
+        const pct = Math.max(0, Math.min(100, parseFloat(volumeSlider.value) || 0));
+        if (volumeSlider.style && typeof volumeSlider.style.setProperty === 'function') {
+          volumeSlider.style.setProperty('--range-progress', `${pct}%`);
+        }
+      };
+      syncVolumeVisual();
       volumeSlider.addEventListener('input', () => {
         const player = getAudioPlayer();
         const vol = volumeSlider.value / 100;
         if (player) player.volume = vol;
+        syncVolumeVisual();
         if (typeof localStorage !== 'undefined') {
           localStorage.setItem('gp_volume', vol);
         }
@@ -1271,7 +1285,7 @@
       player.addEventListener('loadedmetadata', () => {
         clearTimeout(trackLoadTimeout);
         if (progressSlider) progressSlider.max = 100;
-        const curTrack = playlist[currentTrackIndex];
+        const curTrack = activePlayingTrack || playlist[currentTrackIndex];
         if (curTrack) {
           updateNativeMediaControls(curTrack, !player.paused);
         }
@@ -1279,8 +1293,8 @@
         if (typeof applyEffects === 'function') applyEffects();
       });
 
-      player.addEventListener('onerror', () => {
-        handleTrackLoadError("Audio element fired onerror event");
+      player.addEventListener('error', () => {
+        handleTrackLoadError("Audio element fired error event");
       });
 
       player.addEventListener('timeupdate', () => {
@@ -1295,23 +1309,32 @@
         if (currentTimeText) currentTimeText.textContent = _formatTime(current);
 
         if (duration > 0) {
+          const pct = Math.max(0, Math.min(100, (current / duration) * 100));
           if (totalTimeText) totalTimeText.textContent = _formatTime(duration);
           if (progressSlider) {
             progressSlider.max = 100;
-            progressSlider.value = (current / duration) * 100;
+            progressSlider.value = pct;
+            if (progressSlider.style && typeof progressSlider.style.setProperty === 'function') {
+              progressSlider.style.setProperty('--range-progress', `${pct}%`);
+            }
           }
           if (miniProgressBar) {
-            miniProgressBar.style.width = `${(current / duration) * 100}%`;
+            miniProgressBar.style.width = `${pct}%`;
           }
           const mobileProgressFill = document.getElementById('mobile-mini-progress-fill');
           if (mobileProgressFill) {
-            mobileProgressFill.style.width = `${(current / duration) * 100}%`;
+            mobileProgressFill.style.width = `${pct}%`;
           }
           if (miniProgressSlider && (!miniProgressSlider.matches || !miniProgressSlider.matches(':active'))) {
-            miniProgressSlider.value = (current / duration) * 100;
+            miniProgressSlider.value = pct;
           }
         } else {
-          if (progressSlider) progressSlider.value = 0;
+          if (progressSlider) {
+            progressSlider.value = 0;
+            if (progressSlider.style && typeof progressSlider.style.setProperty === 'function') {
+              progressSlider.style.setProperty('--range-progress', '0%');
+            }
+          }
           if (miniProgressBar) miniProgressBar.style.width = '0%';
           const mobileProgressFill = document.getElementById('mobile-mini-progress-fill');
           if (mobileProgressFill) mobileProgressFill.style.width = '0%';
@@ -1326,7 +1349,7 @@
             lastPlaybackTimestamp = perfNow;
             if (deltaSec > 0 && deltaSec < 2) {
               recordListeningSeconds(deltaSec);
-              const track = playlist[currentTrackIndex];
+              const track = activePlayingTrack || playlist[currentTrackIndex];
               if (track) {
                 if (playCountSession.trackId !== track.id) {
                   resetPlayCountSession(track);
@@ -1352,7 +1375,7 @@
         if (isRepeat) {
           currentSeekOffset = 0;
           player.currentTime = 0;
-          const curTrack = playlist[currentTrackIndex];
+          const curTrack = activePlayingTrack || playlist[currentTrackIndex];
           if (curTrack) {
             // Crucial: reset session so every repeat loop qualifies and counts as a new play!
             resetPlayCountSession(curTrack);
@@ -1385,7 +1408,7 @@
 
       player.addEventListener('play', () => {
         lastPlaybackTimestamp = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-        const curTrack = playlist[currentTrackIndex];
+        const curTrack = activePlayingTrack || playlist[currentTrackIndex];
         updateMediaSessionPlaybackState(true);
         updateMediaSessionPositionState();
         if (curTrack) {
@@ -1410,7 +1433,7 @@
 
       player.addEventListener('pause', () => {
         lastPlaybackTimestamp = 0;
-        const curTrack = playlist[currentTrackIndex];
+        const curTrack = activePlayingTrack || playlist[currentTrackIndex];
         updateMediaSessionPlaybackState(false);
         updateMediaSessionPositionState();
         if (curTrack) {

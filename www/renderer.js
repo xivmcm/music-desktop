@@ -1,5 +1,5 @@
 const isElectron = Boolean(window.electronAPI);
-const APP_VERSION = '1.20.15';
+const APP_VERSION = '1.21.0';
 window.APP_VERSION = APP_VERSION;
 if (typeof document !== 'undefined') {
   const syncVersionBadges = () => {
@@ -649,6 +649,10 @@ const DirectSoundCloudEngine = {
   },
 
   async getAlbums(query = 'album phonk trap hits', limit = 10) {
+    // SoundCloud api-v2 blocks browser CORS in non-Electron web builds; skip cleanly to avoid console errors
+    if (!isElectron && typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http')) {
+      return [];
+    }
     let attempts = 0;
     while (attempts < SC_CLIENT_IDS.length + 1) {
       try {
@@ -1076,6 +1080,9 @@ if (savedVolume !== null) {
   audioPlayer.volume = 0.8;
   volumeSlider.value = 80;
 }
+if (volumeSlider && volumeSlider.style && typeof volumeSlider.style.setProperty === 'function') {
+  volumeSlider.style.setProperty('--range-progress', `${volumeSlider.value}%`);
+}
 
 // Auto-Updater UI bindings
 const updateBanner = document.getElementById('update-banner');
@@ -1198,7 +1205,8 @@ function sendDiscordPresence() {
     return;
   }
 
-  if (currentTrackIndex === -1 || !playlist[currentTrackIndex]) {
+  const track = window.activePlayingTrack || playlist[currentTrackIndex];
+  if (!track) {
     window.electronAPI.updatePresence({
       title: 'Not Playing',
       artist: 'Выберите трек для воспроизведения',
@@ -1206,9 +1214,6 @@ function sendDiscordPresence() {
     });
     return;
   }
-
-  const track = playlist[currentTrackIndex];
-  if (!track) return;
 
   const isPaused = audioPlayer.paused;
   const position = audioPlayer.currentTime;
@@ -1268,9 +1273,10 @@ if (localStorage.getItem('gp_dynamic_cover') === 'true') {
 function updateActiveTab(viewName) {
   // Clear home carousel timer if switching away from home
   if (viewName !== 'home') {
-    if (typeof carouselTimer !== 'undefined' && carouselTimer) {
-      clearInterval(carouselTimer);
-      carouselTimer = null;
+    if (window.GP?.Views?.Home?.stopCarouselTimer) {
+      window.GP.Views.Home.stopCarouselTimer();
+    } else if (typeof window.stopCarouselTimer === 'function') {
+      window.stopCarouselTimer();
     }
   }
 
@@ -1450,7 +1456,7 @@ async function executeTrackDownload(track, mode = 'original', presetOverride = n
 }
 
 function openTrackDownloadModal(trackObj) {
-  const track = trackObj || playlist[currentTrackIndex];
+  const track = trackObj || window.activePlayingTrack || playlist[currentTrackIndex];
   if (!track) {
     showToastNotification('Нет активного трека для скачивания', 'warning');
     return;
@@ -1543,7 +1549,7 @@ function openTrackDownloadModal(trackObj) {
 
 async function downloadCurrentTrack(trackObj, mode = null) {
   if (mode === 'original' || mode === 'remix') {
-    return executeTrackDownload(trackObj || playlist[currentTrackIndex], mode);
+    return executeTrackDownload(trackObj || window.activePlayingTrack || playlist[currentTrackIndex], mode);
   }
   openTrackDownloadModal(trackObj);
 }

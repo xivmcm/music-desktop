@@ -1,0 +1,724 @@
+/* ==========================================================================
+   GlassPlayer UI Polish, Adaptive Surfaces, Layout Fixes & Smooth Motion
+   Resolves viewport pinning, contrast bugs, card metadata wrapping, carousel
+   overlap, collapsed volume slider, invisible checked toggles, and animations.
+   ========================================================================== */
+
+/* 1. Browser Surfaces & Viewport Pinning */
+html,
+body {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent-color, #ffffff) 32%, transparent);
+  color: var(--text-color, #ffffff);
+}
+
+.container {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.main-layout-wrapper {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.content-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+  scrollbar-gutter: stable;
+}
+
+/* Theme-Aware Custom Scrollbars */
+.content-area::-webkit-scrollbar,
+.friend-activity-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.content-area::-webkit-scrollbar-thumb,
+.friend-activity-list::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-color, #ffffff) 14%, transparent);
+  border-radius: 999px;
+}
+
+.content-area::-webkit-scrollbar-thumb:hover,
+.friend-activity-list::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-color, #ffffff) 26%, transparent);
+}
+
+/* Wallpaper Blur Layering (scale avoids transparent edge bleed when blurred) */
+body::before {
+  filter: blur(var(--wallpaper-blur, 0px));
+  transform: scale(1.04);
+}
+
+.bg-video {
+  filter: blur(var(--wallpaper-blur, 0px)) brightness(0.92) contrast(1.04);
+  transform: scale(1.04);
+}
+
+/* 2. Unified Adaptive Titlebar, Header & Sidebar */
+.titlebar {
+  background: var(--header-bg, var(--panel-bg, rgba(0, 0, 0, 0.22)));
+  border-bottom: var(--border-width, 1px) solid var(--header-border, var(--card-border));
+  color: var(--header-text-color, var(--text-color));
+  backdrop-filter: var(--glass-filter, var(--blur-value));
+  -webkit-backdrop-filter: var(--glass-filter, var(--blur-value));
+  flex-shrink: 0;
+}
+
+.titlebar .title {
+  color: var(--header-text-dim, var(--text-dim));
+}
+
+.titlebar .control-btn {
+  color: var(--header-text-dim, var(--text-dim));
+}
+
+.titlebar .control-btn:hover {
+  background: var(--control-hover-bg, rgba(255, 255, 255, 0.1));
+  color: var(--header-text-color, var(--text-color));
+}
+
+.search-header {
+  padding: 14px 24px;
+  background: var(--header-bg, var(--panel-bg, rgba(0, 0, 0, 0.16)));
+  border-bottom: var(--border-width, 1px) solid var(--header-border, var(--card-border));
+  backdrop-filter: var(--glass-filter, var(--blur-value));
+  -webkit-backdrop-filter: var(--glass-filter, var(--blur-value));
+  flex-shrink: 0;
+  --text-color: var(--header-text-color, var(--surface-text-color));
+  --text-dim: var(--header-text-dim, var(--surface-text-dim));
+}
+
+body.header-style-blend .titlebar,
+body.header-style-blend .search-header {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.nav-arrow-btn {
+  background: var(--control-bg, var(--card-bg));
+  border-color: var(--control-border, var(--card-border));
+  color: var(--header-text-color, var(--text-color));
+  border-radius: var(--radius-control, 10px);
+}
+
+.nav-arrow-btn svg {
+  color: var(--header-text-color, var(--text-color));
+}
+
+.nav-arrow-btn:disabled {
+  opacity: 0.36;
+  background: var(--control-bg, rgba(255, 255, 255, 0.04));
+  border-color: var(--control-border, rgba(255, 255, 255, 0.08));
+}
+
+.search-box {
+  background: var(--card-bg);
+  border: var(--border-width, 1px) solid var(--card-border);
+  box-shadow: inset 0 1px 0 var(--card-highlight, rgba(255, 255, 255, 0.08));
+  --text-color: var(--surface-text-color);
+  --text-dim: var(--surface-text-dim);
+}
+
+.search-box input {
+  color: var(--surface-text-color, var(--text-color));
+  font-weight: 400;
+}
+
+.search-box input::placeholder {
+  color: var(--surface-text-dim, var(--text-dim));
+  opacity: 0.85;
+}
+
+.profile-btn,
+.settings-btn,
+.friend-activity-toggle-btn {
+  background: var(--control-bg, rgba(255, 255, 255, 0.06)) !important;
+  border: var(--border-width, 1px) solid var(--control-border, var(--card-border)) !important;
+  color: var(--header-text-color, var(--text-color)) !important;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.profile-btn:hover,
+.settings-btn:hover,
+.friend-activity-toggle-btn:hover {
+  background: var(--control-hover-bg, var(--card-hover-bg)) !important;
+  border-color: var(--accent-color) !important;
+  color: var(--header-text-color, var(--text-color)) !important;
+  transform: translateY(-1px);
+}
+
+.profile-btn svg,
+.settings-btn svg,
+.friend-activity-toggle-btn svg {
+  color: var(--header-text-dim, var(--text-dim));
+}
+
+/* Sidebar High-Legibility Frosted Glass (Prevents text bleed-through) */
+.sidebar {
+  background: var(--sidebar-bg, rgba(12, 13, 18, 0.94));
+  backdrop-filter: blur(44px) saturate(180%);
+  -webkit-backdrop-filter: blur(44px) saturate(180%);
+  border-right: var(--border-width, 1px) solid var(--card-border);
+  box-shadow: 18px 0 48px rgba(0, 0, 0, 0.42), inset -1px 0 0 var(--card-highlight, rgba(255, 255, 255, 0.06));
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  --text-color: var(--sidebar-text-color, var(--text-color));
+  --text-dim: var(--sidebar-text-dim, var(--text-dim));
+}
+
+.app-version-badge {
+  -webkit-text-fill-color: var(--surface-text-color, var(--text-color));
+  color: var(--surface-text-color, var(--text-color));
+  background: var(--control-bg, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--control-border, rgba(255, 255, 255, 0.14));
+}
+
+.sidebar-logo {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: var(--sidebar-text-color, var(--text-color));
+  color: var(--sidebar-text-color, var(--text-color));
+  letter-spacing: 2.5px;
+}
+
+.sidebar .app-version-badge {
+  -webkit-text-fill-color: var(--sidebar-text-dim, var(--text-dim));
+  color: var(--sidebar-text-dim, var(--text-dim));
+  background: var(--control-bg, rgba(255, 255, 255, 0.08));
+  border-color: var(--control-border, rgba(255, 255, 255, 0.14));
+}
+
+.sidebar-btn {
+  border-radius: var(--radius-control, 12px);
+  color: var(--sidebar-text-dim, var(--text-dim));
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.sidebar-btn:hover {
+  background: var(--control-hover-bg, rgba(255, 255, 255, 0.08));
+  border-color: var(--control-border, rgba(255, 255, 255, 0.12));
+  color: var(--sidebar-text-color, var(--text-color));
+  transform: translateX(3px);
+}
+
+.sidebar-btn.active {
+  background: color-mix(in srgb, var(--accent-color) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent-color) 36%, transparent);
+  color: var(--sidebar-text-color, var(--text-color));
+}
+
+/* Refine bottom ambient orb so it never looks like a harsh solid white blob */
+.liquid-sphere {
+  width: 72px;
+  height: 72px;
+  opacity: 0.24;
+  background: radial-gradient(circle at 35% 35%, var(--accent-color), transparent 72%);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--accent-color) 28%, transparent);
+  filter: blur(6px);
+}
+
+/* 3. Fix Toggle Switches (No more white knob on white track!) */
+.slider {
+  background-color: var(--control-bg, rgba(255, 255, 255, 0.14));
+  border: 1px solid var(--control-border, rgba(255, 255, 255, 0.2));
+  transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease;
+}
+
+.slider:before {
+  background-color: var(--surface-text-color, var(--text-color, #ffffff));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.22s ease;
+}
+
+input:checked + .slider {
+  background-color: var(--accent-color, #30d158);
+  border-color: var(--accent-color, #30d158);
+}
+
+input:checked + .slider:before {
+  background-color: var(--on-accent, #0b0b0f);
+  transform: translateX(18px);
+}
+
+/* Fix Auth Primary Button Contrast on All Themes */
+.auth-action-btn {
+  background: var(--primary-btn-bg, var(--accent-color, #ffffff));
+  color: var(--primary-btn-color, var(--on-accent, #0b0b0f));
+  border-radius: var(--radius-control, 12px);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+
+.auth-action-btn:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.glass-auth-container,
+.profile-dashboard-card,
+.friend-profile-banner {
+  background: var(--card-bg);
+  border: var(--border-width, 1px) solid var(--card-border);
+  border-radius: var(--radius-card, 16px);
+  backdrop-filter: var(--glass-filter, var(--blur-value));
+  -webkit-backdrop-filter: var(--glass-filter, var(--blur-value));
+  --text-color: var(--surface-text-color);
+  --text-dim: var(--surface-text-dim);
+}
+
+.profile-action-btn {
+  background: var(--control-bg, rgba(255, 255, 255, 0.06));
+  border-color: var(--control-border, var(--card-border));
+  color: var(--surface-text-color, var(--text-color));
+}
+
+.profile-action-btn:hover {
+  background: var(--control-hover-bg);
+  border-color: var(--accent-color);
+}
+
+.auth-form-group input {
+  background: var(--control-bg);
+  border-color: var(--control-border);
+  color: var(--surface-text-color, var(--text-color));
+}
+
+/* 4. Hero Carousel Banner — Seamless Edge-to-Edge Ambient Wash & Zero Arrow Overlap */
+.carousel-banner-section {
+  padding: 0;
+  border-radius: calc(var(--radius-card, 16px) + 2px);
+  background: var(--card-bg);
+  border: var(--border-width, 1px) solid var(--card-border);
+  box-shadow: var(--card-shadow, 0 14px 40px rgba(0, 0, 0, 0.22)), inset 0 1px 0 var(--card-highlight, rgba(255, 255, 255, 0.08));
+}
+
+.carousel-slide {
+  border-radius: 0;
+  min-height: 176px;
+  padding: 20px 60px 38px;
+}
+
+.carousel-slide::after {
+  inset: -16px -16px -16px 30%;
+  opacity: 0.26;
+  filter: blur(26px) saturate(1.25);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.72) 45%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.72) 45%, #000 100%);
+}
+
+.carousel-slide-content {
+  max-width: 100%;
+  width: 100%;
+  padding: 0;
+  gap: 20px;
+  min-height: 118px;
+}
+
+.carousel-dots-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  margin-top: 0;
+  z-index: 5;
+}
+
+.carousel-cover {
+  width: 112px;
+  height: 112px;
+  border-radius: var(--radius-control, 12px);
+  flex-shrink: 0;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.carousel-banner-section:hover .carousel-cover {
+  transform: scale(1.03);
+}
+
+.carousel-wrapper {
+  transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.carousel-nav-btn {
+  width: 34px;
+  height: 34px;
+  background: var(--control-bg, var(--card-bg));
+  border-color: var(--control-border, var(--card-border));
+  color: var(--surface-text-color, var(--text-color));
+}
+
+.carousel-nav-btn.prev {
+  left: 14px;
+}
+
+.carousel-nav-btn.next {
+  right: 14px;
+}
+
+.carousel-nav-btn:hover {
+  background: var(--control-hover-bg);
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+  transform: translateY(-50%) scale(1.06);
+}
+
+.carousel-icon-btn {
+  background: var(--control-bg);
+  border-color: var(--control-border);
+  color: var(--surface-text-color, var(--text-color));
+}
+
+/* 5. Horizontal Track Cards — Zero Play-Count Wrapping & Smooth Hover Lift */
+.scroller-container {
+  padding: 6px 48px 16px 4px;
+  gap: 14px;
+}
+
+.scroll-chevron {
+  right: 4px;
+  background: var(--surface-elevated, var(--card-bg));
+  border-color: var(--control-border, var(--card-border));
+  color: var(--surface-text-color, var(--text-color));
+}
+
+.scroll-chevron.prev {
+  left: 4px;
+}
+
+.track-card-horizontal {
+  flex: 0 0 336px;
+  width: 336px;
+  padding: 11px 12px;
+  border-radius: var(--radius-card, 16px);
+  background: var(--card-bg);
+  border: var(--border-width, 1px) solid var(--card-border);
+  box-shadow: var(--card-shadow, 0 8px 24px rgba(0, 0, 0, 0.18)), inset 0 1px 0 var(--card-highlight, rgba(255, 255, 255, 0.08));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.24s ease;
+}
+
+.track-card-horizontal:hover {
+  transform: translateY(-3px);
+  background: var(--card-hover-bg);
+  border-color: color-mix(in srgb, var(--accent-color) 42%, var(--card-hover-border));
+}
+
+.card-cover-horizontal {
+  width: 56px;
+  height: 56px;
+  border-radius: calc(var(--radius-control, 11px));
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.track-card-horizontal:hover .card-cover-horizontal {
+  transform: scale(1.04);
+}
+
+.card-title-horizontal {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--surface-text-color, var(--text-color));
+}
+
+.card-artist-horizontal {
+  font-size: 11.5px;
+  color: var(--surface-text-dim, var(--text-dim));
+}
+
+.card-meta-horizontal {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: var(--surface-text-dim, var(--text-dim));
+  white-space: nowrap;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-meta-plays {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.card-meta-sep {
+  opacity: 0.55;
+  flex-shrink: 0;
+}
+
+.card-meta-dur {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.card-actions-horizontal {
+  gap: 5px;
+}
+
+.card-play-btn-horizontal {
+  width: 30px;
+  height: 30px;
+  background: var(--primary-btn-bg, var(--accent-color));
+  color: var(--primary-btn-color, var(--on-accent, #0b0b0f));
+}
+
+.card-like-btn-horizontal,
+.card-more-btn-horizontal {
+  width: 28px;
+  height: 28px;
+  background: var(--control-bg, transparent);
+  border-color: var(--control-border, var(--card-border));
+  color: var(--surface-text-dim, var(--text-dim));
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.card-like-btn-horizontal:hover,
+.card-more-btn-horizontal:hover {
+  transform: scale(1.08);
+  background: var(--control-hover-bg);
+  color: var(--surface-text-color, var(--text-color));
+}
+
+/* Global Radius Propagation for Cards & Banners */
+.track-card,
+.album-card-horizontal,
+.playlist-card,
+.my-wave-card,
+.new-releases-prompt,
+.settings-section,
+.modal-content {
+  border-radius: var(--radius-card, 16px);
+}
+
+.track-card {
+  box-shadow: var(--card-shadow, none), inset 0 1px 0 var(--card-highlight, rgba(255, 255, 255, 0.08));
+}
+
+.track-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent-color) 42%, var(--card-hover-border));
+}
+
+.genre-chip-btn {
+  background: var(--card-bg);
+  border-color: var(--card-border);
+  color: var(--surface-text-dim, var(--text-dim));
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.genre-chip-btn:hover {
+  transform: translateY(-1px);
+  color: var(--surface-text-color, var(--text-color));
+}
+
+.genre-chip-btn.active {
+  background: var(--primary-btn-bg, var(--accent-color));
+  border-color: transparent;
+  color: var(--primary-btn-color, var(--on-accent, #0b0b0f));
+}
+
+/* 6. Bottom Floating Player Bar — Volume Fix, Accent Sliders & Tactile Controls */
+.player-bar {
+  border-radius: calc(var(--radius-card, 16px) + 4px);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.38), inset 0 1px 0 var(--card-highlight, rgba(255, 255, 255, 0.12));
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.player-track-info {
+  width: 28%;
+  min-width: 215px;
+}
+
+.player-controls-container {
+  flex: 1;
+  max-width: 480px;
+  min-width: 220px;
+}
+
+.player-volume-container {
+  width: auto;
+  min-width: 196px;
+  max-width: 240px;
+  flex-shrink: 0;
+  gap: 10px;
+}
+
+.player-volume-container input[type="range"] {
+  width: 86px;
+  min-width: 72px;
+  max-width: 96px;
+  flex-shrink: 0;
+}
+
+.progress-bar-container span {
+  font-variant-numeric: tabular-nums;
+  min-width: 34px;
+}
+
+.player-bar input[type="range"] {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent-color, #ffffff) 0%,
+    var(--accent-color, #ffffff) var(--range-progress, 0%),
+    color-mix(in srgb, var(--player-text-color, #ffffff) 22%, transparent) var(--range-progress, 0%),
+    color-mix(in srgb, var(--player-text-color, #ffffff) 22%, transparent) 100%
+  );
+}
+
+.player-bar input[type="range"]::-webkit-slider-thumb {
+  background: var(--player-text-color, #ffffff);
+  border: 2px solid var(--accent-color, #ffffff);
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.player-bar .play-main {
+  background: var(--play-main-bg, var(--accent-color, #ffffff));
+  color: var(--play-main-color, var(--on-accent, #0b0b0f));
+  border: none;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent-color, #ffffff) 28%, rgba(0, 0, 0, 0.35));
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.player-bar .play-main:hover {
+  transform: scale(1.08);
+  background: var(--play-main-bg, var(--accent-color, #ffffff));
+  color: var(--play-main-color, var(--on-accent, #0b0b0f));
+}
+
+.player-bar .play-main:active {
+  transform: scale(0.94);
+}
+
+/* 7. Settings Info & View Buttons Adaptation */
+.view-btn {
+  background: var(--control-bg, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--control-border, var(--card-border));
+  color: var(--surface-text-color, var(--text-color));
+  border-radius: var(--radius-control, 10px);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.view-btn:hover {
+  background: var(--control-hover-bg);
+  border-color: var(--accent-color);
+  transform: translateY(-1px);
+}
+
+.view-btn.active {
+  background: color-mix(in srgb, var(--accent-color) 16%, var(--control-bg));
+  border-color: var(--accent-color);
+}
+
+.view-btn.danger {
+  color: var(--status-error, #ff6961);
+  border-color: color-mix(in srgb, var(--status-error, #ff6961) 36%, transparent);
+}
+
+.settings-panel .settings-section input[type="text"],
+.settings-panel .settings-section input[type="password"],
+.settings-panel .settings-section select {
+  background: var(--control-bg, var(--card-bg)) !important;
+  border: 1px solid var(--control-border, var(--card-border)) !important;
+  color: var(--surface-text-color, var(--text-color)) !important;
+}
+
+/* 8. Purposeful Exponential View Entrance Animation */
+@keyframes gpViewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+#tracks-container.fade-in {
+  animation: gpViewEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Respect Global Motion Switch */
+html.gp-motion-off *,
+html.gp-motion-off *::before,
+html.gp-motion-off *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Studio Audio EQ Container Containment */
+.eq-panel {
+  min-height: 196px;
+  padding: 16px 12px;
+  overflow: hidden;
+  border-radius: var(--radius-control, 12px);
+}
+
+.eq-band {
+  grid-template-rows: 22px 126px 20px;
+}
+
+.eq-slider {
+  width: 112px;
+}
+
+@media (max-width: 768px) {
+  .carousel-banner-section {
+    padding: 0;
+  }
+
+  .carousel-slide {
+    padding: 14px 16px 34px;
+    min-height: 146px;
+  }
+
+  .carousel-slide-content {
+    padding: 0;
+  }
+
+  .carousel-nav-btn {
+    display: none !important;
+  }
+
+  .my-wave-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .my-wave-play-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .track-card-horizontal {
+    flex: 0 0 296px;
+    width: 296px;
+  }
+
+  .scroller-container {
+    padding: 4px 12px 12px 4px;
+  }
+}

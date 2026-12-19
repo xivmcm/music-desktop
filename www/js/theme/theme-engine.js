@@ -1,7 +1,8 @@
 /**
- * GlassPlayer - Theme Engine & Customization System
+ * GlassPlayer - Theme Engine & Adaptive Customization System
  * Namespace: window.GP.Theme
- * Manages theme presets, CSS variables, glassmorphism tokens, and dynamic cover color extraction.
+ * Manages theme presets, adaptive composite contrast, glassmorphism tokens,
+ * wallpaper palette extraction, and dynamic cover accent overrides.
  */
 
 (function (window) {
@@ -13,29 +14,232 @@
     bgColor2: '#0a0a0c',
     bgAngle: 135,
     textColor: '#f5f5f7',
-    playerBg: '#050505',
-    cardBg: '#ffffff',
+    playerBg: '#0c0c12',
+    cardBg: '#1a1b26',
     accentColor: '#ffffff',
     glassEnabled: true,
-    blur: 28,
-    saturation: 140,
-    panelTransparency: 0.55,
+    blur: 24,
+    saturation: 145,
+    panelTransparency: 0.52,
     miniTransparency: null,
     cardStyle: 'glass',
+    headerStyle: 'glass',
+    cardRadius: 16,
+    autoContrast: true,
+    wallpaperBlur: 0,
     glowEnabled: true,
-    glow: 0.25,
+    glow: 0.22,
     glowColor: '#ffffff',
-    windowRadius: 12,
+    windowRadius: 14,
     borderWidth: '1px',
     shadowsEnabled: true,
     bgEffect: 'none',
     animationsEnabled: true,
     fontFamily: 'Inter',
-    wallpaperDim: 0.45
+    wallpaperDim: 0.42
   });
 
-  const CUSTOM_THEME_FONTS = new Set(['Inter', 'Outfit', 'Montserrat', 'Fira Code', 'Playfair Display']);
+  const STUDIO_PALETTE_PRESETS = Object.freeze([
+    {
+      id: 'obsidian',
+      name: 'Obsidian',
+      tag: 'Dark Glass',
+      preview: ['#1e1e26', '#0a0a0e', '#f5f5f7'],
+      theme: {
+        bgColor1: '#1e1e26',
+        bgColor2: '#0a0a0e',
+        bgAngle: 135,
+        cardBg: '#191a24',
+        playerBg: '#0c0d13',
+        textColor: '#f5f5f7',
+        accentColor: '#ffffff',
+        glowColor: '#d4d8ff',
+        cardStyle: 'glass',
+        headerStyle: 'glass',
+        panelTransparency: 0.54,
+        blur: 26,
+        saturation: 145,
+        cardRadius: 16,
+        glow: 0.2
+      }
+    },
+    {
+      id: 'velvet_dusk',
+      name: 'Velvet Dusk',
+      tag: 'Rose Plum',
+      preview: ['#28192e', '#110d17', '#e59f9b'],
+      theme: {
+        bgColor1: '#28192e',
+        bgColor2: '#110d17',
+        bgAngle: 128,
+        cardBg: '#23192a',
+        playerBg: '#150f1b',
+        textColor: '#faf5f7',
+        accentColor: '#e59f9b',
+        glowColor: '#e59f9b',
+        cardStyle: 'frosted',
+        headerStyle: 'blend',
+        panelTransparency: 0.58,
+        blur: 24,
+        saturation: 150,
+        cardRadius: 18,
+        glow: 0.26
+      }
+    },
+    {
+      id: 'midnight_ocean',
+      name: 'Midnight Tide',
+      tag: 'Deep Cyan',
+      preview: ['#102138', '#070b14', '#58c7f3'],
+      theme: {
+        bgColor1: '#102138',
+        bgColor2: '#070b14',
+        bgAngle: 145,
+        cardBg: '#101d30',
+        playerBg: '#091220',
+        textColor: '#eef6fc',
+        accentColor: '#58c7f3',
+        glowColor: '#58c7f3',
+        cardStyle: 'glass',
+        headerStyle: 'glass',
+        panelTransparency: 0.55,
+        blur: 28,
+        saturation: 155,
+        cardRadius: 16,
+        glow: 0.28
+      }
+    },
+    {
+      id: 'porcelain_frost',
+      name: 'Porcelain',
+      tag: 'Light Frost',
+      preview: ['#eef1f7', '#d8dfec', '#2563eb'],
+      theme: {
+        bgColor1: '#eef1f7',
+        bgColor2: '#d8dfec',
+        bgAngle: 140,
+        cardBg: '#ffffff',
+        playerBg: '#f6f8fc',
+        textColor: '#141724',
+        accentColor: '#2563eb',
+        glowColor: '#60a5fa',
+        cardStyle: 'frosted',
+        headerStyle: 'glass',
+        panelTransparency: 0.42,
+        blur: 24,
+        saturation: 140,
+        cardRadius: 16,
+        glow: 0.16,
+        wallpaperDim: 0.35
+      }
+    },
+    {
+      id: 'matcha_mist',
+      name: 'Forest Mist',
+      tag: 'Emerald',
+      preview: ['#16241d', '#090e0b', '#4ade80'],
+      theme: {
+        bgColor1: '#16241d',
+        bgColor2: '#090e0b',
+        bgAngle: 135,
+        cardBg: '#14201a',
+        playerBg: '#0b120e',
+        textColor: '#f1f8f4',
+        accentColor: '#4ade80',
+        glowColor: '#4ade80',
+        cardStyle: 'glass',
+        headerStyle: 'glass',
+        panelTransparency: 0.55,
+        blur: 24,
+        saturation: 140,
+        cardRadius: 16,
+        glow: 0.24
+      }
+    },
+    {
+      id: 'amber_vinyl',
+      name: 'Amber Vinyl',
+      tag: 'Warm Studio',
+      preview: ['#261b14', '#0e0a08', '#f5a623'],
+      theme: {
+        bgColor1: '#261b14',
+        bgColor2: '#0e0a08',
+        bgAngle: 130,
+        cardBg: '#221914',
+        playerBg: '#140e0b',
+        textColor: '#fbf6f0',
+        accentColor: '#f5a623',
+        glowColor: '#f5a623',
+        cardStyle: 'glass',
+        headerStyle: 'blend',
+        panelTransparency: 0.5,
+        blur: 22,
+        saturation: 135,
+        cardRadius: 14,
+        glow: 0.24
+      }
+    },
+    {
+      id: 'monochrome_noir',
+      name: 'OLED Noir',
+      tag: 'Minimal Flat',
+      preview: ['#121215', '#050506', '#e4e4e7'],
+      theme: {
+        bgColor1: '#121215',
+        bgColor2: '#050506',
+        bgAngle: 180,
+        cardBg: '#151519',
+        playerBg: '#0b0b0e',
+        textColor: '#f4f4f5',
+        accentColor: '#e4e4e7',
+        glowColor: '#a1a1aa',
+        cardStyle: 'flat',
+        headerStyle: 'solid',
+        panelTransparency: 0.22,
+        blur: 0,
+        saturation: 100,
+        cardRadius: 12,
+        glow: 0.08,
+        shadowsEnabled: false
+      }
+    },
+    {
+      id: 'sakura_haze',
+      name: 'Sakura Haze',
+      tag: 'Soft Blush',
+      preview: ['#fae8f2', '#ece2f8', '#e11d48'],
+      theme: {
+        bgColor1: '#fae8f2',
+        bgColor2: '#ece2f8',
+        bgAngle: 135,
+        cardBg: '#fff8fc',
+        playerBg: '#fdf4f9',
+        textColor: '#26102f',
+        accentColor: '#e11d48',
+        glowColor: '#fb7185',
+        cardStyle: 'frosted',
+        headerStyle: 'glass',
+        panelTransparency: 0.44,
+        blur: 24,
+        saturation: 145,
+        cardRadius: 18,
+        glow: 0.18,
+        wallpaperDim: 0.35
+      }
+    }
+  ]);
+
+  const CUSTOM_THEME_FONTS = new Set([
+    'Inter',
+    'Plus Jakarta Sans',
+    'Space Grotesk',
+    'Outfit',
+    'Montserrat',
+    'Fira Code',
+    'Playfair Display'
+  ]);
   const CUSTOM_THEME_CARD_STYLES = new Set(['glass', 'frosted', 'solid', 'flat', 'default', 'material']);
+  const CUSTOM_THEME_HEADER_STYLES = new Set(['glass', 'blend', 'solid']);
   const CUSTOM_THEME_BG_EFFECTS = new Set(['none', 'aurora', 'liquid', 'particles', 'static']);
 
   let customThemeRecoveryNotified = false;
@@ -56,13 +260,33 @@
     return typeof fn === 'function' ? fn(color) : (typeof color === 'string' && /^#([A-Fa-f0-9]{3}){1,2}$/.test(color.trim()));
   }
 
+  function _expandHex(color) {
+    if (typeof color !== 'string') return '#000000';
+    const trimmed = color.trim().toLowerCase();
+    if (/^#[0-9a-f]{6}$/.test(trimmed)) return trimmed;
+    if (/^#[0-9a-f]{3}$/.test(trimmed)) {
+      return '#' + trimmed[1] + trimmed[1] + trimmed[2] + trimmed[2] + trimmed[3] + trimmed[3];
+    }
+    return '#000000';
+  }
+
+  function _rgbToHex(r, g, b) {
+    const c = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+    return `#${c(r)}${c(g)}${c(b)}`;
+  }
+
   function _normBorder(width) {
     const fn = getUtils().normalizeBorderWidth;
     return typeof fn === 'function' ? fn(width) : String(width || '1px');
   }
 
   function _color(value, fallback) {
-    return _isValidHex(value) ? value.trim().toLowerCase() : fallback;
+    if (typeof value === 'string') {
+      const trimmed = value.trim().toLowerCase();
+      if (/^#[0-9a-f]{3}$/.test(trimmed)) return _expandHex(trimmed);
+      if (_isValidHex(trimmed)) return trimmed;
+    }
+    return fallback;
   }
 
   function _mix(c1, c2, w) {
@@ -73,6 +297,11 @@
   function _lum(c) {
     const fn = getUtils().getLuminance;
     return typeof fn === 'function' ? fn(c) : 0.5;
+  }
+
+  function _contrast(fg, bg) {
+    const fn = getUtils().getContrastRatio;
+    return typeof fn === 'function' ? fn(fg, bg) : 7;
   }
 
   function _readable(bg, pref) {
@@ -123,6 +352,11 @@
     }
     if (cardStyle === 'default') cardStyle = 'glass';
 
+    let headerStyle = source.headerStyle;
+    if (!CUSTOM_THEME_HEADER_STYLES.has(headerStyle)) {
+      headerStyle = DEFAULT_CUSTOM_THEME.headerStyle;
+    }
+
     let bgEffect = source.bgEffect;
     if (!CUSTOM_THEME_BG_EFFECTS.has(bgEffect)) {
       bgEffect = DEFAULT_CUSTOM_THEME.bgEffect;
@@ -145,6 +379,10 @@
         ? _clamp(source.miniTransparency, DEFAULT_CUSTOM_THEME.panelTransparency, 0, 1)
         : null,
       cardStyle,
+      headerStyle,
+      cardRadius: Math.round(_clamp(source.cardRadius, DEFAULT_CUSTOM_THEME.cardRadius, 0, 28)),
+      autoContrast: source.autoContrast !== undefined ? Boolean(source.autoContrast) : DEFAULT_CUSTOM_THEME.autoContrast,
+      wallpaperBlur: Math.round(_clamp(source.wallpaperBlur, DEFAULT_CUSTOM_THEME.wallpaperBlur, 0, 24)),
       glowEnabled: source.glowEnabled !== undefined ? Boolean(source.glowEnabled) : DEFAULT_CUSTOM_THEME.glowEnabled,
       glow: _clamp(source.glow, DEFAULT_CUSTOM_THEME.glow, 0, 1),
       glowColor: _color(source.glowColor, DEFAULT_CUSTOM_THEME.glowColor),
@@ -154,7 +392,130 @@
       bgEffect,
       animationsEnabled: source.animationsEnabled !== undefined ? Boolean(source.animationsEnabled) : DEFAULT_CUSTOM_THEME.animationsEnabled,
       fontFamily: CUSTOM_THEME_FONTS.has(source.fontFamily) ? source.fontFamily : DEFAULT_CUSTOM_THEME.fontFamily,
-      wallpaperDim: _clamp(source.wallpaperDim, DEFAULT_CUSTOM_THEME.wallpaperDim, 0, 0.8)
+      wallpaperDim: _clamp(source.wallpaperDim, DEFAULT_CUSTOM_THEME.wallpaperDim, 0, 0.85)
+    };
+  }
+
+  /**
+   * Computes true composite colors & alpha values for every UI layer.
+   * Transparency semantics: 0 = solid opaque surfaces, 1 = ultra-sheer glass.
+   */
+  function computeThemeSurfaceModel(rawTheme) {
+    const theme = normalizeCustomTheme(rawTheme);
+    const bg1 = theme.bgColor1;
+    const bg2 = theme.bgColor2;
+    const averageBackground = _mix(bg1, bg2, 0.5);
+    const avgLum = (_lum(bg1) + _lum(bg2)) / 2;
+    const isLightBg = avgLum > 0.42;
+
+    // 0% transparency -> opacityFactor 1.0 (solid); 100% transparency -> opacityFactor 0.0 (sheer glass)
+    const transparency = _clamp(theme.panelTransparency, DEFAULT_CUSTOM_THEME.panelTransparency, 0, 1);
+    const opacityFactor = 1 - transparency;
+
+    let cardAlpha;
+    let panelAlpha;
+    let playerAlpha;
+
+    if (!theme.glassEnabled || theme.cardStyle === 'solid' || theme.cardStyle === 'material') {
+      cardAlpha = 0.94;
+      panelAlpha = 0.96;
+      playerAlpha = 0.96;
+    } else if (theme.cardStyle === 'flat') {
+      cardAlpha = 0.88;
+      panelAlpha = 0.92;
+      playerAlpha = 0.92;
+    } else if (theme.cardStyle === 'frosted') {
+      cardAlpha = Number((0.18 + opacityFactor * 0.68).toFixed(3));
+      panelAlpha = Number((0.24 + opacityFactor * 0.66).toFixed(3));
+      playerAlpha = Number((0.30 + opacityFactor * 0.64).toFixed(3));
+    } else {
+      cardAlpha = Number((0.09 + opacityFactor * 0.73).toFixed(3));
+      panelAlpha = Number((0.14 + opacityFactor * 0.74).toFixed(3));
+      playerAlpha = Number((0.24 + opacityFactor * 0.70).toFixed(3));
+    }
+
+    const miniAlpha = theme.miniTransparency !== null && theme.miniTransparency !== undefined
+      ? Number((0.14 + (1 - theme.miniTransparency) * 0.80).toFixed(3))
+      : playerAlpha;
+
+    const headerAlpha = theme.headerStyle === 'blend'
+      ? Number(Math.max(0.06, panelAlpha * 0.28).toFixed(3))
+      : theme.headerStyle === 'solid'
+        ? 0.94
+        : Number(Math.min(0.88, Math.max(0.18, panelAlpha * 0.82)).toFixed(3));
+
+    const sidebarAlpha = Number(Math.min(0.97, Math.max(0.88, 0.88 + opacityFactor * 0.09)).toFixed(3));
+
+    const cardHex = theme.cardBg;
+    const playerHex = theme.playerBg;
+    const headerHex = theme.headerStyle === 'blend' ? averageBackground : _mix(playerHex, cardHex, 0.35);
+    const sidebarHex = _mix(playerHex, bg2, 0.35);
+
+    const effectiveCardBg = _mix(averageBackground, cardHex, cardAlpha);
+    const effectivePlayerBg = _mix(averageBackground, playerHex, playerAlpha);
+    const effectiveHeaderBg = _mix(averageBackground, headerHex, headerAlpha);
+    const effectiveSidebarBg = _mix(averageBackground, sidebarHex, sidebarAlpha);
+
+    const cardSurfaceIsLight = _lum(effectiveCardBg) > 0.38;
+    const playerSurfaceIsLight = _lum(effectivePlayerBg) > 0.38;
+    const headerSurfaceIsLight = _lum(effectiveHeaderBg) > 0.38;
+    const sidebarSurfaceIsLight = _lum(effectiveSidebarBg) > 0.38;
+
+    const pickText = (surfaceHex) => theme.autoContrast
+      ? _readable(surfaceHex, theme.textColor)
+      : theme.textColor;
+
+    const pageText = pickText(averageBackground);
+    const surfaceText = pickText(effectiveCardBg);
+    const playerText = pickText(effectivePlayerBg);
+    const headerText = pickText(effectiveHeaderBg);
+    const sidebarText = pickText(effectiveSidebarBg);
+
+    return {
+      theme,
+      averageBackground,
+      isLightBg,
+      cardAlpha,
+      panelAlpha,
+      playerAlpha,
+      miniAlpha,
+      headerAlpha,
+      sidebarAlpha,
+      cardHex,
+      playerHex,
+      headerHex,
+      sidebarHex,
+      effectiveCardBg,
+      effectivePlayerBg,
+      effectiveHeaderBg,
+      effectiveSidebarBg,
+      cardSurfaceIsLight,
+      playerSurfaceIsLight,
+      headerSurfaceIsLight,
+      sidebarSurfaceIsLight,
+      pageText,
+      surfaceText,
+      playerText,
+      headerText,
+      sidebarText
+    };
+  }
+
+  function getContrastDiagnostics(rawTheme) {
+    const model = computeThemeSurfaceModel(rawTheme);
+    const cardRatio = _contrast(model.surfaceText, model.effectiveCardBg);
+    const pageRatio = _contrast(model.pageText, model.averageBackground);
+    const playerRatio = _contrast(model.playerText, model.effectivePlayerBg);
+    const minRatio = Math.min(cardRatio, pageRatio, playerRatio);
+    let grade = 'AA';
+    if (minRatio >= 7) grade = 'AAA';
+    else if (minRatio < 4.5) grade = 'Low';
+    return {
+      cardRatio: Number(cardRatio.toFixed(2)),
+      pageRatio: Number(pageRatio.toFixed(2)),
+      playerRatio: Number(playerRatio.toFixed(2)),
+      minRatio: Number(minRatio.toFixed(2)),
+      grade
     };
   }
 
@@ -182,7 +543,19 @@
   }
 
   function setAccentOverride(color) {
-    activeAccentOverride = _isValidHex(color) ? color.toLowerCase() : null;
+    let normalizedHex = null;
+    if (typeof color === 'string') {
+      const trimmed = color.trim();
+      if (_isValidHex(trimmed) || /^#[0-9a-f]{3}$/i.test(trimmed)) {
+        normalizedHex = _expandHex(trimmed);
+      } else {
+        const rgbMatch = trimmed.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i);
+        if (rgbMatch) {
+          normalizedHex = _rgbToHex(Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3]));
+        }
+      }
+    }
+    activeAccentOverride = normalizedHex;
     const currentTheme = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_theme')) || 'theme-dark-glass';
     if (currentTheme === 'custom') {
       applyCustomTheme(getStoredCustomTheme());
@@ -232,12 +605,18 @@
 
   function applyTheme(themeName) {
     if (typeof document === 'undefined' || !document.body) return;
-    document.body.classList.remove('theme-dark-glass', 'theme-pink-white', 'theme-silver-matrix');
+    document.body.classList.remove('theme-dark-glass', 'theme-pink-white', 'theme-silver-matrix', 'theme-custom');
     if (themeName === 'custom') {
+      document.body.classList.add('theme-custom');
       applyCustomTheme(getStoredCustomTheme());
     } else {
       clearCustomThemeProperties();
       document.body.classList.add(themeName);
+      const isLightPreset = themeName === 'theme-pink-white' || themeName === 'theme-silver-matrix';
+      if (document.documentElement && document.documentElement.dataset) {
+        document.documentElement.dataset.themeTone = isLightPreset ? 'light' : 'dark';
+        document.documentElement.dataset.cardTone = isLightPreset ? 'light' : 'dark';
+      }
       const bgEffectFn = (window.GP && window.GP.Ambient && window.GP.Ambient.applyBgEffect) || window.applyBgEffect;
       if (typeof bgEffectFn === 'function') {
         bgEffectFn('none');
@@ -324,24 +703,47 @@
   }
 
   function applyCustomTheme(theme) {
-    theme = normalizeCustomTheme(theme);
+    const model = computeThemeSurfaceModel(theme);
+    theme = model.theme;
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
 
-    const bg1 = theme.bgColor1;
-    const bg2 = theme.bgColor2;
-    const averageBackground = _mix(bg1, bg2, 0.5);
-    const avgLum = (_lum(bg1) + _lum(bg2)) / 2;
-    const isLightBg = avgLum > 0.42;
+    const {
+      averageBackground,
+      isLightBg,
+      cardAlpha,
+      panelAlpha,
+      playerAlpha,
+      miniAlpha,
+      headerAlpha,
+      sidebarAlpha,
+      cardHex,
+      playerHex,
+      headerHex,
+      sidebarHex,
+      cardSurfaceIsLight,
+      playerSurfaceIsLight,
+      headerSurfaceIsLight,
+      pageText,
+      surfaceText,
+      playerText,
+      headerText,
+      sidebarText
+    } = model;
 
-    const textColor = _readable(averageBackground, theme.textColor);
-    root.style.setProperty('--text-color', textColor);
-    root.style.setProperty('--text-dim', _rgba(textColor, 0.68));
+    if (root.dataset) {
+      root.dataset.themeTone = isLightBg ? 'light' : 'dark';
+      root.dataset.cardTone = cardSurfaceIsLight ? 'light' : 'dark';
+    }
+
+    // Primary Page Text
+    root.style.setProperty('--text-color', pageText);
+    root.style.setProperty('--text-dim', _rgba(pageText, 0.68));
 
     // Glass & blur calculation
     let glassFilter = 'none';
     let blurVal = 'none';
-    if (theme.glassEnabled && theme.cardStyle !== 'solid' && theme.cardStyle !== 'flat') {
+    if (theme.glassEnabled && theme.cardStyle !== 'solid' && theme.cardStyle !== 'material' && theme.cardStyle !== 'flat') {
       if (theme.cardStyle === 'frosted') {
         const frostedBlur = Math.min(80, Math.round(theme.blur * 1.35));
         const frostedSat = Math.min(220, Math.round(theme.saturation * 1.15));
@@ -359,45 +761,46 @@
     root.style.setProperty('--blur-raw', `${theme.blur}px`);
 
     // Background Gradient
-    const bgGrad = `linear-gradient(${theme.bgAngle}deg, ${bg1}, ${bg2})`;
+    const bgGrad = `linear-gradient(${theme.bgAngle}deg, ${theme.bgColor1}, ${theme.bgColor2})`;
     root.style.setProperty('--bg-gradient', bgGrad);
-    root.style.setProperty('--bgColor1', bg1);
+    root.style.setProperty('--bgColor1', theme.bgColor1);
+    root.style.setProperty('--bgColor2', theme.bgColor2);
 
-    // Cards & Panels
-    const cardHex = theme.cardBg;
-    const cardIsLight = _isDark(cardHex) === false;
-    const cardAlpha = theme.cardStyle === 'solid' ? 0.95 : (theme.cardStyle === 'flat' ? 0.85 : 0.45);
-    const cardBorderAlpha = theme.cardStyle === 'flat' ? 0.08 : 0.18;
+    // Cards & Adaptive Borders
+    const cardBorderBase = cardSurfaceIsLight ? '#0f1220' : '#ffffff';
+    const cardBorderAlpha = theme.cardStyle === 'flat' ? 0.11 : (cardSurfaceIsLight ? 0.14 : 0.14);
+    const cardHoverAlpha = Math.min(0.98, cardAlpha + (cardSurfaceIsLight ? 0.12 : 0.1));
 
     root.style.setProperty('--card-bg', _rgba(cardHex, cardAlpha));
-    root.style.setProperty('--card-border', _rgba(cardIsLight ? '#000000' : '#ffffff', cardBorderAlpha));
-    root.style.setProperty('--card-hover-bg', _rgba(cardHex, Math.min(1, cardAlpha + 0.15)));
-    root.style.setProperty('--card-hover-border', _rgba(cardIsLight ? '#000000' : '#ffffff', cardBorderAlpha + 0.12));
+    root.style.setProperty('--card-border', _rgba(cardBorderBase, cardBorderAlpha));
+    root.style.setProperty('--card-hover-bg', _rgba(cardHex, cardHoverAlpha));
+    root.style.setProperty('--card-hover-border', _rgba(cardBorderBase, Math.min(0.45, cardBorderAlpha + 0.14)));
+    root.style.setProperty('--card-highlight', cardSurfaceIsLight ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.08)');
 
-    // Surface elevated
-    const panelAlpha = theme.panelTransparency ?? 0.55;
-    const surfaceBase = isLightBg ? '#ffffff' : '#000000';
-    const surfaceAlpha = Math.min(0.9, Math.max(0.1, panelAlpha * 0.85));
-    root.style.setProperty('--panel-bg', _rgba(surfaceBase, surfaceAlpha));
-    root.style.setProperty('--surface-elevated', _rgba(surfaceBase, Math.min(0.95, surfaceAlpha + 0.1)));
+    // Elevated Panels, Header & Sidebar
+    const panelBaseHex = _mix(cardHex, playerHex, 0.5);
+    root.style.setProperty('--panel-bg', _rgba(panelBaseHex, panelAlpha));
+    root.style.setProperty('--surface-elevated', _rgba(_mix(cardHex, playerHex, 0.35), Math.min(0.96, cardAlpha + 0.16)));
+    root.style.setProperty('--header-bg', _rgba(headerHex, headerAlpha));
+    root.style.setProperty('--header-border', _rgba(headerSurfaceIsLight ? '#0f1220' : '#ffffff', theme.headerStyle === 'blend' ? 0.05 : 0.1));
+    root.style.setProperty('--header-text-color', headerText);
+    root.style.setProperty('--header-text-dim', _rgba(headerText, 0.66));
+    root.style.setProperty('--sidebar-bg', _rgba(sidebarHex, sidebarAlpha));
+    root.style.setProperty('--sidebar-text-color', sidebarText);
+    root.style.setProperty('--sidebar-text-dim', _rgba(sidebarText, 0.66));
 
-    // Surface Text
-    const surfaceText = _readable(_rgba(surfaceBase, surfaceAlpha), textColor);
+    // Surface Text & In-Card Controls
     root.style.setProperty('--surface-text-color', surfaceText);
     root.style.setProperty('--surface-text-dim', _rgba(surfaceText, 0.68));
-    root.style.setProperty('--surface-text-shadow', isLightBg ? '0 1px 2px rgba(0,0,0,0.05)' : '0 1px 3px rgba(0,0,0,0.5)');
+    root.style.setProperty('--surface-text-shadow', cardSurfaceIsLight ? 'none' : '0 1px 2px rgba(0, 0, 0, 0.35)');
+    root.style.setProperty('--control-bg', cardSurfaceIsLight ? 'rgba(15, 18, 32, 0.06)' : 'rgba(255, 255, 255, 0.07)');
+    root.style.setProperty('--control-hover-bg', cardSurfaceIsLight ? 'rgba(15, 18, 32, 0.12)' : 'rgba(255, 255, 255, 0.13)');
+    root.style.setProperty('--control-border', cardSurfaceIsLight ? 'rgba(15, 18, 32, 0.15)' : 'rgba(255, 255, 255, 0.14)');
 
-    // Player Bar Background
-    const playerHex = theme.playerBg;
-    const playerAlpha = Math.min(0.95, Math.max(0.2, panelAlpha * 0.9));
-    const miniAlpha = theme.miniTransparency !== null && theme.miniTransparency !== undefined
-      ? Math.min(1, Math.max(0, theme.miniTransparency))
-      : playerAlpha;
+    // Player Bar & Mini-Player
     root.style.setProperty('--player-bg', _rgba(playerHex, playerAlpha));
     root.style.setProperty('--mini-bg', _rgba(playerHex, miniAlpha));
-    root.style.setProperty('--player-border', _rgba(isLightBg ? '#000000' : '#ffffff', 0.15));
-
-    const playerText = _readable(playerHex, textColor);
+    root.style.setProperty('--player-border', _rgba(playerSurfaceIsLight ? '#0f1220' : '#ffffff', 0.15));
     root.style.setProperty('--player-text-color', playerText);
     root.style.setProperty('--player-text-dim', _rgba(playerText, 0.68));
 
@@ -415,14 +818,14 @@
     root.style.setProperty('--primary-btn-color', onAccent);
     root.style.setProperty('--focus-ring', _rgba(accentColorHex, 0.72));
 
-    // Wallpaper dim scrim
-    const scrimAlpha = theme.wallpaperDim !== undefined ? theme.wallpaperDim : 0.45;
-    root.style.setProperty('--wallpaper-scrim', isLightBg ? `rgba(255, 255, 255, ${scrimAlpha})` : `rgba(2, 3, 8, ${scrimAlpha})`);
+    // Wallpaper dim scrim & blur
+    const scrimAlpha = theme.wallpaperDim !== undefined ? theme.wallpaperDim : 0.42;
+    root.style.setProperty('--wallpaper-scrim', isLightBg ? `rgba(255, 255, 255, ${scrimAlpha})` : `rgba(4, 5, 12, ${scrimAlpha})`);
+    root.style.setProperty('--wallpaper-blur', `${theme.wallpaperBlur || 0}px`);
 
     // Status colors
-    const surfaceIsLight = _lum(averageBackground) > 0.42;
-    const statusPalette = surfaceIsLight
-      ? { info: '#005eb8', success: '#146c35', warning: '#875000', error: '#b52b25' }
+    const statusPalette = cardSurfaceIsLight
+      ? { info: '#005eb8', success: '#146c35', warning: '#875000', error: '#c42b25' }
       : { info: '#74b7ff', success: '#5bd98b', warning: '#ffc166', error: '#ff7b72' };
     Object.entries(statusPalette).forEach(([name, color]) => root.style.setProperty(`--status-${name}`, color));
 
@@ -436,7 +839,7 @@
     } else {
       const glowVal = theme.glow;
       const glowColorHex = theme.glowColor;
-      const glowColorRgba = _rgba(glowColorHex, Math.min(1, glowVal * 0.75 + 0.05));
+      const glowColorRgba = _rgba(glowColorHex, Math.min(0.65, glowVal * 0.45 + 0.04));
       root.style.setProperty('--glow', String(glowVal));
       root.style.setProperty('--glow-color', glowColorRgba);
       root.style.setProperty('--glow-color-base', glowColorHex);
@@ -449,9 +852,16 @@
     if (document.body && document.body.style) {
       document.body.style.setProperty('--window-radius', `${theme.windowRadius}px`, 'important');
     }
+    const cardRadius = theme.cardRadius !== undefined ? theme.cardRadius : 16;
+    root.style.setProperty('--radius-card', `${cardRadius}px`);
+    root.style.setProperty('--radius-control', `${Math.max(6, Math.round(cardRadius * 0.68))}px`);
     root.style.setProperty('--border-width', theme.borderWidth);
-    root.style.setProperty('--card-shadow', theme.shadowsEnabled && theme.cardStyle !== 'flat' ? '0 8px 32px 0 rgba(0, 0, 0, 0.28)' : 'none');
-    root.style.setProperty('--glass-shadow', theme.shadowsEnabled ? '0 24px 64px rgba(0, 0, 0, 0.6)' : 'none');
+    root.style.setProperty('--card-shadow', theme.shadowsEnabled && theme.cardStyle !== 'flat'
+      ? (cardSurfaceIsLight ? '0 10px 30px rgba(15, 23, 42, 0.10)' : '0 10px 32px rgba(0, 0, 0, 0.28)')
+      : 'none');
+    root.style.setProperty('--glass-shadow', theme.shadowsEnabled
+      ? (isLightBg ? '0 20px 54px rgba(15, 23, 42, 0.16)' : '0 24px 64px rgba(0, 0, 0, 0.56)')
+      : 'none');
 
     // Modular helper classes on html root
     root.classList.toggle('gp-glass-off', !theme.glassEnabled);
@@ -461,15 +871,19 @@
     // Font
     if (theme.fontFamily) {
       loadGoogleFont(theme.fontFamily);
-      root.style.setProperty('--font-family', `'${theme.fontFamily}', sans-serif`);
+      root.style.setProperty('--font-family', `'${theme.fontFamily}', -apple-system, BlinkMacSystemFont, sans-serif`);
     } else {
-      root.style.setProperty('--font-family', "'Inter', sans-serif");
+      root.style.setProperty('--font-family', "'Inter', -apple-system, BlinkMacSystemFont, sans-serif");
     }
 
-    // Card styles on body
+    // Card & Header styles on body
     if (document.body) {
-      document.body.classList.remove('glass-style-glass', 'glass-style-frosted', 'glass-style-solid', 'glass-style-material', 'glass-style-flat');
+      document.body.classList.remove(
+        'glass-style-glass', 'glass-style-frosted', 'glass-style-solid', 'glass-style-material', 'glass-style-flat',
+        'header-style-glass', 'header-style-blend', 'header-style-solid'
+      );
       document.body.classList.add(`glass-style-${theme.cardStyle}`);
+      document.body.classList.add(`header-style-${theme.headerStyle || 'glass'}`);
     }
 
     // Apply background effect centrally
@@ -485,15 +899,19 @@
     const props = [
       '--bg-gradient', '--blur-value', '--blur', '--blur-raw', '--glass-filter',
       '--text-color', '--text-dim', '--card-bg', '--card-border',
-      '--card-hover-bg', '--card-hover-border', '--card-shadow',
+      '--card-hover-bg', '--card-hover-border', '--card-shadow', '--card-highlight',
       '--player-bg', '--mini-bg', '--player-border', '--player-text-color', '--player-text-dim',
       '--panel-bg', '--surface-elevated', '--surface-text-color', '--surface-text-dim',
-      '--surface-text-shadow', '--accent-color', '--on-accent',
+      '--surface-text-shadow', '--header-bg', '--header-border', '--header-text-color', '--header-text-dim',
+      '--sidebar-bg', '--sidebar-text-color', '--sidebar-text-dim',
+      '--control-bg', '--control-hover-bg', '--control-border',
+      '--accent-color', '--on-accent',
       '--play-main-bg', '--play-main-color', '--primary-btn-bg', '--primary-btn-color',
-      '--focus-ring', '--wallpaper-scrim',
+      '--focus-ring', '--wallpaper-scrim', '--wallpaper-blur',
       '--status-info', '--status-success', '--status-warning', '--status-error',
       '--glass-glow', '--glow', '--glow-color', '--glow-color-base', '--glow-rgb',
-      '--window-radius', '--font-family', '--border-width', '--bgColor1'
+      '--window-radius', '--radius-card', '--radius-control',
+      '--font-family', '--border-width', '--bgColor1', '--bgColor2'
     ];
     props.forEach(p => {
       root.style.removeProperty(p);
@@ -502,8 +920,15 @@
       }
     });
     root.classList.remove('gp-glass-off', 'gp-shadows-off', 'gp-motion-off');
+    if (root.dataset) {
+      delete root.dataset.themeTone;
+      delete root.dataset.cardTone;
+    }
     if (document.body) {
-      document.body.classList.remove('glass-style-glass', 'glass-style-frosted', 'glass-style-solid', 'glass-style-material', 'glass-style-flat');
+      document.body.classList.remove(
+        'glass-style-glass', 'glass-style-frosted', 'glass-style-solid', 'glass-style-material', 'glass-style-flat',
+        'header-style-glass', 'header-style-blend', 'header-style-solid', 'theme-custom'
+      );
     }
   }
 
@@ -534,27 +959,27 @@
     }
   }
 
-  // --- Dynamic Cover Vibrant Glass Color Extractor ---
+  // --- Dynamic Cover Vibrant Glass Color Extractor (Returns valid #rrggbb hex) ---
   function extractDominantColor(imgElement) {
     if (!imgElement || typeof document === 'undefined') return '#ffffff';
     try {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
       if (!ctx) return '#ffffff';
-      canvas.width = 30;
-      canvas.height = 30;
+      canvas.width = 32;
+      canvas.height = 32;
 
-      ctx.drawImage(imgElement, 0, 0, 30, 30);
+      ctx.drawImage(imgElement, 0, 0, 32, 32);
       let imgData;
       try {
-        imgData = ctx.getImageData(0, 0, 30, 30).data;
+        imgData = ctx.getImageData(0, 0, 32, 32).data;
       } catch (corsErr) {
         console.warn('[Theme] CORS protected image, falling back to default accent color');
         return '#ffffff';
       }
 
-      let colorCounts = {};
-      let maxCount = 0;
+      const colorCounts = {};
+      let maxScore = 0;
       let dominantColor = '#ffffff';
 
       for (let i = 0; i < imgData.length; i += 4) {
@@ -572,31 +997,32 @@
         const s = max === 0 ? 0 : delta / max;
         const l = (max + min) / 2 / 255;
 
-        if (s > 0.25 && l > 0.25 && l < 0.75) {
-          const qr = Math.round(r / 16) * 16;
-          const qg = Math.round(g / 16) * 16;
-          const qb = Math.round(b / 16) * 16;
+        if (s > 0.22 && l > 0.20 && l < 0.80) {
+          const qr = Math.min(255, Math.round(r / 16) * 16);
+          const qg = Math.min(255, Math.round(g / 16) * 16);
+          const qb = Math.min(255, Math.round(b / 16) * 16);
           const key = `${qr},${qg},${qb}`;
 
-          colorCounts[key] = (colorCounts[key] || 0) + 1;
+          colorCounts[key] = (colorCounts[key] || 0) + (1 + s * 1.5);
 
-          if (colorCounts[key] > maxCount) {
-            maxCount = colorCounts[key];
-            dominantColor = `rgb(${qr}, ${qg}, ${qb})`;
+          if (colorCounts[key] > maxScore) {
+            maxScore = colorCounts[key];
+            dominantColor = _rgbToHex(qr, qg, qb);
           }
         }
       }
 
-      if (maxCount === 0) {
+      if (maxScore === 0) {
         let sumR = 0, sumG = 0, sumB = 0, count = 0;
         for (let i = 0; i < imgData.length; i += 4) {
+          if (imgData[i + 3] < 200) continue;
           sumR += imgData[i];
           sumG += imgData[i + 1];
           sumB += imgData[i + 2];
           count++;
         }
         if (count > 0) {
-          return `rgb(${Math.round(sumR / count)}, ${Math.round(sumG / count)}, ${Math.round(sumB / count)})`;
+          return _rgbToHex(sumR / count, sumG / count, sumB / count);
         }
         return '#ffffff';
       }
@@ -606,6 +1032,112 @@
       console.error('Error extracting cover color:', err);
       return '#ffffff';
     }
+  }
+
+  /**
+   * Extracts a harmonious multi-token theme palette from an image data URL or element.
+   */
+  function extractPaletteFromImage(imageSource) {
+    return new Promise((resolve) => {
+      if (!imageSource || typeof document === 'undefined') {
+        resolve(null);
+        return;
+      }
+
+      const processImg = (img) => {
+        try {
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return resolve(null);
+          canvas.width = 48;
+          canvas.height = 48;
+          ctx.drawImage(img, 0, 0, 48, 48);
+          const data = ctx.getImageData(0, 0, 48, 48).data;
+
+          let rSum = 0, gSum = 0, bSum = 0, n = 0;
+          let bestAccent = null;
+          let bestAccentScore = -1;
+          let darkR = 0, darkG = 0, darkB = 0, darkN = 0;
+
+          for (let i = 0; i < data.length; i += 4) {
+            const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+            if (a < 180) continue;
+            rSum += r; gSum += g; bSum += b; n++;
+
+            const max = Math.max(r, g, b);
+            const min = Math.min(r, g, b);
+            const delta = max - min;
+            const sat = max === 0 ? 0 : delta / max;
+            const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+
+            if (lum < 0.36) {
+              darkR += r; darkG += g; darkB += b; darkN++;
+            }
+
+            const accentScore = sat * 2.2 + (1 - Math.abs(lum - 0.56) * 1.8);
+            if (sat > 0.24 && lum > 0.24 && lum < 0.84 && accentScore > bestAccentScore) {
+              bestAccentScore = accentScore;
+              bestAccent = _rgbToHex(r, g, b);
+            }
+          }
+
+          if (n === 0) return resolve(null);
+
+          const avgHex = _rgbToHex(rSum / n, gSum / n, bSum / n);
+          const avgLum = _lum(avgHex);
+          const isLightWallpaper = avgLum > 0.52;
+          const accentColor = bestAccent || (isLightWallpaper ? '#2563eb' : '#e2e8f0');
+
+          if (isLightWallpaper) {
+            const bgColor1 = _mix(avgHex, '#f4f6fb', 0.45);
+            const bgColor2 = _mix(avgHex, '#dce2ee', 0.5);
+            const cardBg = _mix(avgHex, '#ffffff', 0.72);
+            const playerBg = _mix(avgHex, '#f8fafc', 0.68);
+            return resolve({
+              bgColor1,
+              bgColor2,
+              cardBg,
+              playerBg,
+              accentColor,
+              glowColor: accentColor,
+              textColor: '#141724',
+              autoContrast: true,
+              wallpaperDim: 0.28
+            });
+          } else {
+            const baseDark = darkN > 20 ? _rgbToHex(darkR / darkN, darkG / darkN, darkB / darkN) : avgHex;
+            const bgColor1 = _mix(baseDark, '#14131c', 0.45);
+            const bgColor2 = _mix(baseDark, '#08080d', 0.75);
+            const cardBg = _mix(avgHex, '#151621', 0.68);
+            const playerBg = _mix(baseDark, '#0a0b12', 0.72);
+            return resolve({
+              bgColor1,
+              bgColor2,
+              cardBg,
+              playerBg,
+              accentColor,
+              glowColor: accentColor,
+              textColor: '#f5f5f8',
+              autoContrast: true,
+              wallpaperDim: 0.42
+            });
+          }
+        } catch (err) {
+          console.warn('[Theme] extractPaletteFromImage failed:', err.message);
+          resolve(null);
+        }
+      };
+
+      if (typeof imageSource === 'string') {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => processImg(img);
+        img.onerror = () => resolve(null);
+        img.src = imageSource;
+      } else {
+        processImg(imageSource);
+      }
+    });
   }
 
   function applyDynamicCoverColor() {
@@ -664,11 +1196,15 @@
   window.GP = window.GP || {};
   window.GP.Theme = {
     DEFAULT_CUSTOM_THEME,
+    STUDIO_PALETTE_PRESETS,
     CUSTOM_THEME_FONTS,
     CUSTOM_THEME_CARD_STYLES,
+    CUSTOM_THEME_HEADER_STYLES,
     CUSTOM_THEME_BG_EFFECTS,
     migrateThemeV1,
     normalizeCustomTheme,
+    computeThemeSurfaceModel,
+    getContrastDiagnostics,
     commitCustomTheme,
     resetThemeToDefault,
     getStoredCustomTheme,
@@ -682,6 +1218,7 @@
     setAccentOverride,
     resetAccentColor,
     extractDominantColor,
+    extractPaletteFromImage,
     applyDynamicCoverColor,
     initDynamicCoverListener,
     getActiveAccentOverride: () => activeAccentOverride
@@ -689,11 +1226,15 @@
 
   // Backward compatibility global exports
   window.DEFAULT_CUSTOM_THEME = DEFAULT_CUSTOM_THEME;
+  window.STUDIO_PALETTE_PRESETS = STUDIO_PALETTE_PRESETS;
   window.CUSTOM_THEME_FONTS = CUSTOM_THEME_FONTS;
   window.CUSTOM_THEME_CARD_STYLES = CUSTOM_THEME_CARD_STYLES;
+  window.CUSTOM_THEME_HEADER_STYLES = CUSTOM_THEME_HEADER_STYLES;
   window.CUSTOM_THEME_BG_EFFECTS = CUSTOM_THEME_BG_EFFECTS;
   window.migrateThemeV1 = migrateThemeV1;
   window.normalizeCustomTheme = normalizeCustomTheme;
+  window.computeThemeSurfaceModel = computeThemeSurfaceModel;
+  window.getContrastDiagnostics = getContrastDiagnostics;
   window.commitCustomTheme = commitCustomTheme;
   window.resetThemeToDefault = resetThemeToDefault;
   window.getStoredCustomTheme = getStoredCustomTheme;
@@ -707,6 +1248,7 @@
   window.setAccentOverride = setAccentOverride;
   window.resetAccentColor = resetAccentColor;
   window.extractDominantColor = extractDominantColor;
+  window.extractPaletteFromImage = extractPaletteFromImage;
   window.applyDynamicCoverColor = applyDynamicCoverColor;
 
   Object.defineProperty(window, 'activeAccentOverride', {

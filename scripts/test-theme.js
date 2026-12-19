@@ -193,16 +193,46 @@ assert(sandbox.activeAccentOverride === '#00ff00', 'activeAccentOverride set pro
 sandbox.resetAccentColor();
 assert(sandbox.activeAccentOverride === null, 'resetAccentColor clears override');
 
-// 6. Test Dominant Color Extraction
+// 6. Test Dominant Color Extraction (must return valid 6-digit #hex so setAccentOverride works!)
 const mockImg = { src: 'cover.jpg' };
 const extracted = sandbox.extractDominantColor(mockImg);
-assert(typeof extracted === 'string' && extracted.length > 0, 'extractDominantColor returns color string');
+assert(typeof extracted === 'string' && /^#[0-9a-f]{6}$/i.test(extracted), `extractDominantColor returns valid #hex color (${extracted})`);
+sandbox.setAccentOverride(extracted);
+assert(sandbox.activeAccentOverride === extracted.toLowerCase(), 'setAccentOverride accepts extracted hex color');
+sandbox.setAccentOverride('rgb(200, 50, 50)');
+assert(sandbox.activeAccentOverride === '#c83232', 'setAccentOverride converts rgb(...) strings to #hex');
+sandbox.resetAccentColor();
 
-// 7. Test Theme Storage and Commit
-const committed = sandbox.commitCustomTheme({ bgColor1: '#123456' }, { persist: true });
+// 7. Test Transparency Direction (0 = solid/high alpha, 1 = sheer glass/low alpha)
+const solidModel = sandbox.computeThemeSurfaceModel({ panelTransparency: 0, cardStyle: 'glass' });
+const glassModel = sandbox.computeThemeSurfaceModel({ panelTransparency: 1, cardStyle: 'glass' });
+assert(solidModel.cardAlpha > glassModel.cardAlpha, `panelTransparency 0 (${solidModel.cardAlpha}) is more opaque than 1 (${glassModel.cardAlpha})`);
+assert(solidModel.panelAlpha > glassModel.panelAlpha, `panelAlpha 0 (${solidModel.panelAlpha}) is more opaque than 1 (${glassModel.panelAlpha})`);
+assert(solidModel.playerAlpha > glassModel.playerAlpha, `playerAlpha 0 (${solidModel.playerAlpha}) is more opaque than 1 (${glassModel.playerAlpha})`);
+
+// 8. Test Composite Card Contrast (light card + dark text on dark bg MUST keep dark text on card!)
+sandbox.applyCustomTheme({
+  bgColor1: '#1e1e24',
+  bgColor2: '#0a0a0c',
+  cardBg: '#e5e7eb',
+  textColor: '#111111',
+  panelTransparency: 0.2,
+  autoContrast: true
+});
+assert(rootStyle.getPropertyValue('--surface-text-color') === '#111111', 'Light card respects dark preferred textColor (#111111)');
+assert(rootStyle.getPropertyValue('--radius-card') === '16px', 'Default --radius-card applied');
+assert(Array.isArray(sandbox.STUDIO_PALETTE_PRESETS) && sandbox.STUDIO_PALETTE_PRESETS.length >= 6, 'STUDIO_PALETTE_PRESETS populated');
+const diag = sandbox.getContrastDiagnostics({ bgColor1: '#eef1f7', bgColor2: '#d8dfec', cardBg: '#ffffff', playerBg: '#f6f8fc', textColor: '#141724' });
+assert(diag && diag.grade === 'AAA' && diag.minRatio >= 7, `Light theme achieves AAA contrast (${diag.minRatio}:1)`);
+
+// 9. Test Theme Storage and Commit
+const committed = sandbox.commitCustomTheme({ bgColor1: '#123456', cardRadius: 22, headerStyle: 'blend', wallpaperBlur: 8 }, { persist: true });
 assert(sandbox.localStorage.getItem('gp_custom_theme').includes('#123456'), 'commitCustomTheme persists to localStorage');
 const stored = sandbox.getStoredCustomTheme();
 assert(stored.bgColor1 === '#123456', 'getStoredCustomTheme retrieves persisted theme');
+assert(stored.cardRadius === 22, 'cardRadius persisted properly');
+assert(stored.headerStyle === 'blend', 'headerStyle persisted properly');
+assert(stored.wallpaperBlur === 8, 'wallpaperBlur persisted properly');
 
 console.log('\n----------------------------------------------------');
 console.log(`TEST RESULTS: ${passCount} / ${passCount + failCount} PASSED`);

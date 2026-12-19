@@ -32,7 +32,7 @@
   }
 
   function getAppVersion() {
-    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.20.15';
+    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.21.0';
   }
 
   function getApiUrl() {
@@ -114,17 +114,13 @@
     }
     const searchInput = document.getElementById('search-input');
     const welcomeScreen = document.getElementById('welcome-screen');
-    const tracksContainer = document.getElementById('tracks-container');
     const loadingIndicator = document.getElementById('loading-indicator');
 
     if (searchInput) searchInput.value = '';
     if (welcomeScreen) welcomeScreen.classList.add('hidden');
-    if (tracksContainer) tracksContainer.classList.add('hidden');
-    if (loadingIndicator) loadingIndicator.classList.remove('hidden');
+    if (loadingIndicator) loadingIndicator.classList.add('hidden');
 
-    setTimeout(() => {
-      renderSettings();
-    }, 100);
+    renderSettings();
   }
 
   function loadStudioView(tab = 'visual') {
@@ -136,17 +132,13 @@
     }
     const searchInput = document.getElementById('search-input');
     const welcomeScreen = document.getElementById('welcome-screen');
-    const tracksContainer = document.getElementById('tracks-container');
     const loadingIndicator = document.getElementById('loading-indicator');
 
     if (searchInput) searchInput.value = '';
     if (welcomeScreen) welcomeScreen.classList.add('hidden');
-    if (tracksContainer) tracksContainer.classList.add('hidden');
-    if (loadingIndicator) loadingIndicator.classList.remove('hidden');
+    if (loadingIndicator) loadingIndicator.classList.add('hidden');
 
-    setTimeout(() => {
-      renderSettings({ scope: 'studio', studioTab: tab });
-    }, 100);
+    renderSettings({ scope: 'studio', studioTab: tab });
   }
 
   function loadStatsView() {
@@ -419,7 +411,10 @@
     }
 
     const panel = document.createElement('div');
-    panel.className = 'settings-panel';
+    const isVisualStudio = scope === 'studio' && studioTab === 'visual';
+    panel.className = isVisualStudio
+      ? 'settings-panel studio-workspace studio-visual-workspace'
+      : (scope === 'studio' ? 'settings-panel studio-workspace' : 'settings-panel');
 
     const currentTheme = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_theme')) || 'theme-dark-glass';
     const currentProfile = (typeof window !== 'undefined' && window.currentProfile) || (typeof localStorage !== 'undefined' && localStorage.getItem('gp_active_profile')) || 'Default';
@@ -427,366 +422,600 @@
     const APP_VERSION = getAppVersion();
     const API_URL = getApiUrl();
     const isElectron = getIsElectron();
+    const studioPalettes = (window.GP && window.GP.Theme && window.GP.Theme.STUDIO_PALETTE_PRESETS) || window.STUDIO_PALETTE_PRESETS || [];
+    const savedBgImage = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_image')) || '';
+    const savedBgIsVideo = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_is_video') === 'true');
+    const savedBgOpacity = Number((typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_image_opacity')) || 0);
+    const contrastDiag = (window.GP && window.GP.Theme && typeof window.GP.Theme.getContrastDiagnostics === 'function')
+      ? window.GP.Theme.getContrastDiagnostics(customTheme)
+      : { grade: 'AAA', minRatio: 12.0 };
+    const fontChoices = ['Inter', 'Plus Jakarta Sans', 'Space Grotesk', 'Outfit', 'Montserrat', 'Fira Code', 'Playfair Display'];
+    const cardRadiusVal = customTheme.cardRadius !== undefined ? customTheme.cardRadius : 16;
+    const headerStyleVal = customTheme.headerStyle || 'glass';
+    const autoContrastVal = customTheme.autoContrast !== false;
+    const wallpaperBlurVal = customTheme.wallpaperBlur !== undefined ? customTheme.wallpaperBlur : 0;
+
+    const renderSwatchField = (id, label, value) => {
+      const hex = String(value || '#1e1e24').toUpperCase();
+      return `
+        <label class="studio-swatch-card" for="${id}">
+          <span class="studio-swatch-orb" style="background: ${escapeHTML(hex)};">
+            <input type="color" id="${id}" class="studio-native-color" value="${escapeHTML(hex.toLowerCase())}">
+          </span>
+          <span class="studio-swatch-meta">
+            <span class="studio-swatch-label">${label}</span>
+            <span class="studio-swatch-hex" data-hex-for="${id}">${escapeHTML(hex)}</span>
+          </span>
+        </label>
+      `;
+    };
+
+    const renderSliderRow = ({ id, valId, label, hint = '', valueText, min, max, step = 1, value, disabled = false }) => `
+      <div class="studio-slider-row ${disabled ? 'is-disabled' : ''}">
+        <div class="studio-slider-head">
+          <div class="studio-slider-label-wrap">
+            <span class="studio-control-label">${label}</span>
+            ${hint ? `<span class="studio-control-hint">${hint}</span>` : ''}
+          </div>
+          <span id="${valId}" class="studio-slider-badge">${valueText}</span>
+        </div>
+        <input type="range" id="${id}" class="studio-modern-range" min="${min}" max="${max}" step="${step}" value="${value}">
+      </div>
+    `;
 
     panel.innerHTML = `
       ${scope === 'studio' ? `
-        <div class="studio-tabs">
-          <button id="studio-visual-tab" class="studio-tab-btn ${studioTab === 'visual' ? 'active' : ''}" type="button">Visual</button>
-          <button id="studio-audio-tab" class="studio-tab-btn ${studioTab === 'audio' ? 'active' : ''}" type="button">Audio</button>
+        <div class="studio-topbar-row">
+          <div class="studio-tabs" role="tablist" aria-label="Разделы Studio">
+            <button id="studio-visual-tab" class="studio-tab-btn ${studioTab === 'visual' ? 'active' : ''}" type="button" role="tab" aria-selected="${studioTab === 'visual'}">Visual</button>
+            <button id="studio-audio-tab" class="studio-tab-btn ${studioTab === 'audio' ? 'active' : ''}" type="button" role="tab" aria-selected="${studioTab === 'audio'}">Audio</button>
+          </div>
+          ${studioTab === 'visual' ? `
+            <div class="studio-topbar-actions">
+              <button type="button" id="studio-random-harmony-btn" class="studio-pill-btn" title="Подобрать гармоничную палитру">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+                <span>Гармония</span>
+              </button>
+              <button type="button" id="theme-export-btn" class="studio-pill-btn" title="Скопировать код темы в буфер">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                <span>Экспорт</span>
+              </button>
+              <button type="button" id="theme-reset-btn" class="studio-pill-btn subtle" title="Сбросить кастомную тему">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                <span>Сброс</span>
+              </button>
+            </div>
+          ` : ''}
         </div>
       ` : ''}
-      <div class="settings-section" data-section="theme-presets">
-        <h3>Тема оформления</h3>
-        <div class="theme-options" role="group" aria-label="Предустановки темы">
-          <button class="theme-option-btn ${currentTheme === 'theme-dark-glass' ? 'active' : ''}" data-theme="theme-dark-glass" aria-pressed="${currentTheme === 'theme-dark-glass'}">
-            <span>Dark Glass</span>
-            <div class="theme-preview dark"></div>
-          </button>
-          <button class="theme-option-btn ${currentTheme === 'theme-pink-white' ? 'active' : ''}" data-theme="theme-pink-white" aria-pressed="${currentTheme === 'theme-pink-white'}">
-            <span>Pink-White Glass</span>
-            <div class="theme-preview pink"></div>
-          </button>
-          <button class="theme-option-btn ${currentTheme === 'theme-silver-matrix' ? 'active' : ''}" data-theme="theme-silver-matrix" aria-pressed="${currentTheme === 'theme-silver-matrix'}">
-            <span>Silver Matrix</span>
-            <div class="theme-preview silver"></div>
-          </button>
-          <button class="theme-option-btn ${currentTheme === 'custom' ? 'active' : ''}" data-theme="custom" aria-pressed="${currentTheme === 'custom'}">
-            <span>Custom</span>
-            <div class="theme-preview custom"></div>
-          </button>
-        </div>
-      </div>
 
-      <div class="settings-section ${currentTheme !== 'custom' ? 'disabled-customizer' : ''}" data-section="theme-constructor" id="theme-constructor-section" style="border-top: 1px solid rgba(255,255,255,0.06); padding-top: 20px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-          <h3 style="margin: 0;">Конструктор темы</h3>
-          <button id="theme-reset-btn" class="view-btn" style="padding: 4px 10px; font-size: 11px; height: auto;">
-            <span>Сброс темы</span>
-          </button>
-        </div>
-
-        <!-- Группа 1: Палитра и цвета -->
-        <div class="theme-constructor-group" style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 14px; margin-bottom: 14px;">
-          <div style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.7; margin-bottom: 12px;">
-            Палитра и цвета
-          </div>
-          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;">
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <span style="font-size: 12px; color: rgba(255,255,255,0.5);">Цвет фона 1:</span>
-              <input type="color" id="theme-bg-color1" value="${customTheme.bgColor1 || '#1e1e24'}" style="width: 100%; height: 36px; border: none; border-radius: 6px; background: transparent; cursor: pointer;">
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <span style="font-size: 12px; color: rgba(255,255,255,0.5);">Цвет фона 2:</span>
-              <input type="color" id="theme-bg-color2" value="${customTheme.bgColor2 || '#0a0a0c'}" style="width: 100%; height: 36px; border: none; border-radius: 6px; background: transparent; cursor: pointer;">
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 6px; grid-column: span 2;">
-              <div style="display: flex; justify-content: space-between; font-size: 12px;">
-                <span style="color: rgba(255,255,255,0.5);">Угол градиента:</span>
-                <span id="angle-val-text" style="color: #fff;">${customTheme.bgAngle !== undefined ? customTheme.bgAngle : 135}°</span>
+      <div class="${isVisualStudio ? 'studio-visual-grid' : 'settings-stack'}">
+        <div class="${isVisualStudio ? 'studio-controls-column' : 'settings-stack-inner'}">
+          <div class="settings-section studio-card" data-section="theme-presets">
+            <div class="studio-section-head">
+              <div>
+                <h3>Тема оформления</h3>
+                <p class="studio-section-desc">Базовые пресеты или полный контроль над каждой поверхностью в режиме Custom</p>
               </div>
-              <input type="range" id="theme-bg-angle" min="0" max="360" value="${customTheme.bgAngle !== undefined ? customTheme.bgAngle : 135}" style="width: 100%; accent-color: var(--accent-color, #30d158); cursor: pointer;">
+              <span class="studio-mode-chip ${currentTheme === 'custom' ? 'is-custom' : ''}" id="studio-active-theme-chip">${currentTheme === 'custom' ? 'Custom активен' : 'Пресет'}</span>
             </div>
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <span style="font-size: 12px; color: rgba(255,255,255,0.5);">Цвет текста:</span>
-              <input type="color" id="theme-text-color" value="${customTheme.textColor || '#f5f5f7'}" style="width: 100%; height: 36px; border: none; border-radius: 6px; background: transparent; cursor: pointer;">
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <span style="font-size: 12px; color: rgba(255,255,255,0.5);">Акцентный цвет:</span>
-              <input type="color" id="theme-accent-color" value="${customTheme.accentColor || '#ffffff'}" style="width: 100%; height: 36px; border: none; border-radius: 6px; background: transparent; cursor: pointer;">
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <span style="font-size: 12px; color: rgba(255,255,255,0.5);">Нижняя панель:</span>
-              <input type="color" id="theme-player-color" value="${customTheme.playerBg || '#050505'}" style="width: 100%; height: 36px; border: none; border-radius: 6px; background: transparent; cursor: pointer;">
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <span style="font-size: 12px; color: rgba(255,255,255,0.5);">Фон карточек:</span>
-              <input type="color" id="theme-card-color" value="${customTheme.cardBg || '#ffffff'}" style="width: 100%; height: 36px; border: none; border-radius: 6px; background: transparent; cursor: pointer;">
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 6px; grid-column: span 2;">
-              <span style="font-size: 12px; color: rgba(255,255,255,0.5);">Шрифт:</span>
-              <select id="theme-font-family" style="width: 100%; height: 36px; padding: 0 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: #fff; font-size: 13px; cursor: pointer;">
-                ${['Inter', 'Outfit', 'Montserrat', 'Fira Code', 'Playfair Display'].map(font => `
-                  <option value="${font}" ${customTheme.fontFamily === font ? 'selected' : ''}>${font}</option>
-                `).join('')}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <!-- Группа 2: Стекло и прозрачность -->
-        <div class="theme-constructor-group" style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 14px; margin-bottom: 14px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-            <div style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.7;">
-              Стекло и прозрачность (Glassmorphism)
-            </div>
-            <label class="switch" style="transform: scale(0.85); transform-origin: right center;">
-              <input type="checkbox" id="theme-glass-enabled" ${customTheme.glassEnabled !== false ? 'checked' : ''}>
-              <span class="slider round"></span>
-            </label>
-          </div>
-
-          <div id="theme-glass-controls" style="display: flex; flex-direction: column; gap: 12px; transition: opacity 0.2s ease;">
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <div style="display: flex; justify-content: space-between; font-size: 12px;">
-                <span style="color: rgba(255,255,255,0.5);">Размытие стекла (blur):</span>
-                <span id="blur-val-text" style="color: #fff;">${customTheme.blur}px</span>
-              </div>
-              <input type="range" id="theme-blur-slider" min="0" max="60" value="${customTheme.blur}" style="width: 100%; accent-color: var(--accent-color, #30d158); cursor: pointer;">
-            </div>
-
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <div style="display: flex; justify-content: space-between; font-size: 12px;">
-                <span style="color: rgba(255,255,255,0.5);">Насыщенность под стеклом (saturation):</span>
-                <span id="sat-val-text" style="color: #fff;">${customTheme.saturation || 140}%</span>
-              </div>
-              <input type="range" id="theme-saturation-slider" min="100" max="200" value="${customTheme.saturation || 140}" style="width: 100%; accent-color: var(--accent-color, #30d158); cursor: pointer;">
+            <div class="theme-options studio-theme-cards" role="group" aria-label="Предустановки темы">
+              <button type="button" class="theme-option-btn ${currentTheme === 'theme-dark-glass' ? 'active' : ''}" data-theme="theme-dark-glass" aria-pressed="${currentTheme === 'theme-dark-glass'}">
+                <div class="theme-mini-frame dark">
+                  <span class="tmf-bar"></span>
+                  <span class="tmf-cards"><i></i><i></i></span>
+                  <span class="tmf-dock"></span>
+                </div>
+                <div class="theme-option-meta">
+                  <span class="theme-option-name">Dark Glass</span>
+                  <span class="theme-option-sub">Глубокий тёмный</span>
+                </div>
+              </button>
+              <button type="button" class="theme-option-btn ${currentTheme === 'theme-pink-white' ? 'active' : ''}" data-theme="theme-pink-white" aria-pressed="${currentTheme === 'theme-pink-white'}">
+                <div class="theme-mini-frame pink">
+                  <span class="tmf-bar"></span>
+                  <span class="tmf-cards"><i></i><i></i></span>
+                  <span class="tmf-dock"></span>
+                </div>
+                <div class="theme-option-meta">
+                  <span class="theme-option-name">Pink-White</span>
+                  <span class="theme-option-sub">Светлый пастельный</span>
+                </div>
+              </button>
+              <button type="button" class="theme-option-btn ${currentTheme === 'theme-silver-matrix' ? 'active' : ''}" data-theme="theme-silver-matrix" aria-pressed="${currentTheme === 'theme-silver-matrix'}">
+                <div class="theme-mini-frame silver">
+                  <span class="tmf-bar"></span>
+                  <span class="tmf-cards"><i></i><i></i></span>
+                  <span class="tmf-dock"></span>
+                </div>
+                <div class="theme-option-meta">
+                  <span class="theme-option-name">Silver Matrix</span>
+                  <span class="theme-option-sub">Серебристый лёд</span>
+                </div>
+              </button>
+              <button type="button" class="theme-option-btn ${currentTheme === 'custom' ? 'active' : ''}" data-theme="custom" aria-pressed="${currentTheme === 'custom'}">
+                <div class="theme-mini-frame custom" id="studio-custom-mini-frame" style="background: linear-gradient(${customTheme.bgAngle ?? 135}deg, ${customTheme.bgColor1 || '#1e1e24'}, ${customTheme.bgColor2 || '#0a0a0c'});">
+                  <span class="tmf-bar" style="background: ${customTheme.cardBg || '#1a1b26'};"></span>
+                  <span class="tmf-cards"><i style="background: ${customTheme.cardBg || '#1a1b26'};"></i><i style="background: ${customTheme.accentColor || '#ffffff'};"></i></span>
+                  <span class="tmf-dock" style="background: ${customTheme.playerBg || '#0c0c12'};"></span>
+                </div>
+                <div class="theme-option-meta">
+                  <span class="theme-option-name">Custom Studio</span>
+                  <span class="theme-option-sub">Свой дизайн</span>
+                </div>
+              </button>
             </div>
 
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <div style="display: flex; justify-content: space-between; font-size: 12px;">
-                <span style="color: rgba(255,255,255,0.5);">Прозрачность панелей (0% сплошные, 100% стекло):</span>
-                <span id="transparency-val-text" style="color: #fff;">${Math.round((customTheme.panelTransparency ?? 0.55) * 100)}%</span>
-              </div>
-              <input type="range" id="theme-transparency-slider" min="0" max="100" value="${Math.round((customTheme.panelTransparency ?? 0.55) * 100)}" style="width: 100%; accent-color: var(--accent-color, #30d158); cursor: pointer;">
-            </div>
-
-            <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px dashed rgba(255,255,255,0.06);">
-              <div style="display: flex; justify-content: space-between; align-items: center;">
-                <div style="display: flex; justify-content: space-between; width: 100%; font-size: 12px;">
-                  <span style="color: rgba(255,255,255,0.5);">Прозрачность мини-плеера:</span>
-                  <span id="mini-transparency-val-text" style="color: #fff;">${customTheme.miniTransparency !== null && customTheme.miniTransparency !== undefined ? Math.round(customTheme.miniTransparency * 100) + '%' : 'Как у панелей'}</span>
+            ${studioPalettes.length ? `
+              <div class="studio-palettes-block">
+                <div class="studio-subsection-title">Готовые палитры Studio <span class="studio-subsection-note">нажмите, чтобы применить и настроить под себя</span></div>
+                <div class="studio-palettes-grid">
+                  ${studioPalettes.map(p => `
+                    <button type="button" class="studio-palette-pill" data-studio-palette="${p.id}" title="${escapeHTML(p.name)} — ${escapeHTML(p.tag)}">
+                      <span class="studio-palette-dots">
+                        <i style="background:${p.preview[0]};"></i>
+                        <i style="background:${p.preview[1]};"></i>
+                        <i style="background:${p.preview[2]};"></i>
+                      </span>
+                      <span class="studio-palette-copy">
+                        <span class="studio-palette-name">${escapeHTML(p.name)}</span>
+                        <span class="studio-palette-tag">${escapeHTML(p.tag)}</span>
+                      </span>
+                    </button>
+                  `).join('')}
                 </div>
               </div>
-              <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
-                <input type="checkbox" id="theme-mini-trans-sync" ${customTheme.miniTransparency === null || customTheme.miniTransparency === undefined ? 'checked' : ''} style="accent-color: var(--accent-color, #30d158); cursor: pointer;">
-                <label for="theme-mini-trans-sync" style="font-size: 11px; opacity: 0.6; cursor: pointer;">Синхронизировать с основными панелями</label>
-              </div>
-              <input type="range" id="theme-mini-transparency-slider" min="0" max="100" value="${customTheme.miniTransparency !== null && customTheme.miniTransparency !== undefined ? Math.round(customTheme.miniTransparency * 100) : Math.round((customTheme.panelTransparency ?? 0.55) * 100)}" style="width: 100%; accent-color: var(--accent-color, #30d158); cursor: pointer; ${customTheme.miniTransparency === null || customTheme.miniTransparency === undefined ? 'opacity: 0.4; pointer-events: none;' : ''}">
-            </div>
-
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <span style="font-size: 12px; color: rgba(255,255,255,0.5);">Стиль поверхностей:</span>
-              <select id="theme-card-style" style="width: 100%; height: 36px; padding: 0 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: #fff; font-size: 13px; cursor: pointer;">
-                ${[
-                  { val: 'glass', text: 'Стекло (Glass — по слайдеру)' },
-                  { val: 'frosted', text: 'Матовое стекло (Frosted — глубокий блюр)' },
-                  { val: 'solid', text: 'Плотные панели (Solid — без блюра)' },
-                  { val: 'flat', text: 'Плоский минимализм (Flat — без теней и блюра)' }
-                ].map(opt => `
-                  <option value="${opt.val}" ${customTheme.cardStyle === opt.val ? 'selected' : ''}>${opt.text}</option>
-                `).join('')}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <!-- Группа 3: Свечение и геометрия -->
-        <div class="theme-constructor-group" style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 14px; margin-bottom: 14px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-            <div style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.7;">
-              Свечение и геометрия
-            </div>
-            <label class="switch" style="transform: scale(0.85); transform-origin: right center;">
-              <input type="checkbox" id="theme-glow-enabled" ${customTheme.glowEnabled !== false ? 'checked' : ''}>
-              <span class="slider round"></span>
-            </label>
+            ` : ''}
           </div>
 
-          <div id="theme-glow-controls" style="display: flex; flex-direction: column; gap: 12px;">
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <div style="display: flex; justify-content: space-between; font-size: 12px;">
-                <span style="color: rgba(255,255,255,0.5);">Интенсивность свечения (glow):</span>
-                <span id="glow-val-text" style="color: #fff;">${customTheme.glow !== undefined ? Math.round(customTheme.glow * 100) : 25}%</span>
+          <div class="settings-section studio-card ${currentTheme !== 'custom' ? 'disabled-customizer' : ''}" data-section="theme-constructor" id="theme-constructor-section">
+            <div class="studio-section-head">
+              <div>
+                <h3>Конструктор темы</h3>
+                <p class="studio-section-desc">Точные настройки палитры, материалов стекла, геометрии и анимаций</p>
               </div>
-              <input type="range" id="theme-glow-slider" min="0" max="100" value="${customTheme.glow !== undefined ? Math.round(customTheme.glow * 100) : 25}" style="width: 100%; accent-color: var(--accent-color, #30d158); cursor: pointer;">
+              ${currentTheme !== 'custom' ? '<span class="studio-lock-badge">Включите Custom выше</span>' : '<span class="studio-live-badge">Live Sync</span>'}
             </div>
 
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <span style="font-size: 12px; color: rgba(255,255,255,0.5);">Цвет свечения:</span>
-              <input type="color" id="theme-glow-color" value="${customTheme.glowColor || '#ffffff'}" style="width: 100%; height: 36px; border: none; border-radius: 6px; background: transparent; cursor: pointer;">
+            <!-- Группа 1: Палитра и типографика -->
+            <div class="theme-constructor-group studio-group">
+              <div class="studio-group-header">
+                <span class="studio-group-title">Палитра и типографика</span>
+              </div>
+
+              <div class="studio-swatches-grid">
+                ${renderSwatchField('theme-bg-color1', 'Фон 1', customTheme.bgColor1 || '#1e1e24')}
+                ${renderSwatchField('theme-bg-color2', 'Фон 2', customTheme.bgColor2 || '#0a0a0c')}
+                ${renderSwatchField('theme-card-color', 'Карточки', customTheme.cardBg || '#1a1b26')}
+                ${renderSwatchField('theme-player-color', 'Плеер', customTheme.playerBg || '#0c0c12')}
+                ${renderSwatchField('theme-accent-color', 'Акцент', customTheme.accentColor || '#ffffff')}
+                ${renderSwatchField('theme-text-color', 'Текст', customTheme.textColor || '#f5f5f7')}
+              </div>
+
+              <div class="studio-gradient-preview-bar" id="studio-gradient-preview-bar" style="background: linear-gradient(${customTheme.bgAngle ?? 135}deg, ${customTheme.bgColor1 || '#1e1e24'}, ${customTheme.bgColor2 || '#0a0a0c'});"></div>
+
+              ${renderSliderRow({
+                id: 'theme-bg-angle',
+                valId: 'angle-val-text',
+                label: 'Угол градиента фона',
+                valueText: `${customTheme.bgAngle !== undefined ? customTheme.bgAngle : 135}°`,
+                min: 0,
+                max: 360,
+                value: customTheme.bgAngle !== undefined ? customTheme.bgAngle : 135
+              })}
+
+              <div class="studio-switch-row">
+                <div>
+                  <div class="studio-control-label">Автоконтраст текста</div>
+                  <div class="studio-control-hint">Автоматически гарантирует читаемость на светлых и тёмных карточках</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="theme-auto-contrast" ${autoContrastVal ? 'checked' : ''}>
+                  <span class="slider round"></span>
+                </label>
+              </div>
+
+              <div class="studio-font-picker">
+                <div class="studio-control-label" style="margin-bottom: 8px;">Шрифт интерфейса</div>
+                <div class="studio-font-pills" role="group" aria-label="Выбор шрифта">
+                  ${fontChoices.map(font => `
+                    <button type="button" class="studio-font-pill ${customTheme.fontFamily === font ? 'active' : ''}" data-font-value="${font}" style="font-family: '${font}', sans-serif;">
+                      ${font}
+                    </button>
+                  `).join('')}
+                </div>
+                <select id="theme-font-family" class="sr-only" aria-label="Шрифт интерфейса">
+                  ${fontChoices.map(font => `<option value="${font}" ${customTheme.fontFamily === font ? 'selected' : ''}>${font}</option>`).join('')}
+                </select>
+              </div>
             </div>
 
-            <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 6px; border-top: 1px dashed rgba(255,255,255,0.06);">
-              <span style="font-size: 12px; color: rgba(255,255,255,0.7);">Объёмные тени (Shadows):</span>
-              <label class="switch" style="transform: scale(0.85); transform-origin: right center;">
-                <input type="checkbox" id="theme-shadows-enabled" ${customTheme.shadowsEnabled !== false ? 'checked' : ''}>
+            <!-- Группа 2: Стекло, поверхности и геометрия -->
+            <div class="theme-constructor-group studio-group">
+              <div class="studio-group-header">
+                <div>
+                  <span class="studio-group-title">Стекло и поверхности</span>
+                  <div class="studio-control-hint">Живой расчёт прозрачности, размытия и стиля панелей</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="theme-glass-enabled" ${customTheme.glassEnabled !== false ? 'checked' : ''}>
+                  <span class="slider round"></span>
+                </label>
+              </div>
+
+              <div id="theme-glass-controls" class="studio-controls-stack">
+                <div>
+                  <div class="studio-control-label" style="margin-bottom: 8px;">Материал поверхностей</div>
+                  <div class="studio-material-grid" role="group" aria-label="Материал поверхностей">
+                    ${[
+                      { val: 'glass', title: 'Glass', desc: 'Лёгкое стекло' },
+                      { val: 'frosted', title: 'Frosted', desc: 'Глубокий мат' },
+                      { val: 'solid', title: 'Solid', desc: 'Плотный слой' },
+                      { val: 'flat', title: 'Flat', desc: 'Чистый минимал' }
+                    ].map(opt => `
+                      <button type="button" class="studio-material-card ${customTheme.cardStyle === opt.val ? 'active' : ''}" data-card-style="${opt.val}">
+                        <span class="studio-material-swatch mat-${opt.val}"></span>
+                        <span class="studio-material-title">${opt.title}</span>
+                        <span class="studio-material-desc">${opt.desc}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                  <select id="theme-card-style" class="sr-only" aria-label="Стиль поверхностей">
+                    <option value="glass" ${customTheme.cardStyle === 'glass' ? 'selected' : ''}>Glass</option>
+                    <option value="frosted" ${customTheme.cardStyle === 'frosted' ? 'selected' : ''}>Frosted</option>
+                    <option value="solid" ${customTheme.cardStyle === 'solid' ? 'selected' : ''}>Solid</option>
+                    <option value="flat" ${customTheme.cardStyle === 'flat' ? 'selected' : ''}>Flat</option>
+                  </select>
+                </div>
+
+                <div>
+                  <div class="studio-control-label" style="margin-bottom: 8px;">Стиль верхней панели</div>
+                  <div class="studio-segmented-row" role="group" aria-label="Стиль верхней панели">
+                    ${[
+                      { val: 'glass', label: 'Стекло' },
+                      { val: 'blend', label: 'Слитный с фоном' },
+                      { val: 'solid', label: 'Плотный' }
+                    ].map(opt => `
+                      <button type="button" class="studio-seg-btn ${headerStyleVal === opt.val ? 'active' : ''}" data-header-style="${opt.val}">${opt.label}</button>
+                    `).join('')}
+                  </div>
+                  <select id="theme-header-style" class="sr-only" aria-label="Стиль верхней панели">
+                    <option value="glass" ${headerStyleVal === 'glass' ? 'selected' : ''}>Стекло</option>
+                    <option value="blend" ${headerStyleVal === 'blend' ? 'selected' : ''}>Слитный</option>
+                    <option value="solid" ${headerStyleVal === 'solid' ? 'selected' : ''}>Плотный</option>
+                  </select>
+                </div>
+
+                ${renderSliderRow({
+                  id: 'theme-blur-slider',
+                  valId: 'blur-val-text',
+                  label: 'Размытие стекла (Blur)',
+                  valueText: `${customTheme.blur}px`,
+                  min: 0,
+                  max: 60,
+                  value: customTheme.blur
+                })}
+
+                ${renderSliderRow({
+                  id: 'theme-saturation-slider',
+                  valId: 'sat-val-text',
+                  label: 'Насыщенность под стеклом',
+                  valueText: `${customTheme.saturation || 145}%`,
+                  min: 100,
+                  max: 200,
+                  value: customTheme.saturation || 145
+                })}
+
+                ${renderSliderRow({
+                  id: 'theme-transparency-slider',
+                  valId: 'transparency-val-text',
+                  label: 'Прозрачность панелей',
+                  hint: '0% плотные — 100% воздушное стекло',
+                  valueText: `${Math.round((customTheme.panelTransparency ?? 0.52) * 100)}%`,
+                  min: 0,
+                  max: 100,
+                  value: Math.round((customTheme.panelTransparency ?? 0.52) * 100)
+                })}
+
+                <div class="studio-subdivider"></div>
+
+                <div class="studio-switch-row compact">
+                  <div>
+                    <div class="studio-control-label">Синхронизировать мини-плеер с панелями</div>
+                    <div class="studio-control-hint">Отключите, чтобы задать мини-плееру отдельную прозрачность</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="theme-mini-trans-sync" ${customTheme.miniTransparency === null || customTheme.miniTransparency === undefined ? 'checked' : ''}>
+                    <span class="slider round"></span>
+                  </label>
+                </div>
+
+                ${renderSliderRow({
+                  id: 'theme-mini-transparency-slider',
+                  valId: 'mini-transparency-val-text',
+                  label: 'Прозрачность мини-плеера',
+                  valueText: customTheme.miniTransparency !== null && customTheme.miniTransparency !== undefined ? `${Math.round(customTheme.miniTransparency * 100)}%` : 'Как у панелей',
+                  min: 0,
+                  max: 100,
+                  value: customTheme.miniTransparency !== null && customTheme.miniTransparency !== undefined ? Math.round(customTheme.miniTransparency * 100) : Math.round((customTheme.panelTransparency ?? 0.52) * 100),
+                  disabled: customTheme.miniTransparency === null || customTheme.miniTransparency === undefined
+                })}
+              </div>
+            </div>
+
+            <!-- Группа 3: Свечение и геометрия -->
+            <div class="theme-constructor-group studio-group">
+              <div class="studio-group-header">
+                <div>
+                  <span class="studio-group-title">Свечение и геометрия</span>
+                  <div class="studio-control-hint">Радиусы карточек, контуры, глубина теней и внутренний блик</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="theme-glow-enabled" ${customTheme.glowEnabled !== false ? 'checked' : ''}>
+                  <span class="slider round"></span>
+                </label>
+              </div>
+
+              <div id="theme-glow-controls" class="studio-controls-stack">
+                <div class="studio-inline-glow-grid">
+                  <div class="studio-inline-glow-slider">
+                    ${renderSliderRow({
+                      id: 'theme-glow-slider',
+                      valId: 'glow-val-text',
+                      label: 'Интенсивность блика',
+                      valueText: `${customTheme.glow !== undefined ? Math.round(customTheme.glow * 100) : 22}%`,
+                      min: 0,
+                      max: 100,
+                      value: customTheme.glow !== undefined ? Math.round(customTheme.glow * 100) : 22
+                    })}
+                  </div>
+                  ${renderSwatchField('theme-glow-color', 'Цвет свечения', customTheme.glowColor || '#ffffff')}
+                </div>
+
+                ${renderSliderRow({
+                  id: 'theme-card-radius-slider',
+                  valId: 'card-radius-val-text',
+                  label: 'Скругление карточек и элементов',
+                  valueText: `${cardRadiusVal}px`,
+                  min: 0,
+                  max: 28,
+                  value: cardRadiusVal
+                })}
+
+                ${renderSliderRow({
+                  id: 'theme-radius-slider',
+                  valId: 'radius-val-text',
+                  label: 'Скругление окна приложения',
+                  valueText: `${customTheme.windowRadius !== undefined ? customTheme.windowRadius : 14}px`,
+                  min: 0,
+                  max: 32,
+                  value: customTheme.windowRadius !== undefined ? customTheme.windowRadius : 14
+                })}
+
+                ${renderSliderRow({
+                  id: 'theme-border-width',
+                  valId: 'border-width-val-text',
+                  label: 'Толщина границ',
+                  valueText: customTheme.borderWidth !== undefined ? customTheme.borderWidth : '1px',
+                  min: 0,
+                  max: 4,
+                  step: 0.5,
+                  value: parseFloat(customTheme.borderWidth !== undefined ? customTheme.borderWidth : 1)
+                })}
+
+                <div class="studio-switch-row compact">
+                  <div>
+                    <div class="studio-control-label">Объёмные тени</div>
+                    <div class="studio-control-hint">Мягкая глубина под карточками, плеером и окнами</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="theme-shadows-enabled" ${customTheme.shadowsEnabled !== false ? 'checked' : ''}>
+                    <span class="slider round"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Группа 4: Атмосферные эффекты -->
+            <div class="theme-constructor-group studio-group">
+              <div class="studio-group-header">
+                <span class="studio-group-title">Атмосферные эффекты и движение</span>
+              </div>
+
+              <div class="studio-controls-stack">
+                <div class="studio-effect-grid" role="group" aria-label="Фоновый эффект">
+                  ${[
+                    { val: 'none', title: 'Статичный', desc: 'Чистый градиент' },
+                    { val: 'aurora', title: 'Aurora', desc: 'Северное сияние' },
+                    { val: 'liquid', title: 'Liquid', desc: 'Жидкие сферы' },
+                    { val: 'particles', title: 'Particles', desc: 'Лёгкие частицы' }
+                  ].map(opt => `
+                    <button type="button" class="studio-effect-pill ${customTheme.bgEffect === opt.val ? 'active' : ''}" data-bg-effect="${opt.val}">
+                      <span class="studio-effect-title">${opt.title}</span>
+                      <span class="studio-effect-desc">${opt.desc}</span>
+                    </button>
+                  `).join('')}
+                </div>
+                <select id="theme-bg-effect" class="sr-only" aria-label="Фоновый эффект">
+                  <option value="none" ${customTheme.bgEffect === 'none' ? 'selected' : ''}>Без эффекта</option>
+                  <option value="aurora" ${customTheme.bgEffect === 'aurora' ? 'selected' : ''}>Aurora</option>
+                  <option value="liquid" ${customTheme.bgEffect === 'liquid' ? 'selected' : ''}>Liquid</option>
+                  <option value="particles" ${customTheme.bgEffect === 'particles' ? 'selected' : ''}>Particles</option>
+                </select>
+
+                <div class="studio-switch-row compact">
+                  <div>
+                    <div class="studio-control-label">Плавные анимации интерфейса и фона</div>
+                    <div class="studio-control-hint">Отключите для режима максимальной экономии энергии</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="theme-animations-enabled" ${customTheme.animationsEnabled !== false ? 'checked' : ''}>
+                    <span class="slider round"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Группа 5: Библиотека тем, экспорт и импорт -->
+            <div class="theme-constructor-group studio-group">
+              <div class="studio-group-header">
+                <span class="studio-group-title">Сохранённые темы и перенос</span>
+              </div>
+
+              <div class="studio-io-row">
+                <input type="text" id="theme-save-name-input" class="studio-text-input" placeholder="Название вашей темы...">
+                <button type="button" id="theme-save-btn" class="studio-primary-btn">
+                  <span>Сохранить</span>
+                </button>
+              </div>
+
+              <div id="saved-themes-list" class="saved-themes-list"></div>
+
+              <div class="studio-subdivider"></div>
+
+              <div class="studio-control-label">Импорт темы по коду</div>
+              <div class="studio-io-row">
+                <input type="text" id="theme-import-input" class="studio-text-input" placeholder="Вставьте код темы (Base64)...">
+                <button type="button" id="theme-import-btn" class="studio-secondary-btn">
+                  <span>Применить</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-section studio-card ${currentTheme !== 'custom' ? 'disabled-customizer' : ''}" data-section="background-image" id="background-image-section">
+            <div class="studio-section-head">
+              <div>
+                <h3>Обои и живой фон</h3>
+                <p class="studio-section-desc">Фото, анимированные GIF или зацикленные видео MP4/WebM до 35 МБ — локально и без трафика</p>
+              </div>
+            </div>
+
+            <div class="studio-wallpaper-card">
+              <div class="studio-wallpaper-thumb ${savedBgImage ? 'has-media' : ''}" id="studio-wallpaper-thumb" style="${savedBgImage && !savedBgIsVideo ? `background-image: url('${savedBgImage.replace(/'/g, '%27')}');` : ''}">
+                ${savedBgImage ? (savedBgIsVideo ? '<span class="studio-wallpaper-badge">VIDEO</span>' : '') : `
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                  <span>Нет обоев</span>
+                `}
+              </div>
+              <div class="studio-wallpaper-actions">
+                <button type="button" id="bg-image-upload-btn" class="studio-primary-btn full">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                  <span>Выбрать Фото / GIF / Видео</span>
+                </button>
+                <div class="studio-wallpaper-btn-row">
+                  <button type="button" id="bg-extract-palette-btn" class="studio-secondary-btn ${savedBgImage && !savedBgIsVideo ? '' : 'hidden'}">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path></svg>
+                    <span>Цвета из обоев</span>
+                  </button>
+                  <button type="button" id="bg-image-clear-btn" class="studio-danger-btn ${savedBgImage ? '' : 'hidden'}">
+                    <span>Удалить фон</span>
+                  </button>
+                </div>
+                <input type="file" id="bg-image-file-input" accept="image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.gif,.mov" style="display: none;">
+              </div>
+            </div>
+
+            <div class="studio-controls-stack">
+              ${renderSliderRow({
+                id: 'bg-opacity-slider',
+                valId: 'bg-opacity-val-text',
+                label: 'Видимость обоев',
+                valueText: `${savedBgOpacity}%`,
+                min: 0,
+                max: 100,
+                value: savedBgOpacity
+              })}
+
+              ${renderSliderRow({
+                id: 'theme-scrim-slider',
+                valId: 'scrim-val-text',
+                label: 'Затемнение обоев (Scrim)',
+                valueText: `${Math.round((customTheme.wallpaperDim ?? 0.42) * 100)}%`,
+                min: 0,
+                max: 85,
+                value: Math.round((customTheme.wallpaperDim ?? 0.42) * 100)
+              })}
+
+              ${renderSliderRow({
+                id: 'theme-wallpaper-blur-slider',
+                valId: 'wallpaper-blur-val-text',
+                label: 'Мягкое размытие обоев',
+                hint: 'Смягчает детализацию фона для лучшей читаемости',
+                valueText: `${wallpaperBlurVal}px`,
+                min: 0,
+                max: 24,
+                value: wallpaperBlurVal
+              })}
+            </div>
+          </div>
+
+          <div class="settings-section" data-section="interface-effects">
+            <h3>Эффекты интерфейса</h3>
+
+            <div class="studio-switch-row">
+              <div>
+                <div class="studio-control-label">Динамический цвет обложки</div>
+                <div class="studio-control-hint">Подстраивает акцент плеера под обложку играющего трека</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="dynamic-cover-checkbox" ${(typeof localStorage !== 'undefined' && localStorage.getItem('gp_dynamic_cover') === 'true') ? 'checked' : ''}>
                 <span class="slider round"></span>
               </label>
             </div>
 
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <div style="display: flex; justify-content: space-between; font-size: 12px;">
-                <span style="color: rgba(255,255,255,0.5);">Скругление углов (radius):</span>
-                <span id="radius-val-text" style="color: #fff;">${customTheme.windowRadius !== undefined ? customTheme.windowRadius : 12}px</span>
+            <div class="studio-switch-row">
+              <div>
+                <div class="studio-control-label">Аудио-визуализатор</div>
+                <div class="studio-control-hint">Живой спектр частот в нижней панели плеера</div>
               </div>
-              <input type="range" id="theme-radius-slider" min="0" max="32" value="${customTheme.windowRadius !== undefined ? customTheme.windowRadius : 12}" style="width: 100%; accent-color: var(--accent-color, #30d158); cursor: pointer;">
-            </div>
-
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <div style="display: flex; justify-content: space-between; font-size: 12px;">
-                <span style="color: rgba(255,255,255,0.5);">Толщина границ:</span>
-                <span id="border-width-val-text" style="color: #fff;">${customTheme.borderWidth !== undefined ? customTheme.borderWidth : '1px'}</span>
-              </div>
-              <input type="range" id="theme-border-width" min="0" max="4" step="0.5" value="${parseFloat(customTheme.borderWidth !== undefined ? customTheme.borderWidth : 1)}" style="width: 100%; accent-color: var(--accent-color, #30d158); cursor: pointer;">
+              <label class="switch">
+                <input type="checkbox" id="visualizer-checkbox" ${(typeof localStorage !== 'undefined' && localStorage.getItem('gp_visualizer') === 'true') ? 'checked' : ''}>
+                <span class="slider round"></span>
+              </label>
             </div>
           </div>
-        </div>
 
-        <!-- Группа 4: Фоновые эффекты и подложка -->
-        <div class="theme-constructor-group" style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 14px; margin-bottom: 14px;">
-          <div style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.7; margin-bottom: 12px;">
-            Фоновые эффекты и подложка
+          <div class="settings-section" data-section="mobile-player-style">
+            <h3>Стиль мобильного плеера</h3>
+            <p class="studio-section-desc" style="margin-bottom: 4px;">Выберите удобный формат плеера для смартфона и компактных экранов.</p>
+            <div class="mobile-player-style-options" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
+              <button type="button" class="view-btn mobile-style-btn ${currentMobileStyle === 'minimal' ? 'active' : ''}" data-style="minimal" style="padding: 12px 14px; display: flex; flex-direction: column; align-items: flex-start; text-align: left; height: auto; gap: 4px; border-radius: var(--radius-control, 12px); cursor: pointer;">
+                <div style="font-weight: 600; font-size: 13px;">Компактный (Стриминг)</div>
+                <div style="font-size: 11px; opacity: 0.72;">Мини-панель 56px со скраббером + раскрытие на весь экран с жестами</div>
+              </button>
+              <button type="button" class="view-btn mobile-style-btn ${currentMobileStyle === 'classic' ? 'active' : ''}" data-style="classic" style="padding: 12px 14px; display: flex; flex-direction: column; align-items: flex-start; text-align: left; height: auto; gap: 4px; border-radius: var(--radius-control, 12px); cursor: pointer;">
+                <div style="font-weight: 600; font-size: 13px;">Классический (Виджет)</div>
+                <div style="font-size: 11px; opacity: 0.72;">Панель-виджет со всеми кнопками, таймингом и перемоткой без разворота</div>
+              </button>
+            </div>
           </div>
 
-          <div style="display: flex; flex-direction: column; gap: 12px;">
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <span style="font-size: 12px; color: rgba(255,255,255,0.5);">Фоновый эффект:</span>
-              <select id="theme-bg-effect" style="width: 100%; height: 36px; padding: 0 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: #fff; font-size: 13px; cursor: pointer;">
-                ${[
-                  { val: 'none', text: 'Без эффекта (Статичный)' },
-                  { val: 'aurora', text: 'Северное сияние (Aurora)' },
-                  { val: 'liquid', text: 'Жидкие сферы (Liquid Sphere)' },
-                  { val: 'particles', text: 'Атмосферные частицы (Particles)' }
-                ].map(opt => `
-                  <option value="${opt.val}" ${customTheme.bgEffect === opt.val ? 'selected' : ''}>${opt.text}</option>
-                `).join('')}
-              </select>
-            </div>
+          <div class="settings-section" data-section="privacy-integrations">
+            <h3>Приватность и интеграции</h3>
 
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span style="font-size: 12px; color: rgba(255,255,255,0.7);">Анимация фона:</span>
-              <label class="switch" style="transform: scale(0.85); transform-origin: right center;">
-                <input type="checkbox" id="theme-animations-enabled" ${customTheme.animationsEnabled !== false ? 'checked' : ''}>
+            <div class="studio-switch-row">
+              <div>
+                <div class="studio-control-label">Трансляция в Discord (Rich Presence)</div>
+                <div class="studio-control-hint">Показывать текущий трек и статус воспроизведения в вашем профиле Discord</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="discord-rpc-checkbox" ${(typeof localStorage !== 'undefined' && localStorage.getItem('gp_discord_rpc_enabled') === 'false') ? '' : 'checked'}>
                 <span class="slider round"></span>
               </label>
             </div>
 
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-              <div style="display: flex; justify-content: space-between; font-size: 12px;">
-                <span style="color: rgba(255,255,255,0.5);">Затемнение обоев (scrim):</span>
-                <span id="scrim-val-text" style="color: #fff;">${Math.round((customTheme.wallpaperDim ?? 0.45) * 100)}%</span>
+            <div class="studio-switch-row">
+              <div>
+                <div class="studio-control-label">Скрывать избранные треки</div>
+                <div class="studio-control-hint">Другие пользователи не увидят список ваших лайков при просмотре профиля</div>
               </div>
-              <input type="range" id="theme-scrim-slider" min="0" max="80" value="${Math.round((customTheme.wallpaperDim ?? 0.45) * 100)}" style="width: 100%; accent-color: var(--accent-color, #30d158); cursor: pointer;">
+              <label class="switch">
+                <input type="checkbox" id="hide-likes-checkbox" ${(typeof localStorage !== 'undefined' && (localStorage.getItem('gp_hide_likes') === 'true' || (window.currentUser && window.currentUser.hideLikes))) ? 'checked' : ''}>
+                <span class="slider round"></span>
+              </label>
             </div>
           </div>
-        </div>
-
-        <!-- Инструменты темы: экспорт, импорт, сохранение -->
-        <div style="display: flex; gap: 10px; margin-top: 15px;">
-          <button id="theme-export-btn" class="view-btn" style="flex: 1; justify-content: center;">
-            <span>Скопировать код темы</span>
-          </button>
-        </div>
-
-        <div class="saved-theme-tools">
-          <input type="text" id="theme-save-name-input" class="theme-save-name-input" placeholder="Название темы">
-          <button id="theme-save-btn" class="view-btn">
-            <span>Сохранить</span>
-          </button>
-        </div>
-
-        <div id="saved-themes-list" class="saved-themes-list"></div>
-
-        <div style="border-top: 1px solid rgba(255,255,255,0.06); padding-top: 15px; margin-top: 15px; display: flex; flex-direction: column; gap: 8px;">
-          <span style="font-size: 12px; color: rgba(255,255,255,0.5);">Импорт темы по коду:</span>
-          <div style="display: flex; gap: 8px;">
-            <input type="text" id="theme-import-input" placeholder="Вставьте код темы (Base64)..." style="flex: 1; min-width: 0; max-width: calc(100% - 110px); padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2); color: #fff; font-size: 12px;">
-            <button id="theme-import-btn" class="view-btn">
-              <span>Применить</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div class="settings-section ${currentTheme !== 'custom' ? 'disabled-customizer' : ''}" data-section="background-image" id="background-image-section">
-        <h3>Фон интерфейса (Фото / GIF / Видео)</h3>
-        <div style="font-size: 11px; opacity: 0.65; margin-bottom: 12px; line-height: 1.4;">
-          Загружайте собственные фото, анимированные GIF или зацикленные видео (MP4 / WebM до 8 сек, до 25 МБ). Работает 100% локально с нулевым расходом трафика.
-        </div>
-        <div style="display: flex; flex-direction: column; gap: 12px;">
-          <div style="display: flex; gap: 10px; align-items: center;">
-            <button id="bg-image-upload-btn" class="view-btn" style="flex: 1; justify-content: center;">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-              <span style="margin-left: 6px;">Выбрать медиа (Фото/GIF/Видео)</span>
-            </button>
-            <button id="bg-image-clear-btn" class="view-btn danger ${(typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_image')) ? '' : 'hidden'}" style="justify-content: center;">
-              <span>Сбросить</span>
-            </button>
-            <input type="file" id="bg-image-file-input" accept="image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.gif,.mov" style="display: none;">
-          </div>
-          
-          <div style="display: flex; flex-direction: column; gap: 6px;">
-            <div style="display: flex; justify-content: space-between; font-size: 12px;">
-              <span style="color: rgba(255,255,255,0.5);">Видимость обоев:</span>
-              <span id="bg-opacity-val-text" style="color: #fff;">${(typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_image_opacity')) || 0}%</span>
-            </div>
-            <input type="range" id="bg-opacity-slider" min="0" max="100" value="${(typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_image_opacity')) || 0}" style="width: 100%; accent-color: var(--accent-color, #30d158); cursor: pointer;">
-          </div>
-        </div>
-      </div>
-
-      <div class="settings-section" data-section="interface-effects">
-        <h3>Эффекты интерфейса</h3>
-        
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px;">
-          <span style="font-size: 13px; color: rgba(255,255,255,0.7);">Динамический цвет обложки</span>
-          <label class="switch">
-            <input type="checkbox" id="dynamic-cover-checkbox" ${(typeof localStorage !== 'undefined' && localStorage.getItem('gp_dynamic_cover') === 'true') ? 'checked' : ''}>
-            <span class="slider round"></span>
-          </label>
-        </div>
-
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px;">
-          <span style="font-size: 13px; color: rgba(255,255,255,0.7);">Аудио-визуализатор</span>
-          <label class="switch">
-            <input type="checkbox" id="visualizer-checkbox" ${(typeof localStorage !== 'undefined' && localStorage.getItem('gp_visualizer') === 'true') ? 'checked' : ''}>
-            <span class="slider round"></span>
-          </label>
-        </div>
-      </div>
-
-      <div class="settings-section" data-section="mobile-player-style">
-        <h3>Стиль мобильного плеера</h3>
-        <div style="font-size: 12px; color: rgba(255, 255, 255, 0.5); margin-bottom: 12px; line-height: 1.4;">
-          Выберите удобный формат плеера для смартфона и компактных экранов.
-        </div>
-        <div class="mobile-player-style-options" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
-          <button type="button" class="view-btn mobile-style-btn ${currentMobileStyle === 'minimal' ? 'active' : ''}" data-style="minimal" style="padding: 12px; display: flex; flex-direction: column; align-items: flex-start; text-align: left; height: auto; gap: 4px; border-radius: 12px; cursor: pointer;">
-            <div style="font-weight: 600; font-size: 13px;">Компактный (Стриминг)</div>
-            <div style="font-size: 11px; opacity: 0.7;">Мини-панель 56px со скраббером + раскрытие на весь экран с жестами</div>
-          </button>
-          <button type="button" class="view-btn mobile-style-btn ${currentMobileStyle === 'classic' ? 'active' : ''}" data-style="classic" style="padding: 12px; display: flex; flex-direction: column; align-items: flex-start; text-align: left; height: auto; gap: 4px; border-radius: 12px; cursor: pointer;">
-            <div style="font-weight: 600; font-size: 13px;">Классический (Виджет)</div>
-            <div style="font-size: 11px; opacity: 0.7;">Панель-виджет со всеми кнопками, таймингом и перемоткой без разворота</div>
-          </button>
-        </div>
-      </div>
-
-      <div class="settings-section" data-section="privacy-integrations">
-        <h3>Приватность и интеграции</h3>
-        
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px;">
-          <div style="padding-right: 12px;">
-            <div style="font-size: 13px; color: rgba(255,255,255,0.85); font-weight: 500;">Трансляция в Discord (Rich Presence)</div>
-            <div style="font-size: 11px; color: rgba(255,255,255,0.45); margin-top: 2px;">Показывать текущий трек и статус воспроизведения в вашем профиле Discord</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="discord-rpc-checkbox" ${(typeof localStorage !== 'undefined' && localStorage.getItem('gp_discord_rpc_enabled') === 'false') ? '' : 'checked'}>
-            <span class="slider round"></span>
-          </label>
-        </div>
-
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px;">
-          <div style="padding-right: 12px;">
-            <div style="font-size: 13px; color: rgba(255,255,255,0.85); font-weight: 500;">Скрывать избранные треки</div>
-            <div style="font-size: 11px; color: rgba(255,255,255,0.45); margin-top: 2px;">Другие пользователи не увидят список ваших лайков при просмотре профиля</div>
-          </div>
-          <label class="switch">
-            <input type="checkbox" id="hide-likes-checkbox" ${(typeof localStorage !== 'undefined' && (localStorage.getItem('gp_hide_likes') === 'true' || (window.currentUser && window.currentUser.hideLikes))) ? 'checked' : ''}>
-            <span class="slider round"></span>
-          </label>
-        </div>
-      </div>
 
       <div class="settings-section studio-audio-console" data-section="audio-effects">
         <div class="studio-audio-header">
@@ -1059,6 +1288,89 @@
         </div>
         ` : ''}
       </div>
+        </div>
+        ${isVisualStudio ? `
+        <aside class="studio-preview-column" aria-label="Предпросмотр темы в реальном времени">
+          <div class="studio-live-stage">
+            <div class="studio-stage-header">
+              <span class="studio-stage-title">Живой предпросмотр</span>
+              <span class="studio-contrast-badge grade-${contrastDiag.grade.toLowerCase()}" id="studio-contrast-badge">
+                Контраст ${contrastDiag.grade} · ${contrastDiag.minRatio}:1
+              </span>
+            </div>
+
+            <div class="studio-stage-viewport">
+              <div class="stage-bg-layer"></div>
+              <div class="stage-wallpaper-layer"></div>
+              <div class="stage-header-bar">
+                <div class="stage-dots"><i></i><i></i><i></i></div>
+                <div class="stage-search-pill">Поиск треков...</div>
+                <div class="stage-avatar-dot"></div>
+              </div>
+
+              <div class="stage-body">
+                <div class="stage-hero-row">
+                  <div class="stage-greeting-group">
+                    <div class="stage-greeting">Добрый вечер</div>
+                    <div class="stage-subgreeting">Персональная подборка GlassPlayer</div>
+                  </div>
+                  <button type="button" class="stage-cta-btn" tabindex="-1">Слушать</button>
+                </div>
+
+                <div class="stage-cards-list">
+                  <div class="stage-track-card is-active">
+                    <div class="stage-cover cover-a"></div>
+                    <div class="stage-track-meta">
+                      <div class="stage-track-title">Midnight Reflections</div>
+                      <div class="stage-track-artist">Glass Collective · 3:24</div>
+                    </div>
+                    <span class="stage-play-circle">
+                      <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                    </span>
+                  </div>
+                  <div class="stage-track-card">
+                    <div class="stage-cover cover-b"></div>
+                    <div class="stage-track-meta">
+                      <div class="stage-track-title">Velvet Horizon</div>
+                      <div class="stage-track-artist">Nocturne Audio · 2:51</div>
+                    </div>
+                    <span class="stage-like-dot">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                    </span>
+                  </div>
+                </div>
+
+                <div class="stage-player-dock">
+                  <div class="stage-dock-cover"></div>
+                  <div class="stage-dock-info">
+                    <div class="stage-dock-title">Midnight Reflections</div>
+                    <div class="stage-dock-bar"><span style="width: 62%;"></span></div>
+                  </div>
+                  <span class="stage-dock-play">
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="studio-stage-metrics" id="studio-stage-metrics">
+              <div class="stage-metric">
+                <span class="stage-metric-label">Материал</span>
+                <span class="stage-metric-val" id="stage-metric-material">${escapeHTML(customTheme.cardStyle || 'glass')}</span>
+              </div>
+              <div class="stage-metric">
+                <span class="stage-metric-label">Размытие</span>
+                <span class="stage-metric-val" id="stage-metric-blur">${customTheme.glassEnabled === false ? 'Выкл' : `${customTheme.blur}px`}</span>
+              </div>
+              <div class="stage-metric">
+                <span class="stage-metric-label">Шрифт</span>
+                <span class="stage-metric-val" id="stage-metric-font">${escapeHTML(customTheme.fontFamily || 'Inter')}</span>
+              </div>
+            </div>
+          </div>
+        </aside>
+        ` : ''}
+      </div>
     `;
 
     tracksContainer.appendChild(panel);
@@ -1086,7 +1398,200 @@
       studioAudioTab.addEventListener('click', () => loadStudioView('audio'));
     }
 
+    // Helper: update CSS --range-progress fill on modern sliders
+    function syncSliderFill(slider) {
+      if (!slider || !slider.style) return;
+      const min = parseFloat(slider.min);
+      const max = parseFloat(slider.max);
+      const val = parseFloat(slider.value);
+      if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return;
+      const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+      if (typeof slider.style.setProperty === 'function') {
+        slider.style.setProperty('--range-progress', `${pct}%`);
+      }
+    }
+
+    function syncAllSliderFills() {
+      panel.querySelectorAll('input[type="range"]').forEach(syncSliderFill);
+    }
+
     const btns = panel.querySelectorAll('.theme-option-btn');
+
+    function setCustomControlsState(enabled) {
+      ['#theme-constructor-section', '#background-image-section'].forEach((selector) => {
+        const section = panel.querySelector(selector);
+        if (!section) return;
+        section.classList.toggle('disabled-customizer', !enabled);
+        if (typeof section.toggleAttribute === 'function') {
+          section.toggleAttribute('inert', !enabled);
+        }
+        section.setAttribute('aria-disabled', String(!enabled));
+        section.querySelectorAll('input').forEach((control) => { control.disabled = !enabled; });
+        section.querySelectorAll('select').forEach((control) => { control.disabled = !enabled; });
+        section.querySelectorAll('button').forEach((control) => { control.disabled = !enabled; });
+      });
+
+      const modeChip = panel.querySelector('#studio-active-theme-chip');
+      if (modeChip) {
+        modeChip.textContent = enabled ? 'Custom активен' : 'Пресет';
+        modeChip.classList.toggle('is-custom', enabled);
+      }
+
+      const lockBadge = panel.querySelector('.studio-lock-badge');
+      const liveBadge = panel.querySelector('.studio-live-badge');
+      if (lockBadge) {
+        lockBadge.textContent = enabled ? 'Live Sync' : 'Включите Custom выше';
+        lockBadge.className = enabled ? 'studio-live-badge' : 'studio-lock-badge';
+      } else if (liveBadge && !enabled) {
+        liveBadge.textContent = 'Включите Custom выше';
+        liveBadge.className = 'studio-lock-badge';
+      }
+    }
+
+    function activateCustomMode() {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('gp_theme', 'custom');
+      }
+      if (typeof document !== 'undefined' && document.body) {
+        document.body.classList.remove('theme-dark-glass', 'theme-pink-white', 'theme-silver-matrix');
+        document.body.classList.add('theme-custom');
+      }
+      btns.forEach(b => {
+        const isCustom = b.dataset.theme === 'custom';
+        b.classList.toggle('active', isCustom);
+        b.setAttribute('aria-pressed', String(isCustom));
+      });
+      setCustomControlsState(true);
+    }
+
+    function updateStudioLiveDisplays(theme) {
+      const setText = (id, text) => {
+        const el = panel.querySelector(id);
+        if (el) el.textContent = text;
+      };
+
+      setText('#angle-val-text', `${theme.bgAngle}°`);
+      setText('#blur-val-text', `${theme.blur}px`);
+      setText('#sat-val-text', `${theme.saturation}%`);
+      setText('#transparency-val-text', `${Math.round(theme.panelTransparency * 100)}%`);
+      setText('#mini-transparency-val-text', theme.miniTransparency !== null ? `${Math.round(theme.miniTransparency * 100)}%` : 'Как у панелей');
+      setText('#glow-val-text', `${Math.round(theme.glow * 100)}%`);
+      setText('#card-radius-val-text', `${theme.cardRadius !== undefined ? theme.cardRadius : 16}px`);
+      setText('#radius-val-text', `${theme.windowRadius}px`);
+      setText('#border-width-val-text', theme.borderWidth);
+      setText('#scrim-val-text', `${Math.round(theme.wallpaperDim * 100)}%`);
+      setText('#wallpaper-blur-val-text', `${theme.wallpaperBlur || 0}px`);
+
+      // Update color swatch orbs & HEX badges
+      const swatchPairs = [
+        ['theme-bg-color1', theme.bgColor1],
+        ['theme-bg-color2', theme.bgColor2],
+        ['theme-card-color', theme.cardBg],
+        ['theme-player-color', theme.playerBg],
+        ['theme-accent-color', theme.accentColor],
+        ['theme-text-color', theme.textColor],
+        ['theme-glow-color', theme.glowColor]
+      ];
+      swatchPairs.forEach(([id, hex]) => {
+        if (!hex) return;
+        const input = panel.querySelector(`#${id}`);
+        if (input && input.parentElement && input.parentElement.style) {
+          input.parentElement.style.background = hex;
+        }
+        const hexEl = panel.querySelector(`[data-hex-for="${id}"]`);
+        if (hexEl) hexEl.textContent = String(hex).toUpperCase();
+      });
+
+      const gradBar = panel.querySelector('#studio-gradient-preview-bar');
+      if (gradBar && gradBar.style) {
+        gradBar.style.background = `linear-gradient(${theme.bgAngle}deg, ${theme.bgColor1}, ${theme.bgColor2})`;
+      }
+
+      const customMiniFrame = panel.querySelector('#studio-custom-mini-frame');
+      if (customMiniFrame && customMiniFrame.style) {
+        customMiniFrame.style.background = `linear-gradient(${theme.bgAngle}deg, ${theme.bgColor1}, ${theme.bgColor2})`;
+      }
+
+      // Update live preview stage metrics & WCAG contrast badge
+      setText('#stage-metric-material', theme.cardStyle || 'glass');
+      setText('#stage-metric-blur', theme.glassEnabled === false ? 'Выкл' : `${theme.blur}px`);
+      setText('#stage-metric-font', theme.fontFamily || 'Inter');
+
+      const diagFn = (window.GP && window.GP.Theme && window.GP.Theme.getContrastDiagnostics) || null;
+      const contrastBadge = panel.querySelector('#studio-contrast-badge');
+      if (contrastBadge && typeof diagFn === 'function') {
+        const diag = diagFn(theme);
+        contrastBadge.textContent = `Контраст ${diag.grade} · ${diag.minRatio}:1`;
+        contrastBadge.className = `studio-contrast-badge grade-${diag.grade.toLowerCase()}`;
+      }
+
+      syncAllSliderFills();
+    }
+
+    function syncControlsFromTheme(theme) {
+      const setVal = (id, v) => {
+        const el = panel.querySelector(id);
+        if (el) el.value = String(v);
+      };
+      const setChk = (id, v) => {
+        const el = panel.querySelector(id);
+        if (el) el.checked = Boolean(v);
+      };
+
+      setVal('#theme-bg-color1', theme.bgColor1);
+      setVal('#theme-bg-color2', theme.bgColor2);
+      setVal('#theme-bg-angle', theme.bgAngle);
+      setVal('#theme-text-color', theme.textColor);
+      setVal('#theme-accent-color', theme.accentColor);
+      setVal('#theme-player-color', theme.playerBg);
+      setVal('#theme-card-color', theme.cardBg);
+      setVal('#theme-font-family', theme.fontFamily);
+      setChk('#theme-auto-contrast', theme.autoContrast !== false);
+      setChk('#theme-glass-enabled', theme.glassEnabled !== false);
+      setVal('#theme-blur-slider', theme.blur);
+      setVal('#theme-saturation-slider', theme.saturation);
+      setVal('#theme-transparency-slider', Math.round((theme.panelTransparency ?? 0.52) * 100));
+      setChk('#theme-mini-trans-sync', theme.miniTransparency === null || theme.miniTransparency === undefined);
+      setVal('#theme-mini-transparency-slider', theme.miniTransparency !== null && theme.miniTransparency !== undefined
+        ? Math.round(theme.miniTransparency * 100)
+        : Math.round((theme.panelTransparency ?? 0.52) * 100));
+      setVal('#theme-card-style', theme.cardStyle);
+      setVal('#theme-header-style', theme.headerStyle || 'glass');
+      setChk('#theme-glow-enabled', theme.glowEnabled !== false);
+      setVal('#theme-glow-slider', Math.round((theme.glow ?? 0.22) * 100));
+      setVal('#theme-glow-color', theme.glowColor);
+      setChk('#theme-shadows-enabled', theme.shadowsEnabled !== false);
+      setVal('#theme-card-radius-slider', theme.cardRadius !== undefined ? theme.cardRadius : 16);
+      setVal('#theme-radius-slider', theme.windowRadius);
+      setVal('#theme-border-width', parseFloat(theme.borderWidth || '1'));
+      setVal('#theme-bg-effect', theme.bgEffect);
+      setChk('#theme-animations-enabled', theme.animationsEnabled !== false);
+      setVal('#theme-scrim-slider', Math.round((theme.wallpaperDim ?? 0.42) * 100));
+      setVal('#theme-wallpaper-blur-slider', theme.wallpaperBlur || 0);
+
+      // Sync visual pill buttons
+      panel.querySelectorAll('.studio-font-pill').forEach(pill => {
+        pill.classList.toggle('active', pill.dataset.fontValue === theme.fontFamily);
+      });
+      panel.querySelectorAll('.studio-material-card').forEach(card => {
+        card.classList.toggle('active', card.dataset.cardStyle === theme.cardStyle);
+      });
+      panel.querySelectorAll('.studio-seg-btn').forEach(seg => {
+        seg.classList.toggle('active', seg.dataset.headerStyle === (theme.headerStyle || 'glass'));
+      });
+      panel.querySelectorAll('.studio-effect-pill').forEach(pill => {
+        pill.classList.toggle('active', pill.dataset.bgEffect === theme.bgEffect);
+      });
+
+      const miniSlider = panel.querySelector('#theme-mini-transparency-slider');
+      const miniRow = miniSlider?.closest?.('.studio-slider-row');
+      if (miniRow) {
+        miniRow.classList.toggle('is-disabled', theme.miniTransparency === null || theme.miniTransparency === undefined);
+      }
+
+      updateStudioLiveDisplays(theme);
+    }
+
     btns.forEach(btn => {
       btn.addEventListener('click', (e) => {
         const selectedTheme = e.currentTarget.dataset.theme;
@@ -1096,43 +1601,112 @@
           window.applyTheme(selectedTheme);
         }
         btns.forEach(b => {
-          b.classList.remove('active');
-          b.setAttribute('aria-pressed', 'false');
+          const isSel = b.dataset.theme === selectedTheme;
+          b.classList.toggle('active', isSel);
+          b.setAttribute('aria-pressed', String(isSel));
         });
-        e.currentTarget.classList.add('active');
-        e.currentTarget.setAttribute('aria-pressed', 'true');
-
-        const constructorSec = panel.querySelector('#theme-constructor-section');
-        const bgImageSec = panel.querySelector('#background-image-section');
+        setCustomControlsState(selectedTheme === 'custom');
         if (selectedTheme === 'custom') {
-          constructorSec?.classList.remove('disabled-customizer');
-          bgImageSec?.classList.remove('disabled-customizer');
-        } else {
-          constructorSec?.classList.add('disabled-customizer');
-          bgImageSec?.classList.add('disabled-customizer');
+          const stored = (window.GP && window.GP.Theme && typeof window.GP.Theme.getStoredCustomTheme === 'function')
+            ? window.GP.Theme.getStoredCustomTheme()
+            : customTheme;
+          syncControlsFromTheme(stored);
         }
-        renderSettings({ scope, studioTab });
       });
     });
 
-    // Custom Theme Constructor bindings
-    const customControlsEnabled = currentTheme === 'custom';
-    ['#theme-constructor-section', '#background-image-section'].forEach((selector) => {
-      const section = panel.querySelector(selector);
-      if (!section) return;
-      section.classList.toggle('disabled-customizer', !customControlsEnabled);
-      section.toggleAttribute('inert', !customControlsEnabled);
-      section.setAttribute('aria-disabled', String(!customControlsEnabled));
-      section.querySelectorAll('input, select, button').forEach((control) => {
-        control.disabled = !customControlsEnabled;
+    // Curated Studio Palette Quick-Apply
+    panel.querySelectorAll('.studio-palette-pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        const paletteId = pill.dataset.studioPalette;
+        const found = studioPalettes.find(p => p.id === paletteId);
+        if (!found) return;
+        const currentStored = (window.GP && window.GP.Theme && typeof window.GP.Theme.getStoredCustomTheme === 'function')
+          ? window.GP.Theme.getStoredCustomTheme()
+          : {};
+        const merged = { ...currentStored, ...found.theme, autoContrast: true };
+        const normalized = (window.GP && window.GP.Theme && typeof window.GP.Theme.normalizeCustomTheme === 'function')
+          ? window.GP.Theme.normalizeCustomTheme(merged)
+          : merged;
+
+        activateCustomMode();
+        if (window.GP && window.GP.Theme && typeof window.GP.Theme.commitCustomTheme === 'function') {
+          window.GP.Theme.commitCustomTheme(normalized, { persist: true });
+        } else if (typeof window.commitCustomTheme === 'function') {
+          window.commitCustomTheme(normalized, { persist: true });
+        }
+        syncControlsFromTheme(normalized);
+        panel.querySelectorAll('.studio-palette-pill').forEach(p => p.classList.toggle('active', p.dataset.studioPalette === paletteId));
+        showToast(`Палитра «${found.name}» применена`, 'success', 'Visual Studio');
       });
     });
+
+    // Random Harmonious Palette Generator
+    const randomHarmonyBtn = panel.querySelector('#studio-random-harmony-btn');
+    if (randomHarmonyBtn) {
+      randomHarmonyBtn.addEventListener('click', () => {
+        const hslToHex = (h, s, l) => {
+          s /= 100; l /= 100;
+          const k = n => (n + h / 30) % 12;
+          const a = s * Math.min(l, 1 - l);
+          const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+          const toHex = x => Math.round(x * 255).toString(16).padStart(2, '0');
+          return `#${toHex(f(0))}${toHex(f(8))}${toHex(f(4))}`;
+        };
+        const baseHue = Math.floor(Math.random() * 360);
+        const isLight = Math.random() < 0.25;
+        const accentHue = (baseHue + (Math.random() < 0.5 ? 28 : 165)) % 360;
+        const generated = isLight ? {
+          bgColor1: hslToHex(baseHue, 24, 93),
+          bgColor2: hslToHex((baseHue + 18) % 360, 22, 86),
+          cardBg: '#ffffff',
+          playerBg: hslToHex(baseHue, 22, 96),
+          textColor: '#141724',
+          accentColor: hslToHex(accentHue, 74, 48),
+          glowColor: hslToHex(accentHue, 74, 58),
+          cardStyle: 'frosted',
+          panelTransparency: 0.44,
+          autoContrast: true
+        } : {
+          bgColor1: hslToHex(baseHue, 32, 14),
+          bgColor2: hslToHex((baseHue + 20) % 360, 28, 6),
+          cardBg: hslToHex(baseHue, 26, 13),
+          playerBg: hslToHex(baseHue, 28, 8),
+          textColor: '#f5f6fa',
+          accentColor: hslToHex(accentHue, 78, 68),
+          glowColor: hslToHex(accentHue, 78, 68),
+          cardStyle: 'glass',
+          panelTransparency: 0.54,
+          autoContrast: true
+        };
+
+        const currentStored = (window.GP && window.GP.Theme && typeof window.GP.Theme.getStoredCustomTheme === 'function')
+          ? window.GP.Theme.getStoredCustomTheme()
+          : {};
+        const merged = (window.GP && window.GP.Theme && typeof window.GP.Theme.normalizeCustomTheme === 'function')
+          ? window.GP.Theme.normalizeCustomTheme({ ...currentStored, ...generated })
+          : { ...currentStored, ...generated };
+
+        activateCustomMode();
+        if (window.GP && window.GP.Theme && typeof window.GP.Theme.commitCustomTheme === 'function') {
+          window.GP.Theme.commitCustomTheme(merged, { persist: true });
+        } else if (typeof window.commitCustomTheme === 'function') {
+          window.commitCustomTheme(merged, { persist: true });
+        }
+        syncControlsFromTheme(merged);
+        showToast('Сгенерирована гармоничная палитра', 'info', 'Visual Studio');
+      });
+    }
+
+    // Custom Theme Constructor initial state
+    setCustomControlsState(currentTheme === 'custom');
+    syncAllSliderFills();
 
     function readThemeFromControls() {
       const stored = (window.GP && window.GP.Theme && typeof window.GP.Theme.getStoredCustomTheme === 'function')
         ? window.GP.Theme.getStoredCustomTheme()
         : ((typeof window.getStoredCustomTheme === 'function') ? window.getStoredCustomTheme() : (window.DEFAULT_CUSTOM_THEME || {}));
-      
+
       const val = (id, fallback) => {
         const el = panel.querySelector(id);
         return el ? el.value : fallback;
@@ -1146,9 +1720,10 @@
       const isGlow = checked('#theme-glow-enabled', stored.glowEnabled);
       const isShadows = checked('#theme-shadows-enabled', stored.shadowsEnabled);
       const isAnimations = checked('#theme-animations-enabled', stored.animationsEnabled);
+      const isAutoContrast = checked('#theme-auto-contrast', stored.autoContrast !== false);
 
       const blurVal = panel.querySelector('#theme-blur-slider') ? parseInt(panel.querySelector('#theme-blur-slider').value, 10) : stored.blur;
-      const satVal = panel.querySelector('#theme-saturation-slider') ? parseInt(panel.querySelector('#theme-saturation-slider').value, 10) : (stored.saturation || 140);
+      const satVal = panel.querySelector('#theme-saturation-slider') ? parseInt(panel.querySelector('#theme-saturation-slider').value, 10) : (stored.saturation || 145);
       const transVal = panel.querySelector('#theme-transparency-slider') ? parseFloat(panel.querySelector('#theme-transparency-slider').value) / 100 : stored.panelTransparency;
 
       const syncMini = checked('#theme-mini-trans-sync', true);
@@ -1159,9 +1734,11 @@
 
       const glowVal = panel.querySelector('#theme-glow-slider') ? parseFloat(panel.querySelector('#theme-glow-slider').value) / 100 : stored.glow;
       const angleVal = panel.querySelector('#theme-bg-angle') ? parseInt(panel.querySelector('#theme-bg-angle').value, 10) : stored.bgAngle;
+      const cardRadius = panel.querySelector('#theme-card-radius-slider') ? parseInt(panel.querySelector('#theme-card-radius-slider').value, 10) : (stored.cardRadius ?? 16);
       const radiusVal = panel.querySelector('#theme-radius-slider') ? parseInt(panel.querySelector('#theme-radius-slider').value, 10) : stored.windowRadius;
       const borderVal = panel.querySelector('#theme-border-width') ? `${panel.querySelector('#theme-border-width').value}px` : stored.borderWidth;
       const scrimVal = panel.querySelector('#theme-scrim-slider') ? parseFloat(panel.querySelector('#theme-scrim-slider').value) / 100 : stored.wallpaperDim;
+      const wpBlurVal = panel.querySelector('#theme-wallpaper-blur-slider') ? parseInt(panel.querySelector('#theme-wallpaper-blur-slider').value, 10) : (stored.wallpaperBlur ?? 0);
 
       const rawTheme = {
         version: 2,
@@ -1173,12 +1750,15 @@
         cardBg: val('#theme-card-color', stored.cardBg),
         accentColor: val('#theme-accent-color', stored.accentColor),
         fontFamily: val('#theme-font-family', stored.fontFamily),
+        autoContrast: isAutoContrast,
         glassEnabled: isGlass,
         blur: blurVal,
         saturation: satVal,
         panelTransparency: transVal,
         miniTransparency: miniTransVal,
         cardStyle: val('#theme-card-style', stored.cardStyle),
+        headerStyle: val('#theme-header-style', stored.headerStyle || 'glass'),
+        cardRadius,
         glowEnabled: isGlow,
         glow: glowVal,
         glowColor: val('#theme-glow-color', stored.glowColor),
@@ -1187,7 +1767,8 @@
         borderWidth: borderVal,
         bgEffect: val('#theme-bg-effect', stored.bgEffect),
         animationsEnabled: isAnimations,
-        wallpaperDim: scrimVal
+        wallpaperDim: scrimVal,
+        wallpaperBlur: wpBlurVal
       };
 
       if (window.GP && window.GP.Theme && typeof window.GP.Theme.normalizeCustomTheme === 'function') {
@@ -1201,21 +1782,7 @@
 
     function updateCustomThemeFromUI() {
       const theme = readThemeFromControls();
-
-      const setText = (id, text) => {
-        const el = panel.querySelector(id);
-        if (el) el.textContent = text;
-      };
-
-      setText('#angle-val-text', `${theme.bgAngle}°`);
-      setText('#blur-val-text', `${theme.blur}px`);
-      setText('#sat-val-text', `${theme.saturation}%`);
-      setText('#transparency-val-text', `${Math.round(theme.panelTransparency * 100)}%`);
-      setText('#mini-transparency-val-text', theme.miniTransparency !== null ? `${Math.round(theme.miniTransparency * 100)}%` : 'Как у панелей');
-      setText('#glow-val-text', `${Math.round(theme.glow * 100)}%`);
-      setText('#radius-val-text', `${theme.windowRadius}px`);
-      setText('#border-width-val-text', theme.borderWidth);
-      setText('#scrim-val-text', `${Math.round(theme.wallpaperDim * 100)}%`);
+      updateStudioLiveDisplays(theme);
 
       if (window.GP && window.GP.Theme && typeof window.GP.Theme.commitCustomTheme === 'function') {
         window.GP.Theme.commitCustomTheme(theme, { persist: true });
@@ -1223,20 +1790,19 @@
         window.commitCustomTheme(theme, { persist: true });
       }
 
-      btns.forEach(b => {
-        if (b.dataset.theme === 'custom') {
-          b.classList.add('active');
-          b.setAttribute('aria-pressed', 'true');
-        } else {
-          b.classList.remove('active');
-          b.setAttribute('aria-pressed', 'false');
-        }
-      });
+      activateCustomMode();
     }
 
-    // Bind all constructor input controls
-    const constructorInputs = panel.querySelectorAll('#theme-constructor-section input, #theme-constructor-section select');
+    // Bind all constructor & wallpaper-tuning inputs
+    const constructorInputs = [
+      ...panel.querySelectorAll('#theme-constructor-section input'),
+      ...panel.querySelectorAll('#theme-constructor-section select'),
+      panel.querySelector('#theme-scrim-slider'),
+      panel.querySelector('#theme-wallpaper-blur-slider')
+    ].filter(Boolean);
+
     constructorInputs.forEach(input => {
+      if (input.id === 'theme-save-name-input' || input.id === 'theme-import-input') return;
       if (input.type === 'color' || input.type === 'range') {
         input.addEventListener('input', updateCustomThemeFromUI);
       } else if (input.type === 'checkbox' || input.tagName === 'SELECT') {
@@ -1244,19 +1810,62 @@
       }
     });
 
+    // Visual Font Picker Pills -> synced with #theme-font-family
+    panel.querySelectorAll('.studio-font-pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        const font = pill.dataset.fontValue;
+        const select = panel.querySelector('#theme-font-family');
+        if (select) select.value = font;
+        panel.querySelectorAll('.studio-font-pill').forEach(p => p.classList.toggle('active', p.dataset.fontValue === font));
+        updateCustomThemeFromUI();
+      });
+    });
+
+    // Visual Material Cards -> synced with #theme-card-style
+    panel.querySelectorAll('.studio-material-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const style = card.dataset.cardStyle;
+        const select = panel.querySelector('#theme-card-style');
+        if (select) select.value = style;
+        panel.querySelectorAll('.studio-material-card').forEach(c => c.classList.toggle('active', c.dataset.cardStyle === style));
+        updateCustomThemeFromUI();
+      });
+    });
+
+    // Visual Header Style Segmented Buttons -> synced with #theme-header-style
+    panel.querySelectorAll('.studio-seg-btn').forEach(seg => {
+      seg.addEventListener('click', () => {
+        const style = seg.dataset.headerStyle;
+        const select = panel.querySelector('#theme-header-style');
+        if (select) select.value = style;
+        panel.querySelectorAll('.studio-seg-btn').forEach(s => s.classList.toggle('active', s.dataset.headerStyle === style));
+        updateCustomThemeFromUI();
+      });
+    });
+
+    // Visual Background Effect Cards -> synced with #theme-bg-effect
+    panel.querySelectorAll('.studio-effect-pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        const eff = pill.dataset.bgEffect;
+        const select = panel.querySelector('#theme-bg-effect');
+        if (select) select.value = eff;
+        panel.querySelectorAll('.studio-effect-pill').forEach(p => p.classList.toggle('active', p.dataset.bgEffect === eff));
+        updateCustomThemeFromUI();
+      });
+    });
+
     // Sync Mini Player Transparency toggle
     const themeMiniTransSyncCheck = panel.querySelector('#theme-mini-trans-sync');
     const themeMiniTransparencySlider = panel.querySelector('#theme-mini-transparency-slider');
     if (themeMiniTransSyncCheck && themeMiniTransparencySlider) {
       themeMiniTransSyncCheck.addEventListener('change', () => {
+        const miniRow = themeMiniTransparencySlider.closest?.('.studio-slider-row');
         if (themeMiniTransSyncCheck.checked) {
-          themeMiniTransparencySlider.style.opacity = '0.4';
-          themeMiniTransparencySlider.style.pointerEvents = 'none';
+          if (miniRow) miniRow.classList.add('is-disabled');
           const transSlider = panel.querySelector('#theme-transparency-slider');
           if (transSlider) themeMiniTransparencySlider.value = transSlider.value;
         } else {
-          themeMiniTransparencySlider.style.opacity = '';
-          themeMiniTransparencySlider.style.pointerEvents = '';
+          if (miniRow) miniRow.classList.remove('is-disabled');
         }
         updateCustomThemeFromUI();
       });
@@ -1267,34 +1876,36 @@
     if (themeResetBtn) {
       themeResetBtn.addEventListener('click', () => {
         const defaultTheme = (window.GP && window.GP.Theme && window.GP.Theme.DEFAULT_CUSTOM_THEME) || window.DEFAULT_CUSTOM_THEME;
+        activateCustomMode();
         if (window.GP && window.GP.Theme && typeof window.GP.Theme.commitCustomTheme === 'function') {
           window.GP.Theme.commitCustomTheme(defaultTheme, { persist: true });
         } else if (typeof window.commitCustomTheme === 'function') {
           window.commitCustomTheme(defaultTheme, { persist: true });
         }
+        syncControlsFromTheme(defaultTheme);
         showToast('Тема сброшена к стандартной.', 'info', 'Тема оформления');
-        renderSettings({ scope, studioTab });
       });
     }
 
     // Background Media (Image / GIF / Video) bindings
     const bgImageUploadBtn = panel.querySelector('#bg-image-upload-btn');
     const bgImageClearBtn = panel.querySelector('#bg-image-clear-btn');
+    const bgExtractPaletteBtn = panel.querySelector('#bg-extract-palette-btn');
+    const bgWallpaperThumb = panel.querySelector('#studio-wallpaper-thumb');
     const bgImageFileInput = panel.querySelector('#bg-image-file-input');
     const bgOpacitySlider = panel.querySelector('#bg-opacity-slider');
     const bgOpacityValText = panel.querySelector('#bg-opacity-val-text');
 
     if (bgImageUploadBtn && bgImageFileInput) {
       bgImageUploadBtn.addEventListener('click', () => bgImageFileInput.click());
-      
+
       bgImageFileInput.addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
 
-        const isVideo = file.type.startsWith('video/') || 
+        const isVideo = file.type.startsWith('video/') ||
                         ['.mp4', '.webm', '.mov'].some(ext => file.name.toLowerCase().endsWith(ext));
 
-        // Size check (Limit: 35 MB)
         const MAX_SIZE = 35 * 1024 * 1024;
         if (file.size > MAX_SIZE) {
           showToast('Файл слишком большой (максимум 35 МБ)', 'warning', 'Фон');
@@ -1323,7 +1934,7 @@
             console.warn('[Video Check Error]:', err.message);
           }
         }
-        
+
         const reader = new FileReader();
         reader.onload = async function(evt) {
           const base64Str = evt.target.result;
@@ -1352,13 +1963,26 @@
           }
 
           if (bgImageClearBtn) bgImageClearBtn.classList.remove('hidden');
+          if (bgExtractPaletteBtn) bgExtractPaletteBtn.classList.toggle('hidden', isVideoSaved);
+          if (bgWallpaperThumb) {
+            bgWallpaperThumb.classList.add('has-media');
+            if (isVideoSaved) {
+              bgWallpaperThumb.style.backgroundImage = '';
+              bgWallpaperThumb.innerHTML = '<span class="studio-wallpaper-badge">VIDEO</span>';
+            } else {
+              bgWallpaperThumb.style.backgroundImage = `url("${bgRef}")`;
+              bgWallpaperThumb.innerHTML = '';
+            }
+          }
 
-          // If background opacity was 0% or unset, default to 65% so the user immediately sees their wallpaper
           const currentBgOpacity = localStorage.getItem('gp_bg_image_opacity');
           if (!currentBgOpacity || currentBgOpacity === '0') {
             localStorage.setItem('gp_bg_image_opacity', '65');
             document.documentElement.style.setProperty('--bg-image-opacity', '0.65');
-            if (bgOpacitySlider) bgOpacitySlider.value = 65;
+            if (bgOpacitySlider) {
+              bgOpacitySlider.value = 65;
+              syncSliderFill(bgOpacitySlider);
+            }
             if (bgOpacityValText) bgOpacityValText.textContent = '65%';
           }
 
@@ -1376,6 +2000,29 @@
       });
     }
 
+    if (bgExtractPaletteBtn) {
+      bgExtractPaletteBtn.addEventListener('click', async () => {
+        const bgRef = localStorage.getItem('gp_bg_image');
+        const extractFn = (window.GP && window.GP.Theme && window.GP.Theme.extractPaletteFromImage) || window.extractPaletteFromImage;
+        if (!bgRef || typeof extractFn !== 'function') return;
+        const extracted = await extractFn(bgRef);
+        if (!extracted) {
+          showToast('Не удалось извлечь палитру из изображения', 'warning', 'Visual Studio');
+          return;
+        }
+        const merged = { ...readThemeFromControls(), ...extracted };
+        const normalized = (window.GP && window.GP.Theme && typeof window.GP.Theme.normalizeCustomTheme === 'function')
+          ? window.GP.Theme.normalizeCustomTheme(merged)
+          : merged;
+        activateCustomMode();
+        if (window.GP && window.GP.Theme && typeof window.GP.Theme.commitCustomTheme === 'function') {
+          window.GP.Theme.commitCustomTheme(normalized, { persist: true });
+        }
+        syncControlsFromTheme(normalized);
+        showToast('Палитра подобрана под ваши обои!', 'success', 'Visual Studio');
+      });
+    }
+
     if (bgImageClearBtn) {
       bgImageClearBtn.addEventListener('click', () => {
         localStorage.removeItem('gp_bg_image');
@@ -1386,8 +2033,14 @@
           window.applyBackgroundImage(null);
         }
         bgImageClearBtn.classList.add('hidden');
+        if (bgExtractPaletteBtn) bgExtractPaletteBtn.classList.add('hidden');
+        if (bgWallpaperThumb) {
+          bgWallpaperThumb.classList.remove('has-media');
+          bgWallpaperThumb.style.backgroundImage = '';
+          bgWallpaperThumb.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg><span>Нет обоев</span>';
+        }
         if (bgImageFileInput) bgImageFileInput.value = '';
-        showToast('Фон сброшен');
+        showToast('Фон сброшен', 'info', 'Фон');
       });
     }
 
@@ -1397,6 +2050,7 @@
         bgOpacityValText.textContent = `${val}%`;
         localStorage.setItem('gp_bg_image_opacity', val);
         document.documentElement.style.setProperty('--bg-image-opacity', parseFloat(val) / 100);
+        syncSliderFill(bgOpacitySlider);
       });
     }
 
@@ -1428,6 +2082,7 @@
               ? window.GP.Theme.normalizeCustomTheme(decoded)
               : ((typeof window.normalizeCustomTheme === 'function') ? window.normalizeCustomTheme(decoded) : decoded);
 
+            activateCustomMode();
             if (window.GP && window.GP.Theme && typeof window.GP.Theme.commitCustomTheme === 'function') {
               window.GP.Theme.commitCustomTheme(normalized, { persist: true });
             } else if (typeof window.commitCustomTheme === 'function') {
@@ -1435,8 +2090,8 @@
             }
 
             input.value = '';
+            syncControlsFromTheme(normalized);
             showToast('Тема проверена и применена.', 'success', 'Тема оформления');
-            renderSettings({ scope, studioTab });
           } else {
             showToast('В коде нет обязательных параметров темы.', 'error', 'Тема оформления');
           }
@@ -1465,21 +2120,31 @@
 
       const themes = getSavedThemes();
       if (!themes.length) {
-        list.innerHTML = '<div class="saved-themes-empty">No saved themes yet</div>';
+        list.innerHTML = '<div class="saved-themes-empty">Пока нет сохранённых тем</div>';
         return;
       }
 
-      list.innerHTML = themes.map(theme => `
-        <div class="saved-theme-item" data-theme-id="${theme.id}">
-          <button class="saved-theme-activate" type="button">
-            <span class="saved-theme-name">${escapeHTML(theme.name)}</span>
-            <span class="saved-theme-meta">${theme.bgPath ? 'Background saved' : 'Colors only'}</span>
-          </button>
-          <button class="saved-theme-delete" type="button" title="Delete theme">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path></svg>
-          </button>
-        </div>
-      `).join('');
+      list.innerHTML = themes.map(theme => {
+        const c = theme.colors || {};
+        return `
+          <div class="saved-theme-item" data-theme-id="${theme.id}">
+            <button class="saved-theme-activate" type="button">
+              <span class="saved-theme-dots">
+                <i style="background:${escapeHTML(c.bgColor1 || '#1e1e24')};"></i>
+                <i style="background:${escapeHTML(c.cardBg || '#1a1b26')};"></i>
+                <i style="background:${escapeHTML(c.accentColor || '#ffffff')};"></i>
+              </span>
+              <span class="saved-theme-copy">
+                <span class="saved-theme-name">${escapeHTML(theme.name)}</span>
+                <span class="saved-theme-meta">${theme.bgPath ? 'С обоями' : 'Только цвета'}</span>
+              </span>
+            </button>
+            <button class="saved-theme-delete" type="button" title="Удалить тему" aria-label="Удалить тему">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path></svg>
+            </button>
+          </div>
+        `;
+      }).join('');
 
       list.querySelectorAll('.saved-theme-activate').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1490,6 +2155,7 @@
             ? window.GP.Theme.normalizeCustomTheme(selected.colors)
             : ((typeof window.normalizeCustomTheme === 'function') ? window.normalizeCustomTheme(selected.colors) : selected.colors);
 
+          activateCustomMode();
           if (window.GP && window.GP.Theme && typeof window.GP.Theme.commitCustomTheme === 'function') {
             window.GP.Theme.commitCustomTheme(migrated, { persist: true });
           } else if (typeof window.commitCustomTheme === 'function') {
@@ -1515,8 +2181,8 @@
               window.applyBackgroundImage(null);
             }
           }
-          showToast('Тема применена', 'success', 'Тема оформления');
-          renderSettings({ scope, studioTab });
+          syncControlsFromTheme(migrated);
+          showToast(`Тема «${selected.name}» применена`, 'success', 'Тема оформления');
         });
       });
 

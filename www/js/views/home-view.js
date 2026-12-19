@@ -1038,7 +1038,7 @@
         <p class="new-releases-prompt-text">Подпишитесь на любимых исполнителей, чтобы первыми слушать их новые релизы в этой ленте.</p>
         <div class="suggested-artists-row">
           <div class="suggested-artist-chip" data-artist="3g0th2002">
-            <img class="suggested-artist-avatar" src="https://i1.sndcdn.com/avatars-3OHnCrB0WSOQuZQO-nQyV3Q-large.jpg" alt="" onerror="this.style.display='none'">
+            <img class="suggested-artist-avatar" src="${getOptimalCover('https://i1.sndcdn.com/avatars-3OHnCrB0WSOQuZQO-nQyV3Q-large.jpg', 'soundcloud')}" alt="" onerror="this.style.display='none'">
             <span>3g0th2002</span>
             <button class="suggested-follow-btn" type="button">Подписаться</button>
           </div>
@@ -1228,9 +1228,10 @@
     
     const isLiked = isTrackLiked(track.id);
 
-    const playsText = track.source === 'soundcloud' && (track.playbackCount !== undefined || track.playback_count !== undefined)
-      ? `▷ ${formatPlayback(track.playbackCount || track.playback_count)}`
+    const playsCount = track.source === 'soundcloud' && (track.playbackCount !== undefined || track.playback_count !== undefined)
+      ? formatPlayback(track.playbackCount || track.playback_count)
       : '';
+    const playsIconSvg = `<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 
     const audioPlayer = root.audioPlayer || document.getElementById('audio-player');
     const isCurrentPlaying = isActive && audioPlayer && !audioPlayer.paused;
@@ -1245,15 +1246,15 @@
         <div class="card-artist-horizontal" title="Открыть профиль артиста">${escapeHTML(trackArtist)}</div>
         <div class="card-meta-horizontal">
           ${track.isNewRelease ? '<span class="badge-new-release" style="margin-right: 4px;">Новинка</span>' : ''}
-          <span class="badge ${track.source}" style="display:inline-flex;align-items:center;">
+          <span class="badge ${track.source}" style="display:inline-flex;align-items:center;flex-shrink:0;">
             ${track.source === 'soundcloud'
               ? `<svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor" style="margin-right:3px"><path d="M23.95 14.47c0-2.45-1.92-4.44-4.29-4.44h-.35c-.48-2.61-2.73-4.6-5.46-4.6-2.58 0-4.73 1.83-5.32 4.26-.26-.06-.53-.09-.81-.09-2.58 0-4.67 2.09-4.67 4.67 0 .16.01.32.02.48C1.29 14.53 0 16.03 0 17.84c0 2.08 1.68 3.76 3.76 3.76h16.5c1.96 0 3.69-1.55 3.69-3.51 0-1.74-1.28-3.18-2.97-3.52z"/></svg>SC`
               : track.source === 'spotify'
               ? `<svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor" style="margin-right:3px"><path d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zm4.586 14.424c-.18.295-.563.387-.857.207-2.377-1.454-5.37-1.783-8.894-.978-.335.077-.67-.134-.746-.47-.077-.335.134-.67.47-.746 3.847-.88 7.143-.51 9.814 1.127.294.18.387.563.207.857s-.563.387-.857.207zm1.225-2.72c-.227.367-.707.487-1.074.26-2.72-1.672-6.87-2.157-10.082-1.182-.413.125-.847-.107-.972-.52-.125-.413.107-.847.52-.972 3.676-1.116 8.243-.57 11.348 1.337.367.227.487.707.26 1.074zm.107-2.834C14.484 8.7 8.012 8.483 4.262 9.622c-.573.173-1.182-.154-1.355-.727-.173-.573.154-1.182.727-1.355 4.3-1.305 11.442-1.055 15.534 1.373.515.305.683.97.378 1.485-.305.515-.97.683-1.485.378z"/></svg>SP`
               : `<svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor" style="margin-right:3px"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>YT`}
           </span>
-          ${playsText ? `<span>${playsText}</span><span>•</span>` : ''}
-          <span>${track.duration || ''}</span>
+          ${playsCount ? `<span class="card-meta-plays">${playsIconSvg}<span>${playsCount}</span></span><span class="card-meta-sep">•</span>` : ''}
+          <span class="card-meta-dur">${track.duration || ''}</span>
         </div>
       </div>
       <div class="card-actions-horizontal">
@@ -1365,9 +1366,10 @@
       const fallbackCoverUrl = getFallbackCover(track.thumbnail);
       const isLiked = isTrackLiked(track.id);
 
-      const playsText = track.source === 'soundcloud' && (track.playbackCount !== undefined || track.playback_count !== undefined)
-        ? `▷ ${formatPlayback(track.playbackCount || track.playback_count)}`
+      const playsCount = track.source === 'soundcloud' && (track.playbackCount !== undefined || track.playback_count !== undefined)
+        ? formatPlayback(track.playbackCount || track.playback_count)
         : '';
+      const playsIconSvg = `<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 
       slidesHTML += `
         <div class="carousel-slide" role="group" aria-roledescription="слайд" aria-label="${idx + 1} из ${carouselTracks.length}">
@@ -1385,8 +1387,8 @@
                     ? `<svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor" style="margin-right:3px"><path d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zm4.586 14.424c-.18.295-.563.387-.857.207-2.377-1.454-5.37-1.783-8.894-.978-.335.077-.67-.134-.746-.47-.077-.335.134-.67.47-.746 3.847-.88 7.143-.51 9.814 1.127.294.18.387.563.207.857s-.563.387-.857.207zm1.225-2.72c-.227.367-.707.487-1.074.26-2.72-1.672-6.87-2.157-10.082-1.182-.413.125-.847-.107-.972-.52-.125-.413.107-.847.52-.972 3.676-1.116 8.243-.57 11.348 1.337.367.227.487.707.26 1.074zm.107-2.834C14.484 8.7 8.012 8.483 4.262 9.622c-.573.173-1.182-.154-1.355-.727-.173-.573.154-1.182.727-1.355 4.3-1.305 11.442-1.055 15.534 1.373.515.305.683.97.378 1.485-.305.515-.97.683-1.485.378z"/></svg>SP`
                     : `<svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor" style="margin-right:3px"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>YT`}
                 </span>
-                ${playsText ? `<span>${playsText}</span><span>•</span>` : ''}
-                <span>${track.duration || ''}</span>
+                ${playsCount ? `<span class="card-meta-plays">${playsIconSvg}<span>${playsCount}</span></span><span class="card-meta-sep">•</span>` : ''}
+                <span class="card-meta-dur">${track.duration || ''}</span>
               </div>
               <div class="carousel-actions">
                 <button class="carousel-play-now-btn" data-index="${idx}" aria-label="Воспроизвести ${escapeHTML(trackTitle)}">
@@ -2007,6 +2009,13 @@
     });
   }
 
+  function stopCarouselTimer() {
+    if (_carouselTimer) {
+      clearInterval(_carouselTimer);
+      _carouselTimer = null;
+    }
+  }
+
   // --- Registration & Dual Exports ---
 
   GP.Views.Home = {
@@ -2017,6 +2026,7 @@
     refreshHomeRecommendations: () => loadHomeView({ forceRefresh: true }),
     invalidateHomeRecommendations,
     renderCarousel,
+    stopCarouselTimer,
     buildRecommendationSeeds,
     loadForYouTracks,
     getGreeting,
@@ -2051,6 +2061,7 @@
   root.refreshHomeRecommendations = () => loadHomeView({ forceRefresh: true });
   root.invalidateHomeRecommendations = invalidateHomeRecommendations;
   root.renderCarousel = renderCarousel;
+  root.stopCarouselTimer = stopCarouselTimer;
   root.getGreeting = getGreeting;
   root.renderTrackCardHorizontal = renderTrackCardHorizontal;
   root.openHomeCollection = openHomeCollection;

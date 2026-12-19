@@ -1,18 +1,18 @@
 {
-  "version": "1.20.15",
+  "version": "1.21.0",
   "pub_date": "2026-10-23T12:30:00Z",
   "changelog": "  GlassPlayer v1.20.10:\n  - Загрузчик: атомарная загрузка во временный .part с валидацией размера\n  - Стабильность: таймауты сетевых соединений и обработка редиректов GitHub\n  - Безопасность: валидация доменов и автоочистка старых файлов в Temp",
   "platforms": {
     "win64": {
-      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.20.15.exe",
-      "filename": "GlassPlayer-Setup-1.20.15.exe"
+      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.21.0.exe",
+      "filename": "GlassPlayer-Setup-1.21.0.exe"
     }
   },
-  "releaseDate": "2026-10-31",
+  "releaseDate": "2026-12-19",
   "hotUpdate": {
     "url": "https://raw.githubusercontent.com/xivmcm/music-desktop/main/docs/hot-update.gz",
     "fallbackUrl": "https://xivmcm.github.io/music-desktop/hot-update.gz",
-    "sha256": "dd136ff04f5a9f7ba84d77656d0a97b25baac119d6338b014ecc744433e53fd9",
-    "size": 726135
+    "sha256": "12abb2faeaef745fe555e62792e45d4bd1779d19f547ec4712d8d370bce3c959",
+    "size": 757365
   }
 }

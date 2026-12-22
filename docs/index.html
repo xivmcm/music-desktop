@@ -1,458 +1,832 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-site-theme="obsidian">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="GlassPlayer — кастомный десктопный и мобильный плеер со стеклянным дизайном, стримингом SoundCloud/Spotify без VPN и нулевой нагрузкой на устройство.">
-  <meta name="theme-color" content="#0a0a0c">
-  <title>GlassPlayer — Your music, unfiltered</title>
+  <meta name="description" content="GlassPlayer v1.21.0 — стеклянный музыкальный плеер для Windows и Android. Прямой стриминг SoundCloud и Spotify без VPN, Visual Studio 2.0, студийный DSP-ремиксер, Friend Activity и Discord RPC.">
+  <meta name="theme-color" content="#07080d">
+  <meta property="og:title" content="GlassPlayer — Твоя музыка сквозь живое стекло">
+  <meta property="og:description" content="Стриминг SoundCloud и Spotify без VPN, Visual Studio 2.0 с расчётом контраста WCAG, 5-полосный эквалайзер, Pro Bass, 8D-звук и живая активность друзей.">
+  <meta property="og:image" content="./assets/wallpaper-velvet.jpg">
+  <title>GlassPlayer v1.21.0 — Твоя музыка сквозь живое стекло</title>
+  <link rel="icon" type="image/png" href="./assets/icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <style>
-    /* CSS Tokens & Base Settings */
-    :root {
-      --bg-gradient: radial-gradient(circle at 50% 25%, #1e1e24 0%, #0a0a0c 100%);
-      --accent-color: #ffffff;
-      --glass-bg: rgba(255, 255, 255, 0.03);
-      --glass-border: rgba(255, 255, 255, 0.08);
-      --glass-hover-border: rgba(255, 255, 255, 0.22);
-      --text-main: #ffffff;
-      --text-dim: rgba(255, 255, 255, 0.65);
-      --text-subtle: rgba(255, 255, 255, 0.4);
-      --window-radius: 18px;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    body {
-      font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: var(--bg-gradient);
-      background-attachment: fixed;
-      color: var(--text-main);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: space-between;
-      overflow-x: hidden;
-      position: relative;
-    }
-
-    /* Ambient Lighting Effect */
-    body::before {
-      content: "";
-      position: absolute;
-      top: -200px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 750px;
-      height: 750px;
-      background: radial-gradient(circle, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 70%);
-      pointer-events: none;
-      z-index: 0;
-    }
-
-    .container {
-      width: 100%;
-      max-width: 1100px;
-      padding: 0 24px;
-      position: relative;
-      z-index: 1;
-    }
-
-    /* Header */
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 28px 0;
-      border-bottom: 1px solid var(--glass-border);
-      flex-wrap: wrap;
-      gap: 16px;
-    }
-
-    .logo-group {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .logo-text {
-      font-size: 20px;
-      font-weight: 700;
-      letter-spacing: 2px;
-      color: #ffffff;
-      text-shadow: 0 0 20px rgba(255, 255, 255, 0.4);
-    }
-
-    .version-badge {
-      font-size: 11px;
-      font-weight: 600;
-      padding: 3px 10px;
-      border-radius: 20px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: var(--text-dim);
-      letter-spacing: 0.5px;
-    }
-
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 20px;
-    }
-
-    .nav-link {
-      color: var(--text-dim);
-      text-decoration: none;
-      font-size: 14px;
-      font-weight: 500;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      transition: color 0.2s ease;
-    }
-
-    .nav-link:hover {
-      color: #ffffff;
-    }
-
-    /* Hero Section */
-    .hero {
-      text-align: center;
-      padding: 70px 0 50px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-
-    .hero-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 16px;
-      border-radius: 30px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      font-size: 13px;
-      color: var(--text-dim);
-      margin-bottom: 24px;
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-    }
-
-    .hero-title {
-      font-size: clamp(34px, 6vw, 56px);
-      font-weight: 700;
-      line-height: 1.15;
-      letter-spacing: -1px;
-      margin-bottom: 20px;
-      background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.7) 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      max-width: 820px;
-    }
-
-    .hero-subtitle {
-      font-size: clamp(15px, 2.5vw, 18px);
-      font-weight: 400;
-      line-height: 1.6;
-      color: var(--text-dim);
-      max-width: 660px;
-      margin-bottom: 40px;
-    }
-
-    .cta-group {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 16px;
-      width: 100%;
-    }
-
-    .buttons-wrapper {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 14px;
-      flex-wrap: wrap;
-      width: 100%;
-      max-width: 650px;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      padding: 16px 28px;
-      border-radius: 14px;
-      font-size: 15px;
-      font-weight: 600;
-      text-decoration: none;
-      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
-      cursor: pointer;
-      min-height: 52px;
-      flex: 1;
-      min-width: 260px;
-    }
-
-    .btn-primary {
-      color: #000000;
-      background: #ffffff;
-      box-shadow: 0 0 30px rgba(255, 255, 255, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.8);
-    }
-
-    .btn-primary:hover {
-      transform: translateY(-2px) scale(1.02);
-      box-shadow: 0 0 45px rgba(255, 255, 255, 0.35), inset 0 1px 0 #ffffff;
-    }
-
-    .btn-secondary {
-      color: #ffffff;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-    }
-
-    .btn-secondary:hover {
-      transform: translateY(-2px) scale(1.02);
-      background: rgba(255, 255, 255, 0.12);
-      border-color: rgba(255, 255, 255, 0.3);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), 0 0 20px rgba(255, 255, 255, 0.05);
-    }
-
-    .download-subtext {
-      font-size: 13px;
-      color: var(--text-subtle);
-      margin-top: 4px;
-    }
-
-    /* Features Grid */
-    .features-section {
-      padding: 40px 0 80px;
-    }
-
-    .section-title {
-      font-size: clamp(20px, 4vw, 24px);
-      font-weight: 600;
-      text-align: center;
-      margin-bottom: 36px;
-      color: var(--text-dim);
-    }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 18px;
-    }
-
-    .feature-card {
-      background: var(--glass-bg);
-      backdrop-filter: blur(28px);
-      -webkit-backdrop-filter: blur(28px);
-      border: 1px solid var(--glass-border);
-      border-radius: var(--window-radius);
-      padding: 26px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s ease, box-shadow 0.3s ease;
-    }
-
-    .feature-card:hover {
-      transform: translateY(-4px);
-      border-color: var(--glass-hover-border);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), 0 0 20px rgba(255, 255, 255, 0.03);
-    }
-
-    .icon-box {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #ffffff;
-    }
-
-    .card-title {
-      font-size: 17px;
-      font-weight: 600;
-      color: var(--text-main);
-    }
-
-    .card-desc {
-      font-size: 14px;
-      line-height: 1.6;
-      color: var(--text-dim);
-    }
-
-    /* Footer */
-    footer {
-      width: 100%;
-      border-top: 1px solid var(--glass-border);
-      padding: 26px 0;
-      text-align: center;
-      font-size: 13px;
-      color: var(--text-subtle);
-    }
-
-    footer a {
-      color: var(--text-dim);
-      text-decoration: none;
-      transition: color 0.2s ease;
-    }
-
-    footer a:hover {
-      color: #ffffff;
-    }
-
-    /* Responsive Breakpoints */
-    @media (max-width: 768px) {
-      .container {
-        padding: 0 18px;
-      }
-
-      header {
-        padding: 20px 0;
-      }
-
-      .hero {
-        padding: 45px 0 35px;
-      }
-
-      .buttons-wrapper {
-        flex-direction: column;
-        width: 100%;
-      }
-
-      .btn {
-        width: 100%;
-        min-width: 100%;
-      }
-
-      .features-section {
-        padding: 20px 0 60px;
-      }
-
-      .grid {
-        grid-template-columns: 1fr;
-      }
-    }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Onest:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/site.css">
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="logo-group">
-        <div class="logo-text">GLASSPLAYER</div>
-        <span class="version-badge">v1.21.0</span>
-      </div>
-      <nav class="nav-links">
-        <a href="https://github.com/xivmcm/music-desktop" class="nav-link" target="_blank" rel="noopener">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
-          GitHub
-        </a>
-      </nav>
-    </header>
+<!--
+  THESIS: GlassPlayer proves itself inside the first viewport — not with feature promises, but with a working interactive desktop player, live Visual Studio 2.0 WCAG contrast lab, and real Web Audio API DSP remixer right on the page. Refuses generic 6-card dark-SaaS grids, gradient headlines, and eyebrow kickers.
+  OWN-WORLD: Optical Liquid Glass Listening Room — deep obsidian ground (#07080d), full-bleed bespoke refracted glass photography, Unbounded sculptural display type paired with Onest UI and JetBrains Mono measurements, theme-reactive specular glass surfaces.
+  STORY: A visitor immediately experiences GlassPlayer's themes, glass physics, and studio audio effects in-browser, sees zero-VPN streaming and live Friend Activity, and downloads Windows v1.21.0 or Android v1.19.5 in one click.
+  FIRST VIEWPORT: Floating glass nav bar above an asymmetric hero header (sculptural Unbounded title left, crisp pitch + Windows/Android CTAs right) directly crowning an interactive GlassPlayer v1.21.0 desktop window with theme chips, working tabs, Web Audio synth preview, and 60fps canvas visualizer.
+  FORM: Interactive Product Instrument & Studio Showcase (Persuade + Experience).
+  FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
+-->
 
-    <main>
-      <section class="hero">
-        <div class="hero-tag">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-          GlassPlayer 1.21.0 Release
-        </div>
-        <h1 class="hero-title">Your music, unfiltered</h1>
-        <p class="hero-subtitle">Кастомный десктопный и мобильный плеер со стеклянным дизайном, живыми видеофонами, стримингом SoundCloud/Spotify без VPN и нулевой нагрузкой на ПК.</p>
+  <!-- Full-bleed Optical Glass Backdrop -->
+  <div class="site-backdrop" aria-hidden="true">
+    <img id="site-backdrop-img" class="site-backdrop-img" src="./assets/wallpaper-velvet.jpg" alt="">
+    <div class="site-backdrop-scrim"></div>
+  </div>
 
-        <div class="cta-group">
-          <div class="buttons-wrapper">
-            <a href="https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.21.0.exe" class="btn btn-primary">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M0 3.449L9.75 2.1v9.451H0V3.449zm0 17.102L9.75 21.9v-9.451H0v9.102zM10.875 2v9.551H24V0L10.875 2zm0 19.9L24 24v-11.449H10.875V21.9z"/>
-              </svg>
-              Скачать для Windows (.exe)
+  <div class="site-shell">
+    <!-- Floating Navigation Bar -->
+    <header id="site-header" class="site-header">
+      <div class="container">
+        <div class="nav-bar">
+          <a href="#top" class="brand-link" aria-label="GlassPlayer — наверх">
+            <img class="brand-icon" src="./assets/icon.png" alt="GlassPlayer" width="30" height="30">
+            <span class="brand-name">GLASSPLAYER</span>
+            <span class="brand-version">v1.21.0</span>
+          </a>
+
+          <nav class="nav-links" aria-label="Разделы сайта">
+            <a href="#studio-lab" class="nav-link">Visual Studio 2.0</a>
+            <a href="#audio-dsp" class="nav-link">Звук и DSP</a>
+            <a href="#network-social" class="nav-link">Без VPN и друзья</a>
+            <a href="#download" class="nav-link">Скачать</a>
+          </nav>
+
+          <div class="nav-actions">
+            <a href="https://github.com/xivmcm/music-desktop" class="nav-github" target="_blank" rel="noopener noreferrer">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
+              GitHub
             </a>
-
-            <a href="GlassPlayer-1.20.0.apk" download="GlassPlayer-1.20.0.apk" class="btn btn-secondary">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M17.523 15.3414C17.06 15.3414 16.685 14.9664 16.685 14.5034C16.685 14.0404 17.06 13.6654 17.523 13.6654C17.986 13.6654 18.361 14.0404 18.361 14.5034C18.361 14.9664 17.986 15.3414 17.523 15.3414ZM6.477 15.3414C6.014 15.3414 5.639 14.9664 5.639 14.5034C5.639 14.0404 6.014 13.6654 6.477 13.6654C6.94 13.6654 7.315 14.0404 7.315 14.5034C7.315 14.9664 6.94 15.3414 6.477 15.3414ZM17.892 10.3784L19.467 7.6504C19.605 7.4114 19.523 7.1064 19.284 6.9684C19.045 6.8304 18.74 6.9124 18.602 7.1514L17.004 9.9194C15.5 9.2344 13.805 8.8474 12 8.8474C10.195 8.8474 8.5 9.2344 6.996 9.9194L5.398 7.1514C5.26 6.9124 4.955 6.8304 4.716 6.9684C4.477 7.1064 4.395 7.4114 4.533 7.6504L6.108 10.3784C2.658 12.2614 0.287 15.8234 0 20H24C23.713 15.8234 21.342 12.2614 17.892 10.3784Z"/>
-              </svg>
-              Скачать для Android (.apk)
+            <a href="https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.21.0.exe" class="nav-cta">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              Скачать
             </a>
           </div>
-          <div class="download-subtext">Windows 10 / 11 • Android 8.0+ • Полностью бесплатно</div>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- 1. HERO THESIS & LIVE INTERACTIVE GLASSPLAYER WINDOW -->
+      <section class="hero">
+        <div class="container">
+          <div class="hero-top">
+            <h1 class="hero-title">Твоя музыка.<br>Сквозь <span class="hero-title-accent">живое стекло.</span></h1>
+
+            <div class="hero-right">
+              <p class="hero-lead">
+                Десктопный и мобильный плеер нового поколения: прямой стриминг SoundCloud и Spotify без VPN,
+                конструктор тем Visual Studio 2.0, студийный DSP-ремиксер и живая активность друзей.
+              </p>
+
+              <div class="hero-actions">
+                <a href="https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.21.0.exe" class="btn btn-primary">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 3.449L9.75 2.1v9.451H0V3.449zm0 17.102L9.75 21.9v-9.451H0v9.102zM10.875 2v9.551H24V0L10.875 2zm0 19.9L24 24v-11.449H10.875V21.9z"/></svg>
+                  Скачать для Windows
+                </a>
+                <a href="./GlassPlayer-1.19.5.apk" download="GlassPlayer-1.19.5.apk" class="btn btn-secondary">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.523 15.3414C17.06 15.3414 16.685 14.9664 16.685 14.5034C16.685 14.0404 17.06 13.6654 17.523 13.6654C17.986 13.6654 18.361 14.0404 18.361 14.5034C18.361 14.9664 17.986 15.3414 17.523 15.3414ZM6.477 15.3414C6.014 15.3414 5.639 14.9664 5.639 14.5034C5.639 14.0404 6.014 13.6654 6.477 13.6654C6.94 13.6654 7.315 14.0404 7.315 14.5034C7.315 14.9664 6.94 15.3414 6.477 15.3414ZM17.892 10.3784L19.467 7.6504C19.605 7.4114 19.523 7.1064 19.284 6.9684C19.045 6.8304 18.74 6.9124 18.602 7.1514L17.004 9.9194C15.5 9.2344 13.805 8.8474 12 8.8474C10.195 8.8474 8.5 9.2344 6.996 9.9194L5.398 7.1514C5.26 6.9124 4.955 6.8304 4.716 6.9684C4.477 7.1064 4.395 7.4114 4.533 7.6504L6.108 10.3784C2.658 12.2614 0.287 15.8234 0 20H24C23.713 15.8234 21.342 12.2614 17.892 10.3784Z"/></svg>
+                  Android APK
+                </a>
+              </div>
+
+              <div class="hero-meta-row">
+                <span class="hero-meta-chip mono">Windows 10/11 · v1.21.0</span>
+                <span class="hero-meta-chip mono">Android 8.0+ · v1.19.5</span>
+                <span class="hero-meta-chip">Бесплатно · Open Source</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive GlassPlayer Live Stage -->
+          <div class="hero-stage">
+            <div class="hero-stage-toolbar">
+              <div class="stage-prompt">
+                <span class="live-pulse" aria-hidden="true"></span>
+                <span>Интерактивный плеер — переключай темы, вкладки и нажми Play для живого демо-звука</span>
+              </div>
+
+              <div class="hero-theme-bar" role="group" aria-label="Быстрые темы окна и сайта">
+                <button type="button" class="theme-chip is-active" data-site-theme-btn="obsidian">
+                  <span class="theme-chip-dot" style="background:#d8b4fe"></span>
+                  Obsidian
+                </button>
+                <button type="button" class="theme-chip" data-site-theme-btn="ocean">
+                  <span class="theme-chip-dot" style="background:#67e8f9"></span>
+                  Ocean
+                </button>
+                <button type="button" class="theme-chip" data-site-theme-btn="amber">
+                  <span class="theme-chip-dot" style="background:#f7c580"></span>
+                  Amber Vinyl
+                </button>
+                <button type="button" class="theme-chip" data-site-theme-btn="porcelain">
+                  <span class="theme-chip-dot" style="background:#eef2ff;border:1px solid #94a3b8"></span>
+                  Porcelain
+                </button>
+              </div>
+            </div>
+
+            <div id="hero-app-window" class="app-window" data-mode="dark">
+              <img id="hero-window-bg" class="app-window-bg" src="./assets/wallpaper-velvet.jpg" alt="" aria-hidden="true">
+              <div class="app-window-tint" aria-hidden="true"></div>
+
+              <!-- Window Titlebar -->
+              <div class="win-titlebar">
+                <div class="win-brand">
+                  <img src="./assets/icon.png" alt="" width="18" height="18" style="border-radius:4px">
+                  <span>GLASSPLAYER</span>
+                </div>
+
+                <div class="win-tabs" role="tablist" aria-label="Режимы плеера">
+                  <button type="button" class="win-tab is-active" role="tab" aria-selected="true" data-win-tab="home">Главная</button>
+                  <button type="button" class="win-tab" role="tab" aria-selected="false" data-win-tab="studio">Visual Studio</button>
+                  <button type="button" class="win-tab" role="tab" aria-selected="false" data-win-tab="dsp">Audio DSP</button>
+                </div>
+
+                <div class="win-controls" aria-hidden="true">
+                  <span class="win-dot"></span>
+                  <span class="win-dot"></span>
+                  <span class="win-dot"></span>
+                </div>
+              </div>
+
+              <!-- Window Workspace -->
+              <div class="win-body">
+                <div class="win-main-pane">
+                  <!-- Tab 1: Home -->
+                  <div class="win-panel is-active" data-win-panel="home">
+                    <div class="win-hero-card">
+                      <img id="hero-track-cover" class="win-cover" src="./assets/cover-1.jpg" alt="Обложка демо-трека">
+                      <div class="win-track-head">
+                        <div class="win-track-source">
+                          <span id="hero-track-source" class="win-pill-tag">SoundCloud Direct</span>
+                          <span>Интерактивное демо · Web Audio</span>
+                        </div>
+                        <div id="hero-track-title" class="win-track-title">Mercury Refraction</div>
+                        <div id="hero-track-artist" class="win-track-artist">Kaito Vance</div>
+                        <div class="win-track-actions">
+                          <button type="button" class="win-play-btn" data-toggle-play aria-pressed="false">
+                            <svg class="icon-play" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                            <svg class="icon-pause" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="display:none" aria-hidden="true"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+                            <span class="play-label">Послушать демо</span>
+                          </button>
+                          <a href="#audio-dsp" class="win-chip-btn">Открыть ремиксер</a>
+                          <a href="#studio-lab" class="win-chip-btn">Настроить стекло</a>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="win-queue-row" aria-label="Демо-треки">
+                      <button type="button" class="win-track-item is-playing" data-demo-track="0">
+                        <img class="win-track-thumb" src="./assets/cover-1.jpg" alt="Mercury Refraction">
+                        <span class="win-track-item-meta">
+                          <span class="win-track-item-name">Mercury Refraction</span>
+                          <span class="win-track-item-sub">Kaito Vance · 03:34</span>
+                        </span>
+                      </button>
+
+                      <button type="button" class="win-track-item" data-demo-track="1">
+                        <img class="win-track-thumb" src="./assets/cover-2.jpg" alt="Amber Monolith">
+                        <span class="win-track-item-meta">
+                          <span class="win-track-item-name">Amber Monolith</span>
+                          <span class="win-track-item-sub">Sora &amp; Nocturne · 03:08</span>
+                        </span>
+                      </button>
+
+                      <button type="button" class="win-track-item" data-demo-track="2">
+                        <img class="win-track-thumb" src="./assets/cover-3.jpg" alt="Velvet Horizon 04">
+                        <span class="win-track-item-meta">
+                          <span class="win-track-item-name">Velvet Horizon 04</span>
+                          <span class="win-track-item-sub">Lina Mirelle · 04:02</span>
+                        </span>
+                      </button>
+                    </div>
+
+                    <div class="win-viz-box">
+                      <canvas id="hero-viz-canvas" class="win-viz-canvas" aria-hidden="true"></canvas>
+                      <span class="win-viz-label">60 FPS FFT ANALYSER</span>
+                      <span class="win-viz-label">DIRECT CDN · 0ms PROXY</span>
+                    </div>
+                  </div>
+
+                  <!-- Tab 2: Visual Studio Quick View -->
+                  <div class="win-panel" data-win-panel="studio">
+                    <div class="win-mini-grid">
+                      <div class="win-mini-panel">
+                        <h4>Живые оптические пресеты</h4>
+                        <p>Переключай тему всего интерфейса в 1 клик — движок автоматически пересчитывает читаемость текста по WCAG 2.1.</p>
+                        <div class="win-swatch-row">
+                          <button type="button" class="win-swatch-btn" data-site-theme-btn="obsidian">Obsidian</button>
+                          <button type="button" class="win-swatch-btn" data-site-theme-btn="ocean">Ocean</button>
+                          <button type="button" class="win-swatch-btn" data-site-theme-btn="amber">Amber</button>
+                          <button type="button" class="win-swatch-btn" data-site-theme-btn="porcelain">Porcelain</button>
+                        </div>
+                      </div>
+                      <div class="win-mini-panel">
+                        <h4>Палитра из любых обоев</h4>
+                        <p>Загрузи свою картинку или живой видеофон — Visual Studio 2.0 извлечёт доминирующие цвета и подстроит прозрачность карточек.</p>
+                        <a href="#studio-lab" class="win-play-btn" style="align-self:flex-start">Открыть лабораторию ↓</a>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Tab 3: Audio DSP Quick View -->
+                  <div class="win-panel" data-win-panel="dsp">
+                    <div class="win-mini-grid">
+                      <div class="win-mini-panel">
+                        <h4>Мгновенные ремиксы в реальном времени</h4>
+                        <p>Slowed + Reverb, Nightcore 1.25×, 808 Bass Slam, Lo-Fi Tape и 8D Spatial без скачивания сторонних редакторов.</p>
+                        <div class="win-swatch-row">
+                          <button type="button" class="win-swatch-btn" data-dsp-preset="slowed">Slowed + Reverb</button>
+                          <button type="button" class="win-swatch-btn" data-dsp-preset="nightcore">Nightcore</button>
+                          <button type="button" class="win-swatch-btn" data-dsp-preset="spatial8d">8D Spatial</button>
+                        </div>
+                      </div>
+                      <div class="win-mini-panel">
+                        <h4>Офлайн-экспорт ремиксов в MP3</h4>
+                        <p>Понравилось звучание с твоим басом и реверберацией? Рендери трек со всеми активными эффектами прямо на диск.</p>
+                        <a href="#audio-dsp" class="win-play-btn" style="align-self:flex-start">Перейти к пульту DSP ↓</a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Friend Activity Sidebar -->
+                <aside class="win-sidebar" aria-label="Демо Friend Activity">
+                  <div class="win-sidebar-head">
+                    <span>Friend Activity</span>
+                    <span class="win-sidebar-badge">3 В СЕТИ</span>
+                  </div>
+                  <div class="win-friend-list">
+                    <button type="button" class="win-friend" data-listen-along="0">
+                      <span class="win-avatar" style="background:#5b3df5">АК<span class="win-avatar-dot"></span></span>
+                      <span class="win-friend-info">
+                        <span class="win-friend-name">
+                          <span>Артём</span>
+                          <span class="eq-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+                        </span>
+                        <span class="win-friend-track">Mercury Refraction · Kaito Vance</span>
+                      </span>
+                    </button>
+
+                    <button type="button" class="win-friend" data-listen-along="1">
+                      <span class="win-avatar" style="background:#b45309">МЛ<span class="win-avatar-dot"></span></span>
+                      <span class="win-friend-info">
+                        <span class="win-friend-name">
+                          <span>Милана</span>
+                          <span class="eq-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+                        </span>
+                        <span class="win-friend-track">Amber Monolith · Sora</span>
+                      </span>
+                    </button>
+
+                    <button type="button" class="win-friend" data-listen-along="2">
+                      <span class="win-avatar" style="background:#0f766e">ДН<span class="win-avatar-dot"></span></span>
+                      <span class="win-friend-info">
+                        <span class="win-friend-name">
+                          <span>Денис</span>
+                          <span class="eq-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+                        </span>
+                        <span class="win-friend-track">Velvet Horizon 04 · Lina</span>
+                      </span>
+                    </button>
+                  </div>
+                  <span class="demo-caption">Демо-данные · Кликни на друга, чтобы переключить трек</span>
+                </aside>
+              </div>
+
+              <!-- Window Bottom Player Bar -->
+              <div class="win-player-bar">
+                <div class="win-now-playing">
+                  <img id="bar-track-cover" class="win-now-thumb" src="./assets/cover-1.jpg" alt="">
+                  <div style="min-width:0">
+                    <div id="bar-track-title" class="win-now-title">Mercury Refraction</div>
+                    <div id="bar-track-artist" class="win-now-artist">Kaito Vance</div>
+                  </div>
+                </div>
+
+                <div class="win-transport">
+                  <div class="win-transport-btns">
+                    <button type="button" id="hero-prev-btn" class="win-icon-btn" aria-label="Предыдущий трек">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2"></line></svg>
+                    </button>
+                    <button type="button" class="win-play-circle" data-toggle-play aria-label="Воспроизвести или поставить на паузу" aria-pressed="false">
+                      <svg class="icon-play" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                      <svg class="icon-pause" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="display:none" aria-hidden="true"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+                    </button>
+                    <button type="button" id="hero-next-btn" class="win-icon-btn" aria-label="Следующий трек">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2"></line></svg>
+                    </button>
+                  </div>
+                  <div class="win-progress-wrap">
+                    <span id="hero-time-elapsed">01:08</span>
+                    <input id="hero-progress" class="win-range" type="range" min="0" max="214" value="68" aria-label="Позиция воспроизведения">
+                    <span id="hero-time-total">03:34</span>
+                  </div>
+                </div>
+
+                <span id="hero-dsp-pill" class="win-dsp-pill">DSP: Original</span>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <section class="features-section">
-        <h2 class="section-title">Возможности GlassPlayer</h2>
-        <div class="grid">
-          <div class="feature-card">
-            <div class="icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-            </div>
-            <h3 class="card-title">Прямой стриминг</h3>
-            <p class="card-desc">Воспроизведение аудиопотока напрямую с CDN без задержек и промежуточного перекодирования.</p>
+      <!-- 2. VISUAL STUDIO 2.0 INTERACTIVE LAB -->
+      <section id="studio-lab" class="section reveal">
+        <div class="container">
+          <div class="section-head">
+            <h2 class="section-heading">Visual Studio 2.0 — настрой оптику под свой стол</h2>
+            <p class="section-copy">
+              В v1.21.0 появился полностью новый движок кастомизации: честная прозрачность стекла от 0 до 100%,
+              размытие фона, скругление карточек, подбор палитры из обоев и автоматическая защита читаемости по WCAG 2.1.
+            </p>
           </div>
 
-          <div class="feature-card">
-            <div class="icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+          <div class="studio-lab">
+            <!-- Controls -->
+            <div class="studio-controls-panel">
+              <div class="control-group">
+                <div class="control-group-head">
+                  <span class="control-label">Кураторские палитры</span>
+                  <button type="button" id="studio-harmony-btn" class="harmony-btn">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path><path d="M21 3v6h-6"></path></svg>
+                    Гармония
+                  </button>
+                </div>
+                <div class="palette-grid">
+                  <button type="button" class="palette-btn is-active" data-studio-preset="obsidian">
+                    <span class="palette-dots"><span style="background:#151423"></span><span style="background:#d8b4fe"></span></span>
+                    <span class="palette-name">Obsidian</span>
+                  </button>
+                  <button type="button" class="palette-btn" data-studio-preset="velvet">
+                    <span class="palette-dots"><span style="background:#23132b"></span><span style="background:#f4a5d6"></span></span>
+                    <span class="palette-name">Velvet Dusk</span>
+                  </button>
+                  <button type="button" class="palette-btn" data-studio-preset="ocean">
+                    <span class="palette-dots"><span style="background:#0c1f33"></span><span style="background:#67e8f9"></span></span>
+                    <span class="palette-name">Ocean</span>
+                  </button>
+                  <button type="button" class="palette-btn" data-studio-preset="porcelain">
+                    <span class="palette-dots"><span style="background:#f8faff"></span><span style="background:#4f46e5"></span></span>
+                    <span class="palette-name">Porcelain</span>
+                  </button>
+                  <button type="button" class="palette-btn" data-studio-preset="amber">
+                    <span class="palette-dots"><span style="background:#261a0e"></span><span style="background:#f7c580"></span></span>
+                    <span class="palette-name">Amber Vinyl</span>
+                  </button>
+                  <button type="button" class="palette-btn" data-studio-preset="sakura">
+                    <span class="palette-dots"><span style="background:#2a1622"></span><span style="background:#fda4af"></span></span>
+                    <span class="palette-name">Sakura Haze</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <div class="control-group-head">
+                  <span class="control-label">Подложка и обои</span>
+                  <span class="control-val">Фото / Видео / Градиент</span>
+                </div>
+                <div class="wallpaper-grid">
+                  <button type="button" class="wp-btn is-active" data-studio-wp="./assets/wallpaper-velvet.jpg">
+                    <img src="./assets/wallpaper-velvet.jpg" alt="Обои Velvet">
+                    <span>Velvet</span>
+                  </button>
+                  <button type="button" class="wp-btn" data-studio-wp="./assets/wallpaper-ocean.jpg">
+                    <img src="./assets/wallpaper-ocean.jpg" alt="Обои Ocean">
+                    <span>Ocean</span>
+                  </button>
+                  <button type="button" class="wp-btn" data-studio-wp="./assets/wallpaper-amber.jpg">
+                    <img src="./assets/wallpaper-amber.jpg" alt="Обои Amber">
+                    <span>Amber</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <div class="control-group-head">
+                  <label class="control-label" for="studio-transparency">Прозрачность стекла</label>
+                  <span id="studio-trans-val" class="control-val">42%</span>
+                </div>
+                <input id="studio-transparency" class="studio-slider" type="range" min="0" max="100" value="42">
+              </div>
+
+              <div class="control-group">
+                <div class="control-group-head">
+                  <label class="control-label" for="studio-blur">Размытие обоев</label>
+                  <span id="studio-blur-val" class="control-val">14px</span>
+                </div>
+                <input id="studio-blur" class="studio-slider" type="range" min="0" max="24" value="14">
+              </div>
+
+              <div class="control-group">
+                <div class="control-group-head">
+                  <label class="control-label" for="studio-radius">Скругление карточек</label>
+                  <span id="studio-radius-val" class="control-val">16px</span>
+                </div>
+                <input id="studio-radius" class="studio-slider" type="range" min="4" max="26" value="16">
+              </div>
             </div>
-            <h3 class="card-title">Работа в РФ без VPN</h3>
-            <p class="card-desc">Встроенный DoH-резолвер на сетевом уровне обеспечивает бесперебойный доступ к трекам.</p>
+
+            <!-- Live Preview Stage -->
+            <div id="studio-stage" class="studio-stage">
+              <img id="studio-stage-wp" class="studio-stage-wp" src="./assets/wallpaper-velvet.jpg" alt="" aria-hidden="true">
+              <div class="studio-stage-overlay" aria-hidden="true"></div>
+
+              <div class="studio-stage-top">
+                <div class="wcag-bar">
+                  <div class="wcag-grade">
+                    <span id="wcag-grade-pill" class="wcag-pill">WCAG AAA</span>
+                    <span id="wcag-min-ratio">14.2:1</span>
+                  </div>
+                  <div id="wcag-metrics" class="wcag-metrics">Card 14.2:1 · Player 15.8:1</div>
+                </div>
+              </div>
+
+              <div class="studio-stage-mid">
+                <div class="studio-preview-cards">
+                  <div class="studio-mock-card">
+                    <div class="studio-mock-card-row">
+                      <img class="studio-mock-cover" src="./assets/cover-1.jpg" alt="">
+                      <div>
+                        <div class="studio-mock-title">Моя волна</div>
+                        <div class="studio-mock-sub">Бесконечный персональный поток</div>
+                      </div>
+                    </div>
+                    <span class="studio-mock-btn">Запустить волну</span>
+                  </div>
+
+                  <div class="studio-mock-card">
+                    <div class="studio-mock-card-row">
+                      <img class="studio-mock-cover" src="./assets/cover-2.jpg" alt="">
+                      <div>
+                        <div class="studio-mock-title">Автоконтраст</div>
+                        <div class="studio-mock-sub">Текст сам подстраивается под светлые и тёмные темы</div>
+                      </div>
+                    </div>
+                    <span class="studio-mock-btn">Сохранить пресет</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="studio-stage-bot">
+                <div class="studio-mock-player">
+                  <div class="studio-mock-track-name">Mercury Refraction</div>
+                  <div class="studio-mock-bar" aria-hidden="true"><div class="studio-mock-bar-fill"></div></div>
+                  <span class="studio-mock-time">02:14</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. STUDIO AUDIO REMIXER 2.0 LIVE CONSOLE -->
+      <section id="audio-dsp" class="section reveal">
+        <div class="container">
+          <div class="section-head">
+            <h2 class="section-heading">Студийный звук и ремиксы прямо в плеере</h2>
+            <p class="section-copy">
+              Покрути ползунки ниже и нажми «Включить демо-звук»: встроенный Web Audio DSP обработает звук
+              в реальном времени — так же, как внутри GlassPlayer на твоём компьютере.
+            </p>
           </div>
 
-          <div class="feature-card">
-            <div class="icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"></circle><circle cx="17.5" cy="10.5" r=".5"></circle><circle cx="8.5" cy="7.5" r=".5"></circle><circle cx="6.5" cy="12.5" r=".5"></circle><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.92 0 1.7-.75 1.7-1.67 0-.42-.16-.8-.43-1.08-.27-.28-.44-.67-.44-1.11 0-.92.76-1.67 1.68-1.67H17c2.76 0 5-2.24 5-5 0-4.42-4.03-8-10-8z"></path></svg>
+          <div class="dsp-console">
+            <div class="dsp-topbar">
+              <div class="dsp-preset-strip" role="group" aria-label="Пресеты ремиксов">
+                <button type="button" class="dsp-preset-btn is-active" data-dsp-preset="original">Original</button>
+                <button type="button" class="dsp-preset-btn" data-dsp-preset="slowed">Slowed + Reverb</button>
+                <button type="button" class="dsp-preset-btn" data-dsp-preset="nightcore">Nightcore 1.25×</button>
+                <button type="button" class="dsp-preset-btn" data-dsp-preset="bass808">808 Bass Slam</button>
+                <button type="button" class="dsp-preset-btn" data-dsp-preset="lofi">Lo-Fi Tape</button>
+                <button type="button" class="dsp-preset-btn" data-dsp-preset="spatial8d">8D Spatial</button>
+              </div>
+
+              <button type="button" class="win-play-btn" data-toggle-play aria-pressed="false">
+                <svg class="icon-play" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                <svg class="icon-pause" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="display:none" aria-hidden="true"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+                <span id="dsp-play-label">Включить демо-звук</span>
+              </button>
             </div>
-            <h3 class="card-title">Конструктор тем 2.0</h3>
-            <p class="card-desc">Динамический просчет контрастности, размытия и возможность кастомизации фона под настроение.</p>
+
+            <div class="dsp-body">
+              <div class="dsp-eq-rack">
+                <div class="dsp-spectrum-box">
+                  <canvas id="dsp-spectrum-canvas" class="dsp-spectrum-canvas" aria-hidden="true"></canvas>
+                  <div class="dsp-spectrum-hud">
+                    <span id="dsp-status-hud">Original · Bass +0 dB (55Hz)</span>
+                    <span>SOFT CLIPPER · ACTIVE</span>
+                  </div>
+                </div>
+
+                <div class="eq-bands" aria-label="5-полосный графический эквалайзер">
+                  <div class="eq-band">
+                    <span id="eq-val-0" class="eq-db">0 dB</span>
+                    <div class="eq-fader-shell">
+                      <input class="eq-fader" type="range" min="-12" max="12" value="0" data-eq-band="0" aria-label="Эквалайзер 60 Гц">
+                    </div>
+                    <span class="eq-hz">60 Hz</span>
+                  </div>
+                  <div class="eq-band">
+                    <span id="eq-val-1" class="eq-db">0 dB</span>
+                    <div class="eq-fader-shell">
+                      <input class="eq-fader" type="range" min="-12" max="12" value="0" data-eq-band="1" aria-label="Эквалайзер 230 Гц">
+                    </div>
+                    <span class="eq-hz">230 Hz</span>
+                  </div>
+                  <div class="eq-band">
+                    <span id="eq-val-2" class="eq-db">0 dB</span>
+                    <div class="eq-fader-shell">
+                      <input class="eq-fader" type="range" min="-12" max="12" value="0" data-eq-band="2" aria-label="Эквалайзер 910 Гц">
+                    </div>
+                    <span class="eq-hz">910 Hz</span>
+                  </div>
+                  <div class="eq-band">
+                    <span id="eq-val-3" class="eq-db">0 dB</span>
+                    <div class="eq-fader-shell">
+                      <input class="eq-fader" type="range" min="-12" max="12" value="0" data-eq-band="3" aria-label="Эквалайзер 3.6 кГц">
+                    </div>
+                    <span class="eq-hz">3.6 kHz</span>
+                  </div>
+                  <div class="eq-band">
+                    <span id="eq-val-4" class="eq-db">0 dB</span>
+                    <div class="eq-fader-shell">
+                      <input class="eq-fader" type="range" min="-12" max="12" value="0" data-eq-band="4" aria-label="Эквалайзер 14 кГц">
+                    </div>
+                    <span class="eq-hz">14 kHz</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="dsp-modules">
+                <div class="dsp-module">
+                  <div class="dsp-module-head">
+                    <label class="dsp-module-title" for="dsp-bass-slider">Pro Bass Boost &amp; Soft Clipper</label>
+                    <span id="dsp-bass-val" class="control-val">+0 dB · 55 Hz</span>
+                  </div>
+                  <input id="dsp-bass-slider" class="studio-slider" type="range" min="0" max="18" value="0">
+                  <div class="dsp-module-head">
+                    <span class="dsp-module-note">Характер баса без перегруза</span>
+                    <div class="segmented" role="group" aria-label="Частота баса">
+                      <button type="button" class="seg-btn is-active" data-bass-freq="55">Sub 55Hz</button>
+                      <button type="button" class="seg-btn" data-bass-freq="100">Punch 100Hz</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="dsp-module">
+                  <div class="dsp-module-head">
+                    <label class="dsp-module-title" for="dsp-speed-slider">Скорость и тональность (Tape / Nightcore)</label>
+                    <span id="dsp-speed-val" class="control-val">1.00×</span>
+                  </div>
+                  <input id="dsp-speed-slider" class="studio-slider" type="range" min="75" max="135" value="100">
+                  <span class="dsp-module-note">В десктопном плеере дополнительно работает студийный Dynamics Compressor для выравнивания громкости.</span>
+                </div>
+
+                <div class="dsp-export-banner">
+                  <div class="dsp-export-copy">
+                    <h4>Офлайн-экспорт ремикса в MP3</h4>
+                    <p>Сохраняй чистый оригинал или рендери трек со всеми накрученными эффектами Studio в один файл.</p>
+                  </div>
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent);flex-shrink:0" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. FREEDOM (NO VPN) & LIVE SOCIAL SPLIT -->
+      <section id="network-social" class="section reveal">
+        <div class="container">
+          <div class="section-head">
+            <h2 class="section-heading">Работает без VPN. Синхронизируется с друзьями.</h2>
+            <p class="section-copy">
+              Прямой аудиопоток без тормозов, встроенный Anti-DPI / DoH мост для стабильной работы в РФ,
+              моментальные обновления без перезапуска и живая панель активности друзей с Discord RPC.
+            </p>
           </div>
 
-          <div class="feature-card">
-            <div class="icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+          <div class="split-showcase">
+            <!-- Left: Network & Zero-VPN Pipeline -->
+            <div class="showcase-panel">
+              <div>
+                <h3>Сетевой движок без костылей</h3>
+                <p>Никаких платных прокси, переключения VPN перед каждым запуском и тяжёлых обновлений по 100 МБ ради мелкого фикса.</p>
+              </div>
+
+              <div class="net-pipeline">
+                <div class="net-node">
+                  <div class="net-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                  </div>
+                  <div>
+                    <div class="net-node-title">Прямой CDN-стриминг SoundCloud &amp; Spotify</div>
+                    <div class="net-node-sub">Поток идёт напрямую с медиасерверов без перекодирования и потерь.</div>
+                  </div>
+                  <span class="net-stat">DIRECT HLS</span>
+                </div>
+
+                <div class="net-node">
+                  <div class="net-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                  </div>
+                  <div>
+                    <div class="net-node-title">Встроенный Anti-DPI &amp; DoH резолвер</div>
+                    <div class="net-node-sub">Автоматический обход сетевых сбросов соединения для стабильной работы в РФ.</div>
+                  </div>
+                  <span class="net-stat">БЕЗ VPN</span>
+                </div>
+
+                <div class="net-node">
+                  <div class="net-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path></svg>
+                  </div>
+                  <div>
+                    <div class="net-node-title">Мгновенные OTA-обновления без закрытия окна</div>
+                    <div class="net-node-sub">Компактный криптографически проверенный пакет с SHA-256 применяется за доли секунды.</div>
+                  </div>
+                  <span class="net-stat">739 КБ · 0.15с</span>
+                </div>
+              </div>
             </div>
-            <h3 class="card-title">Локальный медиаплеер</h3>
-            <p class="card-desc">Мгновенный Drag & Drop ваших локальных MP3 файлов с сохранением в вашей офлайн-медиатеке.</p>
+
+            <!-- Right: Friend Activity + Discord RPC -->
+            <div class="showcase-panel">
+              <div>
+                <h3>Friend Activity &amp; Discord RPC</h3>
+                <p>Видишь в реальном времени, что слушают взаимные друзья, заходишь в их профиль и запускаешь тот же трек в 1 клик.</p>
+              </div>
+
+              <div class="social-demo-feed">
+                <div class="social-row">
+                  <span class="win-avatar" style="background:#5b3df5">АК<span class="win-avatar-dot"></span></span>
+                  <div class="social-row-meta">
+                    <div class="social-row-name">Артём <span class="eq-bars" aria-hidden="true"><span></span><span></span><span></span></span></div>
+                    <div class="social-row-song">Mercury Refraction — Kaito Vance</div>
+                  </div>
+                  <button type="button" class="listen-btn" data-listen-along="0" data-scroll-hero="true">Слушать</button>
+                </div>
+
+                <div class="social-row">
+                  <span class="win-avatar" style="background:#b45309">МЛ<span class="win-avatar-dot"></span></span>
+                  <div class="social-row-meta">
+                    <div class="social-row-name">Милана <span class="eq-bars" aria-hidden="true"><span></span><span></span><span></span></span></div>
+                    <div class="social-row-song">Amber Monolith — Sora &amp; Nocturne</div>
+                  </div>
+                  <button type="button" class="listen-btn" data-listen-along="1" data-scroll-hero="true">Слушать</button>
+                </div>
+              </div>
+
+              <div class="discord-card">
+                <img id="discord-cover" class="discord-art" src="./assets/cover-1.jpg" alt="Обложка в Discord RPC">
+                <div>
+                  <div class="discord-label">DISCORD RICH PRESENCE</div>
+                  <div id="discord-title" class="discord-title">Mercury Refraction</div>
+                  <div id="discord-sub" class="discord-sub">by Kaito Vance · GlassPlayer v1.21.0</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. ASYMMETRIC CRAFT TRIO: LYRICS, LOCAL MP3, MINI-PLAYER -->
+      <section class="section reveal">
+        <div class="container">
+          <div class="section-head">
+            <h2 class="section-heading">Детали, к которым привыкаешь с первого вечера</h2>
+            <p class="section-copy">
+              Тексты песен с живой синхронизацией, локальная офлайн-медиатека для собственных MP3 и невесомый мини-плеер поверх игр и браузера.
+            </p>
           </div>
 
-          <div class="feature-card">
-            <div class="icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+          <div class="craft-trio">
+            <div class="craft-box">
+              <div>
+                <h3>Синхронизированные тексты</h3>
+                <p>Автопоиск текста и построчная подсветка в такт музыке без перехода на сторонние сайты.</p>
+              </div>
+              <div id="lyrics-demo-stage" class="lyrics-stage" aria-live="polite">
+                <div class="lyric-line is-current">Сквозь тонкий лёд расходится сигнал</div>
+                <div class="lyric-line">Частоты тают в матовом стекле</div>
+                <div class="lyric-line">Без лишних стен, без шума и преград</div>
+                <div class="lyric-line">Ночной эфир ложится в тишине</div>
+              </div>
             </div>
-            <h3 class="card-title">Эквалайзер и Эффекты</h3>
-            <p class="card-desc">5-полосный графический эквалайзер, фильтры Bass Boost и Nightcore обработка в реальном времени.</p>
-          </div>
 
-          <div class="feature-card">
-            <div class="icon-box">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="17" x2="15" y2="17"></line><line x1="9" y1="13" x2="15" y2="13"></line></svg>
+            <div class="craft-box">
+              <div>
+                <h3>Офлайн-медиатека &amp; Drag &amp; Drop</h3>
+                <p>Перетащи свои MP3 или FLAC прямо в окно — треки сохраняются локально и работают без интернета.</p>
+              </div>
+              <div class="local-drop-demo">
+                <div class="local-file-row">
+                  <span class="local-file-name">night_drive_master.mp3</span>
+                  <span class="local-file-badge">320 kbps</span>
+                </div>
+                <div class="local-file-row">
+                  <span class="local-file-name">velvet_demo_slowed.mp3</span>
+                  <span class="local-file-badge">STUDIO EXPORT</span>
+                </div>
+                <span class="demo-caption">Локальное хранилище IndexedDB · 0 облачных ограничений</span>
+              </div>
             </div>
-            <h3 class="card-title">Мини-плеер & Discord RPC</h3>
-            <p class="card-desc">Компактный плавающий виджет поверх окон и синхронизация статуса прослушивания с Discord.</p>
+
+            <div class="craft-box">
+              <div>
+                <h3>Плавающий мини-плеер</h3>
+                <p>Сворачивается в компактную стеклянную капсулу поверх всех окон, когда ты играешь или работаешь.</p>
+              </div>
+              <div class="mini-widget-demo">
+                <img class="mini-widget-art" src="./assets/cover-3.jpg" alt="">
+                <div class="mini-widget-meta">
+                  <div class="mini-widget-title">Velvet Horizon 04</div>
+                  <div class="mini-widget-sub">Always on Top</div>
+                </div>
+                <button type="button" class="win-play-circle" data-toggle-play aria-label="Воспроизвести демо в мини-плеере">
+                  <svg class="icon-play" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                  <svg class="icon-pause" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="display:none" aria-hidden="true"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. RELEASE v1.21.0 & DUAL-PLATFORM DOWNLOAD HUB -->
+      <section id="download" class="section reveal">
+        <div class="container">
+          <div class="download-hub">
+            <div>
+              <h2 class="hub-title">Установи GlassPlayer v1.21.0 за 10 секунд</h2>
+              <p class="hub-desc">
+                Полностью бесплатно, без рекламы и с открытым исходным кодом. После установки десктопная версия
+                получает все новые апдейты автоматически за 0.15 секунды.
+              </p>
+
+              <ul class="changelog-list">
+                <li>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  <span>Visual Studio 2.0 с живым предпросмотром, 8 палитрами, генератором «Гармония» и расчётом контраста WCAG.</span>
+                </li>
+                <li>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  <span>Честная математика прозрачности (0–100%), автоподбор цветов из обоев и исправленный цвет обложки.</span>
+                </li>
+                <li>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  <span>Стабильный Anti-DPI мост, живая Friend Activity, Studio Audio Remixer 2.0 и точный Discord RPC.</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="platform-stack">
+              <a href="https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.21.0.exe" class="platform-card is-primary">
+                <div class="platform-left">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 3.449L9.75 2.1v9.451H0V3.449zm0 17.102L9.75 21.9v-9.451H0v9.102zM10.875 2v9.551H24V0L10.875 2zm0 19.9L24 24v-11.449H10.875V21.9z"/></svg>
+                  <div>
+                    <div class="platform-name">Windows 10 / 11</div>
+                    <div class="platform-meta">GlassPlayer-Setup-1.21.0.exe · 82.9 МБ · x64</div>
+                  </div>
+                </div>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              </a>
+
+              <a href="./GlassPlayer-1.19.5.apk" download="GlassPlayer-1.19.5.apk" class="platform-card">
+                <div class="platform-left">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.523 15.3414C17.06 15.3414 16.685 14.9664 16.685 14.5034C16.685 14.0404 17.06 13.6654 17.523 13.6654C17.986 13.6654 18.361 14.0404 18.361 14.5034C18.361 14.9664 17.986 15.3414 17.523 15.3414ZM6.477 15.3414C6.014 15.3414 5.639 14.9664 5.639 14.5034C5.639 14.0404 6.014 13.6654 6.477 13.6654C6.94 13.6654 7.315 14.0404 7.315 14.5034C7.315 14.9664 6.94 15.3414 6.477 15.3414ZM17.892 10.3784L19.467 7.6504C19.605 7.4114 19.523 7.1064 19.284 6.9684C19.045 6.8304 18.74 6.9124 18.602 7.1514L17.004 9.9194C15.5 9.2344 13.805 8.8474 12 8.8474C10.195 8.8474 8.5 9.2344 6.996 9.9194L5.398 7.1514C5.26 6.9124 4.955 6.8304 4.716 6.9684C4.477 7.1064 4.395 7.4114 4.533 7.6504L6.108 10.3784C2.658 12.2614 0.287 15.8234 0 20H24C23.713 15.8234 21.342 12.2614 17.892 10.3784Z"/></svg>
+                  <div>
+                    <div class="platform-name">Android 8.0+</div>
+                    <div class="platform-meta">GlassPlayer-1.19.5.apk · 4.3 МБ · Direct APK</div>
+                  </div>
+                </div>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              </a>
+
+              <div class="sha-row">
+                <span>OTA SHA-256: 813aee5be4525395…df3b6c67</span>
+                <button type="button" id="sha-copy-btn" class="sha-copy-btn" data-sha="813aee5be45253958ef2e09c8d23f9f92bc36df5709939334082f750df3b6c67">Копировать</button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
     </main>
 
-    <footer>
-      <p>&copy; 2026 GlassPlayer • Исходный код доступен на <a href="https://github.com/xivmcm/music-desktop" target="_blank" rel="noopener">GitHub</a></p>
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-inner">
+          <div>&copy; 2026 GlassPlayer · Свободный кросс-платформенный аудиоплеер</div>
+          <div class="footer-links">
+            <a href="https://github.com/xivmcm/music-desktop" target="_blank" rel="noopener noreferrer">Исходный код</a>
+            <a href="https://github.com/xivmcm/music-desktop/releases/tag/v1.21.0" target="_blank" rel="noopener noreferrer">Релиз v1.21.0</a>
+            <a href="https://github.com/xivmcm/music-desktop/issues" target="_blank" rel="noopener noreferrer">Сообщить о баге</a>
+          </div>
+        </div>
+      </div>
     </footer>
   </div>
+
+  <script src="./js/site.js" defer></script>
 </body>
 </html>

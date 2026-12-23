@@ -55,10 +55,12 @@ body {
   background: color-mix(in srgb, var(--text-color, #ffffff) 26%, transparent);
 }
 
-/* Wallpaper Blur Layering (scale avoids transparent edge bleed when blurred) */
+/* Wallpaper Blur & Interactive Focal Crop Layering (scale avoids transparent edge bleed when blurred) */
 body::before {
+  background-position: var(--bg-pos-x, 50%) var(--bg-pos-y, 50%);
   filter: blur(var(--wallpaper-blur, 0px));
-  transform: scale(1.04);
+  transform: scale(calc(var(--bg-zoom, 100) / 100 * 1.04));
+  transform-origin: var(--bg-pos-x, 50%) var(--bg-pos-y, 50%);
 }
 
 .bg-video {

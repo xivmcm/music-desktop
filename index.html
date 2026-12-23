@@ -65,7 +65,7 @@
   <!-- Sliding Left Sidebar -->
   <aside id="sidebar" class="sidebar">
     <div class="sidebar-header">
-      <div class="sidebar-logo">GLASSPLAYER <span class="app-version-badge">v1.21.0</span></div>
+      <div class="sidebar-logo">GLASSPLAYER <span class="app-version-badge">v1.22.0</span></div>
     </div>
     <nav class="sidebar-menu">
       <button id="home-button" class="sidebar-btn active" title="Home">
@@ -205,7 +205,12 @@
         </button>
         <span class="mobile-sheet-title">Сейчас играет</span>
         <button id="mobile-sheet-lyrics-btn" class="mobile-sheet-action-btn" title="Текст песни" aria-label="Текст песни">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="4"></rect>
+            <line x1="7.5" y1="9.5" x2="16.5" y2="9.5"></line>
+            <line x1="7.5" y1="13" x2="14" y2="13"></line>
+            <line x1="7.5" y1="16.5" x2="11" y2="16.5"></line>
+          </svg>
         </button>
       </div>
       <!-- Track Meta Info -->
@@ -256,12 +261,12 @@
         <button id="download-button" class="download-track-btn" title="Скачать трек на ПК">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         </button>
-        <button id="lyrics-btn" class="player-btn lyrics-btn" title="Show Lyrics">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
-            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-            <line x1="12" y1="19" x2="12" y2="23"></line>
-            <line x1="8" y1="23" x2="16" y2="23"></line>
+        <button id="lyrics-btn" class="player-btn lyrics-btn" title="Текст песни" aria-label="Текст песни">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="4"></rect>
+            <line x1="7.5" y1="9.5" x2="16.5" y2="9.5"></line>
+            <line x1="7.5" y1="13" x2="14" y2="13"></line>
+            <line x1="7.5" y1="16.5" x2="11" y2="16.5"></line>
           </svg>
         </button>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d='M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07'></path></svg>
@@ -297,8 +302,8 @@
   <!-- Audio Player Core Element -->
   <audio id="audio-player" crossorigin="anonymous"></audio>
 
-  <!-- Lyrics Overlay (Apple Music / Spotify Glassmorphic Style) -->
-  <div id="lyrics-overlay" class="lyrics-overlay hidden">
+  <!-- Lyrics Overlay (Redesigned Glassmorphic Studio Lyrics) -->
+  <div id="lyrics-overlay" class="lyrics-overlay hidden" role="dialog" aria-modal="true" aria-label="Текст песни">
     <div id="lyrics-ambient-bg" class="lyrics-ambient-bg"></div>
     <div class="lyrics-overlay-header">
       <div class="lyrics-header-left">
@@ -306,24 +311,86 @@
         <div class="lyrics-track-info">
           <div class="lyrics-title-row">
             <span id="lyrics-track-title" class="lyrics-now-title"></span>
-            <span id="lyrics-source-badge" class="lyrics-source-badge hidden">✨ LRC</span>
+            <span id="lyrics-source-badge" class="lyrics-source-badge hidden"></span>
           </div>
           <span id="lyrics-track-artist" class="lyrics-now-artist"></span>
         </div>
       </div>
-      <button id="lyrics-close-btn" class="lyrics-close-btn" title="Закрыть текст песни" aria-label="Закрыть текст песни">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-      </button>
+
+      <div class="lyrics-toolbar">
+        <button id="lyrics-picker-toggle-btn" class="lyrics-tool-btn" type="button" title="Выбрать другой вариант или найти вручную" aria-expanded="false">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+          <span>Варианты</span>
+        </button>
+
+        <div id="lyrics-sync-group" class="lyrics-tool-group hidden">
+          <button id="lyrics-autosync-btn" class="lyrics-tool-btn is-active" type="button" title="Включить или отключить автоскролл">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+            <span>Синхрон</span>
+          </button>
+          <div class="lyrics-offset-stepper" title="Сдвиг таймкодов (сек)">
+            <button id="lyrics-offset-minus" class="lyrics-step-btn" type="button" aria-label="Сдвинуть раньше на 0.25 секунды">−</button>
+            <span id="lyrics-offset-value" class="lyrics-offset-value">0.0с</span>
+            <button id="lyrics-offset-plus" class="lyrics-step-btn" type="button" aria-label="Сдвинуть позже на 0.25 секунды">+</button>
+          </div>
+        </div>
+
+        <button id="lyrics-pacing-toggle-btn" class="lyrics-tool-btn hidden" type="button" title="Переключить режим чтения и авто-ритма">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="16" y2="12"></line><line x1="4" y1="17" x2="12" y2="17"></line></svg>
+          <span id="lyrics-pacing-label">Чтение</span>
+        </button>
+
+        <button id="lyrics-ai-btn" class="lyrics-tool-btn lyrics-ai-trigger" type="button" title="Локальное распознавание текста (GigaAM v3)" aria-expanded="false">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"></rect><rect x="9" y="9" width="6" height="6"></rect><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path></svg>
+          <span>AI GigaAM</span>
+        </button>
+
+        <div class="lyrics-tool-group lyrics-font-group">
+          <button id="lyrics-font-dec" class="lyrics-step-btn" type="button" title="Уменьшить шрифт" aria-label="Уменьшить шрифт">A−</button>
+          <button id="lyrics-font-inc" class="lyrics-step-btn" type="button" title="Увеличить шрифт" aria-label="Увеличить шрифт">A+</button>
+        </div>
+
+        <button id="lyrics-copy-btn" class="lyrics-icon-btn" type="button" title="Копировать текст" aria-label="Копировать текст">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+        </button>
+
+        <button id="lyrics-close-btn" class="lyrics-close-btn" type="button" title="Закрыть текст песни (Esc)" aria-label="Закрыть текст песни">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
     </div>
+
+    <!-- Collapsible Manual Search & Candidate Picker Drawer -->
+    <div id="lyrics-picker-drawer" class="lyrics-drawer hidden">
+      <div class="lyrics-drawer-inner">
+        <div class="lyrics-search-row">
+          <input type="text" id="lyrics-manual-query" class="lyrics-search-input" placeholder="Исполнитель и название песни..." autocomplete="off">
+          <button id="lyrics-manual-search-btn" class="lyrics-action-btn primary" type="button">Найти</button>
+          <button id="lyrics-reset-pin-btn" class="lyrics-action-btn subtle hidden" type="button" title="Сбросить вручную выбранный текст">Сбросить</button>
+        </div>
+        <div id="lyrics-candidates-list" class="lyrics-candidates-list"></div>
+      </div>
+    </div>
+
+    <!-- Collapsible Local AI (GigaAM v3 E2E CTC INT8 ONNX) Panel -->
+    <div id="lyrics-ai-panel" class="lyrics-drawer lyrics-ai-panel hidden">
+      <div class="lyrics-drawer-inner" id="lyrics-ai-panel-body"></div>
+    </div>
+
     <div id="lyrics-content" class="lyrics-content">
       <div class="lyrics-loading">
         <div class="spinner"></div>
         <span>Поиск текста песни...</span>
       </div>
     </div>
+
+    <button id="lyrics-resync-pill" class="lyrics-resync-pill hidden" type="button">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+      <span>Вернуться к текущей строке</span>
+    </button>
   </div>
 
   <!-- Modals and Popups -->
@@ -472,6 +539,8 @@
 
   <!-- New Dedicated Compact Mini-Player Block -->
   <div id="mini-player-block" class="mini-player-block">
+    <div class="mini-bg-base" aria-hidden="true"></div>
+    <div class="mini-bg-image-layer" aria-hidden="true"></div>
     <div class="mini-player-titlebar">
       <div class="mini-title">GLASSPLAYER</div>
       <div class="mini-window-controls">
@@ -539,6 +608,7 @@
   <script src="js/library/local-db.js"></script>
   <script src="js/library/dropzone.js"></script>
   <script src="js/theme/theme-engine.js"></script>
+  <script src="js/lyrics/ai-asr-engine.js"></script>
   <script src="js/lyrics/lyrics-engine.js"></script>
   <script src="js/social/auth.js"></script>
   <script src="js/social/socket.js"></script>

@@ -32,7 +32,7 @@
   }
 
   function getAppVersion() {
-    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.21.0';
+    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.22.0';
   }
 
   function getApiUrl() {
@@ -426,6 +426,8 @@
     const savedBgImage = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_image')) || '';
     const savedBgIsVideo = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_is_video') === 'true');
     const savedBgOpacity = Number((typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_image_opacity')) || 0);
+    const savedMiniBgImage = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_mini_bg_image')) || '';
+    const miniBgModeVal = customTheme.miniBgMode || 'sync';
     const contrastDiag = (window.GP && window.GP.Theme && typeof window.GP.Theme.getContrastDiagnostics === 'function')
       ? window.GP.Theme.getContrastDiagnostics(customTheme)
       : { grade: 'AAA', minRatio: 12.0 };
@@ -904,6 +906,10 @@
                   <span>Выбрать Фото / GIF / Видео</span>
                 </button>
                 <div class="studio-wallpaper-btn-row">
+                  <button type="button" id="bg-crop-btn" class="studio-secondary-btn ${savedBgImage && !savedBgIsVideo ? '' : 'hidden'}">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"></path><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"></path></svg>
+                    <span>Кадрировать</span>
+                  </button>
                   <button type="button" id="bg-extract-palette-btn" class="studio-secondary-btn ${savedBgImage && !savedBgIsVideo ? '' : 'hidden'}">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path></svg>
                     <span>Цвета из обоев</span>
@@ -946,6 +952,122 @@
                 min: 0,
                 max: 24,
                 value: wallpaperBlurVal
+              })}
+            </div>
+          </div>
+
+          <div class="settings-section studio-card ${currentTheme !== 'custom' ? 'disabled-customizer' : ''}" data-section="mini-player-studio" id="mini-player-studio-section">
+            <div class="studio-section-head">
+              <div>
+                <h3>Дизайн мини-плеера</h3>
+                <p class="studio-section-desc">Независимый фон, точное кадрирование под размер 370×110 и отдельное размытие без влияния основного окна</p>
+              </div>
+              <span class="studio-mode-chip is-custom">370×110</span>
+            </div>
+
+            <div class="studio-mini-preview-wrap">
+              <div class="studio-mini-preview" id="studio-mini-preview" data-preview-mode="${escapeHTML(miniBgModeVal)}">
+                <div class="smp-bg-base" id="smp-bg-base" style="background: linear-gradient(${customTheme.miniBgAngle ?? 135}deg, ${customTheme.miniBgColor1 || '#151622'}, ${customTheme.miniBgColor2 || '#0a0a0f'});"></div>
+                <div class="smp-bg-image" id="smp-bg-image" style="background-position: ${customTheme.miniBgPosX ?? 50}% ${customTheme.miniBgPosY ?? 50}%; transform: scale(${(((customTheme.miniBgZoom ?? 100) / 100) * 1.04).toFixed(3)}); filter: blur(${customTheme.miniWallpaperBlur ?? 0}px); opacity: ${(customTheme.miniBgOpacity ?? 85) / 100};"></div>
+                <div class="smp-titlebar">
+                  <span>GLASSPLAYER</span>
+                  <span class="smp-win-dots"><i></i><i></i><i></i></span>
+                </div>
+                <div class="smp-progress"><span style="width: 46%;"></span></div>
+                <div class="smp-content">
+                  <div class="smp-cover"></div>
+                  <div class="smp-meta">
+                    <div class="smp-title">Midnight Reflections</div>
+                    <div class="smp-artist">Glass Collective</div>
+                  </div>
+                  <div class="smp-btns">
+                    <span class="smp-btn-play"></span>
+                    <span class="smp-btn-dot"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="studio-controls-stack">
+              <div>
+                <div class="studio-control-label" style="margin-bottom: 8px;">Режим фона мини-плеера</div>
+                <div class="studio-segmented-row four" role="group" aria-label="Режим фона мини-плеера">
+                  ${[
+                    { val: 'sync', label: 'Как в плеере' },
+                    { val: 'custom', label: 'Свой фон' },
+                    { val: 'cover', label: 'Обложка' },
+                    { val: 'solid', label: 'Градиент' }
+                  ].map(opt => `
+                    <button type="button" class="studio-mini-mode-btn ${miniBgModeVal === opt.val ? 'active' : ''}" data-mini-bg-mode="${opt.val}">${opt.label}</button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="studio-wallpaper-card ${miniBgModeVal === 'custom' ? '' : 'hidden'}" id="mini-bg-upload-card">
+                <div class="studio-wallpaper-thumb mini-thumb ${savedMiniBgImage ? 'has-media' : ''}" id="studio-mini-bg-thumb" style="${savedMiniBgImage ? `background-image: url('${savedMiniBgImage.replace(/'/g, '%27')}'); background-position: ${customTheme.miniBgPosX ?? 50}% ${customTheme.miniBgPosY ?? 50}%;` : ''}">
+                  ${savedMiniBgImage ? '' : '<span>Нет фото</span>'}
+                </div>
+                <div class="studio-wallpaper-actions">
+                  <button type="button" id="mini-bg-upload-btn" class="studio-primary-btn full">
+                    <span>Выбрать фон мини-плеера</span>
+                  </button>
+                  <div class="studio-wallpaper-btn-row">
+                    <button type="button" id="mini-bg-crop-btn" class="studio-secondary-btn ${savedMiniBgImage ? '' : 'hidden'}">
+                      <span>Кадрировать 370×110</span>
+                    </button>
+                    <button type="button" id="mini-bg-clear-btn" class="studio-danger-btn ${savedMiniBgImage ? '' : 'hidden'}">
+                      <span>Удалить</span>
+                    </button>
+                  </div>
+                  <input type="file" id="mini-bg-file-input" accept="image/*,.gif,.webp,.png,.jpg,.jpeg" style="display: none;">
+                </div>
+              </div>
+
+              <div class="studio-swatches-grid two-col">
+                ${renderSwatchField('theme-mini-bg-color1', 'Мини-фон 1', customTheme.miniBgColor1 || '#151622')}
+                ${renderSwatchField('theme-mini-bg-color2', 'Мини-фон 2', customTheme.miniBgColor2 || '#0a0a0f')}
+              </div>
+
+              ${renderSliderRow({
+                id: 'theme-mini-bg-opacity-slider',
+                valId: 'mini-bg-opacity-val-text',
+                label: 'Видимость фото / обложки мини-плеера',
+                valueText: `${customTheme.miniBgOpacity ?? 85}%`,
+                min: 0,
+                max: 100,
+                value: customTheme.miniBgOpacity ?? 85
+              })}
+
+              ${renderSliderRow({
+                id: 'theme-mini-scrim-slider',
+                valId: 'mini-scrim-val-text',
+                label: 'Затемнение фона мини-плеера',
+                valueText: `${Math.round((customTheme.miniWallpaperDim ?? 0.34) * 100)}%`,
+                min: 0,
+                max: 85,
+                value: Math.round((customTheme.miniWallpaperDim ?? 0.34) * 100)
+              })}
+
+              ${renderSliderRow({
+                id: 'theme-mini-wp-blur-slider',
+                valId: 'mini-wp-blur-val-text',
+                label: 'Размытие фото мини-плеера',
+                hint: '0px — идеально чёткий фон без замыливания',
+                valueText: `${customTheme.miniWallpaperBlur ?? 0}px`,
+                min: 0,
+                max: 24,
+                value: customTheme.miniWallpaperBlur ?? 0
+              })}
+
+              ${renderSliderRow({
+                id: 'theme-mini-blur-slider',
+                valId: 'mini-glass-blur-val-text',
+                label: 'Стеклянное размытие (Backdrop Blur)',
+                hint: 'Управляет резкостью подложки мини-плеера отдельно от окна',
+                valueText: customTheme.miniBlur !== null && customTheme.miniBlur !== undefined ? `${customTheme.miniBlur}px` : 'Как в плеере',
+                min: 0,
+                max: 48,
+                value: customTheme.miniBlur !== null && customTheme.miniBlur !== undefined ? customTheme.miniBlur : (customTheme.blur ?? 24)
               })}
             </div>
           </div>
@@ -1379,7 +1501,7 @@
       settings: ['interface-effects', 'mobile-player-style', 'privacy-integrations', 'user-info'],
       studio: studioTab === 'audio'
         ? ['audio-effects']
-        : ['theme-presets', 'theme-constructor', 'background-image', 'mobile-player-style'],
+        : ['theme-presets', 'theme-constructor', 'background-image', 'mini-player-studio', 'mobile-player-style'],
       stats: ['listening-stats']
     };
     const visibleSections = visibleSectionsByScope[scope] || visibleSectionsByScope.settings;
@@ -1418,7 +1540,7 @@
     const btns = panel.querySelectorAll('.theme-option-btn');
 
     function setCustomControlsState(enabled) {
-      ['#theme-constructor-section', '#background-image-section'].forEach((selector) => {
+      ['#theme-constructor-section', '#background-image-section', '#mini-player-studio-section'].forEach((selector) => {
         const section = panel.querySelector(selector);
         if (!section) return;
         section.classList.toggle('disabled-customizer', !enabled);
@@ -1481,6 +1603,45 @@
       setText('#border-width-val-text', theme.borderWidth);
       setText('#scrim-val-text', `${Math.round(theme.wallpaperDim * 100)}%`);
       setText('#wallpaper-blur-val-text', `${theme.wallpaperBlur || 0}px`);
+      setText('#mini-bg-opacity-val-text', `${theme.miniBgOpacity ?? 85}%`);
+      setText('#mini-scrim-val-text', `${Math.round((theme.miniWallpaperDim ?? 0.34) * 100)}%`);
+      setText('#mini-wp-blur-val-text', `${theme.miniWallpaperBlur ?? 0}px`);
+      setText('#mini-glass-blur-val-text', theme.miniBlur !== null && theme.miniBlur !== undefined ? `${theme.miniBlur}px` : 'Как в плеере');
+
+      const miniPreviewEl = panel.querySelector('#studio-mini-preview');
+      if (miniPreviewEl) {
+        const mode = theme.miniBgMode || 'sync';
+        miniPreviewEl.dataset.previewMode = mode;
+        const baseEl = panel.querySelector('#smp-bg-base');
+        const imgEl = panel.querySelector('#smp-bg-image');
+        if (baseEl) {
+          baseEl.style.background = `linear-gradient(${theme.miniBgAngle ?? 135}deg, ${theme.miniBgColor1 || '#151622'}, ${theme.miniBgColor2 || '#0a0a0f'})`;
+        }
+        if (imgEl) {
+          const savedMiniUrl = typeof localStorage !== 'undefined' ? (localStorage.getItem('gp_mini_bg_image') || '') : '';
+          const savedMainUrl = typeof localStorage !== 'undefined' ? (localStorage.getItem('gp_bg_image') || '') : '';
+          const coverEl = document.getElementById('current-cover');
+          const coverSrc = coverEl && coverEl.src && !coverEl.src.startsWith('data:image/svg') ? coverEl.src : '';
+          let previewUrl = '';
+          if (mode === 'custom') previewUrl = savedMiniUrl;
+          else if (mode === 'cover') previewUrl = coverSrc;
+          else if (mode === 'sync') previewUrl = savedMainUrl;
+
+          const dim = theme.miniWallpaperDim ?? 0.34;
+          const blurPx = mode === 'sync' ? (theme.wallpaperBlur || 0) : (theme.miniWallpaperBlur ?? 0);
+          const posX = mode === 'sync' ? (theme.bgPosX ?? 50) : (theme.miniBgPosX ?? 50);
+          const posY = mode === 'sync' ? (theme.bgPosY ?? 50) : (theme.miniBgPosY ?? 50);
+          const zoom = mode === 'sync' ? (theme.bgZoom ?? 100) : (theme.miniBgZoom ?? 100);
+          imgEl.style.backgroundImage = previewUrl && mode !== 'solid'
+            ? `linear-gradient(rgba(4,5,12,${dim}), rgba(4,5,12,${dim})), url("${previewUrl}")`
+            : 'none';
+          imgEl.style.backgroundPosition = `${posX}% ${posY}%`;
+          imgEl.style.transform = `scale(${((zoom / 100) * 1.04).toFixed(3)})`;
+          imgEl.style.transformOrigin = `${posX}% ${posY}%`;
+          imgEl.style.filter = `blur(${blurPx}px)`;
+          imgEl.style.opacity = mode === 'solid' ? '0' : String((theme.miniBgOpacity ?? 85) / 100);
+        }
+      }
 
       // Update color swatch orbs & HEX badges
       const swatchPairs = [
@@ -1490,7 +1651,9 @@
         ['theme-player-color', theme.playerBg],
         ['theme-accent-color', theme.accentColor],
         ['theme-text-color', theme.textColor],
-        ['theme-glow-color', theme.glowColor]
+        ['theme-glow-color', theme.glowColor],
+        ['theme-mini-bg-color1', theme.miniBgColor1],
+        ['theme-mini-bg-color2', theme.miniBgColor2]
       ];
       swatchPairs.forEach(([id, hex]) => {
         if (!hex) return;
@@ -1739,6 +1902,13 @@
       const borderVal = panel.querySelector('#theme-border-width') ? `${panel.querySelector('#theme-border-width').value}px` : stored.borderWidth;
       const scrimVal = panel.querySelector('#theme-scrim-slider') ? parseFloat(panel.querySelector('#theme-scrim-slider').value) / 100 : stored.wallpaperDim;
       const wpBlurVal = panel.querySelector('#theme-wallpaper-blur-slider') ? parseInt(panel.querySelector('#theme-wallpaper-blur-slider').value, 10) : (stored.wallpaperBlur ?? 0);
+      const miniBgOpacityVal = panel.querySelector('#theme-mini-bg-opacity-slider') ? parseInt(panel.querySelector('#theme-mini-bg-opacity-slider').value, 10) : (stored.miniBgOpacity ?? 85);
+      const miniScrimVal = panel.querySelector('#theme-mini-scrim-slider') ? parseFloat(panel.querySelector('#theme-mini-scrim-slider').value) / 100 : (stored.miniWallpaperDim ?? 0.34);
+      const miniWpBlurVal = panel.querySelector('#theme-mini-wp-blur-slider') ? parseInt(panel.querySelector('#theme-mini-wp-blur-slider').value, 10) : (stored.miniWallpaperBlur ?? 0);
+      const miniGlassBlurSliderEl = panel.querySelector('#theme-mini-blur-slider');
+      const miniGlassBlurVal = miniGlassBlurSliderEl && miniGlassBlurSliderEl.dataset.touched === '1'
+        ? parseInt(miniGlassBlurSliderEl.value, 10)
+        : stored.miniBlur;
 
       const rawTheme = {
         version: 2,
@@ -1768,7 +1938,21 @@
         bgEffect: val('#theme-bg-effect', stored.bgEffect),
         animationsEnabled: isAnimations,
         wallpaperDim: scrimVal,
-        wallpaperBlur: wpBlurVal
+        wallpaperBlur: wpBlurVal,
+        bgPosX: stored.bgPosX ?? 50,
+        bgPosY: stored.bgPosY ?? 50,
+        bgZoom: stored.bgZoom ?? 100,
+        miniBgMode: stored.miniBgMode || 'sync',
+        miniBgColor1: val('#theme-mini-bg-color1', stored.miniBgColor1 || '#151622'),
+        miniBgColor2: val('#theme-mini-bg-color2', stored.miniBgColor2 || '#0a0a0f'),
+        miniBgAngle: stored.miniBgAngle ?? 135,
+        miniBlur: miniGlassBlurVal,
+        miniWallpaperBlur: miniWpBlurVal,
+        miniWallpaperDim: miniScrimVal,
+        miniBgOpacity: miniBgOpacityVal,
+        miniBgPosX: stored.miniBgPosX ?? 50,
+        miniBgPosY: stored.miniBgPosY ?? 50,
+        miniBgZoom: stored.miniBgZoom ?? 100
       };
 
       if (window.GP && window.GP.Theme && typeof window.GP.Theme.normalizeCustomTheme === 'function') {
@@ -1793,22 +1977,304 @@
       activateCustomMode();
     }
 
-    // Bind all constructor & wallpaper-tuning inputs
+    // Bind all constructor, wallpaper-tuning & mini-player-studio inputs
     const constructorInputs = [
       ...panel.querySelectorAll('#theme-constructor-section input'),
       ...panel.querySelectorAll('#theme-constructor-section select'),
+      ...panel.querySelectorAll('#mini-player-studio-section input'),
       panel.querySelector('#theme-scrim-slider'),
       panel.querySelector('#theme-wallpaper-blur-slider')
     ].filter(Boolean);
 
     constructorInputs.forEach(input => {
-      if (input.id === 'theme-save-name-input' || input.id === 'theme-import-input') return;
+      if (input.id === 'theme-save-name-input' || input.id === 'theme-import-input' || input.id === 'mini-bg-file-input') return;
       if (input.type === 'color' || input.type === 'range') {
-        input.addEventListener('input', updateCustomThemeFromUI);
+        input.addEventListener('input', () => {
+          if (input.id === 'theme-mini-blur-slider') input.dataset.touched = '1';
+          updateCustomThemeFromUI();
+        });
       } else if (input.type === 'checkbox' || input.tagName === 'SELECT') {
         input.addEventListener('change', updateCustomThemeFromUI);
       }
     });
+
+    // Interactive Background Crop / Focal Point / Zoom Modal
+    function openBackgroundCropModal({ target = 'main', imageUrl, posX = 50, posY = 50, zoom = 100, onApply }) {
+      if (!imageUrl) return;
+      const existing = document.querySelector('.gp-crop-overlay');
+      if (existing) existing.remove();
+
+      let curX = Math.max(0, Math.min(100, Number(posX) || 50));
+      let curY = Math.max(0, Math.min(100, Number(posY) || 50));
+      let curZoom = Math.max(100, Math.min(250, Number(zoom) || 100));
+      const isMini = target === 'mini';
+
+      const overlay = document.createElement('div');
+      overlay.className = 'gp-confirm-overlay gp-crop-overlay';
+      overlay.innerHTML = `
+        <div class="gp-crop-modal" role="dialog" aria-modal="true" aria-label="Кадрирование фона">
+          <div class="gp-crop-head">
+            <div>
+              <div class="gp-crop-title">${isMini ? 'Кадрирование фона мини-плеера (370×110)' : 'Кадрирование фона плеера'}</div>
+              <div class="gp-crop-sub">Перетащите изображение мышкой или используйте колесо для масштаба</div>
+            </div>
+            <button type="button" class="toast-close-btn" id="gp-crop-close" aria-label="Закрыть">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+            </button>
+          </div>
+
+          <div class="gp-crop-stage-wrap">
+            <div class="gp-crop-stage ${isMini ? 'is-mini' : 'is-main'}" id="gp-crop-stage">
+              <div class="gp-crop-img-layer" id="gp-crop-img-layer" style="background-image: url('${imageUrl.replace(/'/g, '%27')}');"></div>
+              <div class="gp-crop-grid" aria-hidden="true"></div>
+              ${isMini ? `
+                <div class="gp-crop-mockup-mini" aria-hidden="true">
+                  <div class="gcmm-bar"><span>GLASSPLAYER</span></div>
+                  <div class="gcmm-body">
+                    <div class="gcmm-cover"></div>
+                    <div class="gcmm-lines"><i></i><b></b></div>
+                    <div class="gcmm-play"></div>
+                  </div>
+                </div>
+              ` : `
+                <div class="gp-crop-mockup-main" aria-hidden="true">
+                  <div class="gcmn-top"></div>
+                  <div class="gcmn-dock"></div>
+                </div>
+              `}
+            </div>
+          </div>
+
+          <div class="gp-crop-controls">
+            <label class="gp-crop-slider">
+              <span>Масштаб <b id="gp-crop-zoom-val">${Math.round(curZoom)}%</b></span>
+              <input type="range" id="gp-crop-zoom" class="studio-modern-range" min="100" max="250" step="1" value="${Math.round(curZoom)}">
+            </label>
+            <div class="gp-crop-xy-row">
+              <label class="gp-crop-slider">
+                <span>По горизонтали (X) <b id="gp-crop-x-val">${Math.round(curX)}%</b></span>
+                <input type="range" id="gp-crop-x" class="studio-modern-range" min="0" max="100" step="1" value="${Math.round(curX)}">
+              </label>
+              <label class="gp-crop-slider">
+                <span>По вертикали (Y) <b id="gp-crop-y-val">${Math.round(curY)}%</b></span>
+                <input type="range" id="gp-crop-y" class="studio-modern-range" min="0" max="100" step="1" value="${Math.round(curY)}">
+              </label>
+            </div>
+          </div>
+
+          <div class="gp-crop-actions">
+            <button type="button" class="studio-pill-btn subtle" id="gp-crop-reset">По центру</button>
+            <div class="gp-crop-actions-right">
+              <button type="button" class="studio-secondary-btn" id="gp-crop-cancel">Отмена</button>
+              <button type="button" class="studio-primary-btn" id="gp-crop-apply">Применить</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(overlay);
+      requestAnimationFrame(() => overlay.classList.add('is-visible'));
+
+      const stage = overlay.querySelector('#gp-crop-stage');
+      const imgLayer = overlay.querySelector('#gp-crop-img-layer');
+      const zoomInput = overlay.querySelector('#gp-crop-zoom');
+      const xInput = overlay.querySelector('#gp-crop-x');
+      const yInput = overlay.querySelector('#gp-crop-y');
+
+      const syncCrop = () => {
+        imgLayer.style.backgroundPosition = `${curX}% ${curY}%`;
+        imgLayer.style.transform = `scale(${(curZoom / 100).toFixed(3)})`;
+        imgLayer.style.transformOrigin = `${curX}% ${curY}%`;
+        overlay.querySelector('#gp-crop-zoom-val').textContent = `${Math.round(curZoom)}%`;
+        overlay.querySelector('#gp-crop-x-val').textContent = `${Math.round(curX)}%`;
+        overlay.querySelector('#gp-crop-y-val').textContent = `${Math.round(curY)}%`;
+        zoomInput.value = String(Math.round(curZoom));
+        xInput.value = String(Math.round(curX));
+        yInput.value = String(Math.round(curY));
+        [zoomInput, xInput, yInput].forEach(syncSliderFill);
+      };
+      syncCrop();
+
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+      let originX = curX;
+      let originY = curY;
+
+      stage.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        originX = curX;
+        originY = curY;
+        stage.setPointerCapture?.(e.pointerId);
+        stage.classList.add('is-dragging');
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const rect = stage.getBoundingClientRect();
+        const dx = ((e.clientX - startX) / Math.max(1, rect.width)) * 100;
+        const dy = ((e.clientY - startY) / Math.max(1, rect.height)) * 100;
+        curX = Math.max(0, Math.min(100, originX - dx));
+        curY = Math.max(0, Math.min(100, originY - dy));
+        syncCrop();
+      });
+      const endDrag = () => {
+        dragging = false;
+        stage.classList.remove('is-dragging');
+      };
+      stage.addEventListener('pointerup', endDrag);
+      stage.addEventListener('pointercancel', endDrag);
+      stage.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        curZoom = Math.max(100, Math.min(250, curZoom + (e.deltaY < 0 ? 8 : -8)));
+        syncCrop();
+      }, { passive: false });
+
+      zoomInput.addEventListener('input', () => { curZoom = Number(zoomInput.value); syncCrop(); });
+      xInput.addEventListener('input', () => { curX = Number(xInput.value); syncCrop(); });
+      yInput.addEventListener('input', () => { curY = Number(yInput.value); syncCrop(); });
+
+      const close = () => {
+        overlay.classList.remove('is-visible');
+        setTimeout(() => overlay.remove(), 180);
+      };
+
+      overlay.querySelector('#gp-crop-reset').addEventListener('click', () => { curX = 50; curY = 50; curZoom = 100; syncCrop(); });
+      overlay.querySelector('#gp-crop-close').addEventListener('click', close);
+      overlay.querySelector('#gp-crop-cancel').addEventListener('click', close);
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+      overlay.querySelector('#gp-crop-apply').addEventListener('click', () => {
+        if (typeof onApply === 'function') {
+          onApply({ posX: Math.round(curX), posY: Math.round(curY), zoom: Math.round(curZoom) });
+        }
+        close();
+      });
+    }
+
+    // Mini-Player Independent Background Mode Buttons & Uploader
+    panel.querySelectorAll('.studio-mini-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.miniBgMode;
+        panel.querySelectorAll('.studio-mini-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.miniBgMode === mode));
+        const uploadCard = panel.querySelector('#mini-bg-upload-card');
+        if (uploadCard) uploadCard.classList.toggle('hidden', mode !== 'custom');
+        const stored = window.GP?.Theme?.getStoredCustomTheme?.() || readThemeFromControls();
+        const next = { ...stored, miniBgMode: mode };
+        activateCustomMode();
+        window.GP?.Theme?.commitCustomTheme?.(next, { persist: true });
+        updateStudioLiveDisplays(next);
+      });
+    });
+
+    const miniBgUploadBtn = panel.querySelector('#mini-bg-upload-btn');
+    const miniBgFileInput = panel.querySelector('#mini-bg-file-input');
+    const miniBgCropBtn = panel.querySelector('#mini-bg-crop-btn');
+    const miniBgClearBtn = panel.querySelector('#mini-bg-clear-btn');
+    const miniBgThumb = panel.querySelector('#studio-mini-bg-thumb');
+
+    if (miniBgUploadBtn && miniBgFileInput) {
+      miniBgUploadBtn.addEventListener('click', () => miniBgFileInput.click());
+      miniBgFileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async (evt) => {
+          let bgRef = evt.target.result;
+          try {
+            if (isElectron && window.electronAPI?.saveThemeBackground) {
+              const saved = await window.electronAPI.saveThemeBackground({
+                sourcePath: file.path,
+                dataUrl: bgRef,
+                name: file.name
+              });
+              bgRef = saved.bgUrl || saved.bgPath || bgRef;
+            }
+          } catch (_) {}
+          localStorage.setItem('gp_mini_bg_image', bgRef);
+          window.GP?.Theme?.applyMiniBackgroundImage?.(bgRef);
+          if (miniBgThumb) {
+            miniBgThumb.classList.add('has-media');
+            miniBgThumb.style.backgroundImage = `url("${bgRef}")`;
+            miniBgThumb.innerHTML = '';
+          }
+          if (miniBgCropBtn) miniBgCropBtn.classList.remove('hidden');
+          if (miniBgClearBtn) miniBgClearBtn.classList.remove('hidden');
+
+          const stored = window.GP?.Theme?.getStoredCustomTheme?.() || readThemeFromControls();
+          const next = { ...stored, miniBgMode: 'custom' };
+          activateCustomMode();
+          window.GP?.Theme?.commitCustomTheme?.(next, { persist: true });
+          panel.querySelectorAll('.studio-mini-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.miniBgMode === 'custom'));
+          updateStudioLiveDisplays(next);
+          showToast('Фон мини-плеера обновлён!', 'success', 'Мини-плеер');
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    if (miniBgCropBtn) {
+      miniBgCropBtn.addEventListener('click', () => {
+        const imgUrl = localStorage.getItem('gp_mini_bg_image');
+        if (!imgUrl) return;
+        const stored = window.GP?.Theme?.getStoredCustomTheme?.() || readThemeFromControls();
+        openBackgroundCropModal({
+          target: 'mini',
+          imageUrl: imgUrl,
+          posX: stored.miniBgPosX ?? 50,
+          posY: stored.miniBgPosY ?? 50,
+          zoom: stored.miniBgZoom ?? 100,
+          onApply: ({ posX, posY, zoom }) => {
+            const next = { ...stored, miniBgPosX: posX, miniBgPosY: posY, miniBgZoom: zoom };
+            activateCustomMode();
+            window.GP?.Theme?.commitCustomTheme?.(next, { persist: true });
+            if (miniBgThumb) miniBgThumb.style.backgroundPosition = `${posX}% ${posY}%`;
+            updateStudioLiveDisplays(next);
+            showToast('Кадрирование мини-плеера сохранено', 'success', 'Мини-плеер');
+          }
+        });
+      });
+    }
+
+    if (miniBgClearBtn) {
+      miniBgClearBtn.addEventListener('click', () => {
+        localStorage.removeItem('gp_mini_bg_image');
+        window.GP?.Theme?.applyMiniBackgroundImage?.(null);
+        if (miniBgThumb) {
+          miniBgThumb.classList.remove('has-media');
+          miniBgThumb.style.backgroundImage = '';
+          miniBgThumb.innerHTML = '<span>Нет фото</span>';
+        }
+        if (miniBgCropBtn) miniBgCropBtn.classList.add('hidden');
+        if (miniBgClearBtn) miniBgClearBtn.classList.add('hidden');
+        if (miniBgFileInput) miniBgFileInput.value = '';
+        updateStudioLiveDisplays(window.GP?.Theme?.getStoredCustomTheme?.() || readThemeFromControls());
+      });
+    }
+
+    const bgCropBtn = panel.querySelector('#bg-crop-btn');
+    if (bgCropBtn) {
+      bgCropBtn.addEventListener('click', () => {
+        const imgUrl = localStorage.getItem('gp_bg_image');
+        if (!imgUrl) return;
+        const stored = window.GP?.Theme?.getStoredCustomTheme?.() || readThemeFromControls();
+        openBackgroundCropModal({
+          target: 'main',
+          imageUrl: imgUrl,
+          posX: stored.bgPosX ?? 50,
+          posY: stored.bgPosY ?? 50,
+          zoom: stored.bgZoom ?? 100,
+          onApply: ({ posX, posY, zoom }) => {
+            const next = { ...stored, bgPosX: posX, bgPosY: posY, bgZoom: zoom };
+            activateCustomMode();
+            window.GP?.Theme?.commitCustomTheme?.(next, { persist: true });
+            if (bgWallpaperThumb) bgWallpaperThumb.style.backgroundPosition = `${posX}% ${posY}%`;
+            updateStudioLiveDisplays(next);
+            showToast('Кадрирование обоев сохранено', 'success', 'Visual Studio');
+          }
+        });
+      });
+    }
 
     // Visual Font Picker Pills -> synced with #theme-font-family
     panel.querySelectorAll('.studio-font-pill').forEach(pill => {
@@ -1963,6 +2429,7 @@
           }
 
           if (bgImageClearBtn) bgImageClearBtn.classList.remove('hidden');
+          if (bgCropBtn) bgCropBtn.classList.toggle('hidden', isVideoSaved);
           if (bgExtractPaletteBtn) bgExtractPaletteBtn.classList.toggle('hidden', isVideoSaved);
           if (bgWallpaperThumb) {
             bgWallpaperThumb.classList.add('has-media');
@@ -2033,6 +2500,7 @@
           window.applyBackgroundImage(null);
         }
         bgImageClearBtn.classList.add('hidden');
+        if (bgCropBtn) bgCropBtn.classList.add('hidden');
         if (bgExtractPaletteBtn) bgExtractPaletteBtn.classList.add('hidden');
         if (bgWallpaperThumb) {
           bgWallpaperThumb.classList.remove('has-media');

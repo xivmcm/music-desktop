@@ -1,109 +1,163 @@
-/* Loading state */
+/* ── Lyrics States & Typography ──────────────────────────────────── */
 .lyrics-loading {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   padding: 120px 0;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 15px;
+  color: rgba(241, 245, 249, 0.65);
+  font-size: 14px;
   font-weight: 500;
-  letter-spacing: 0.2px;
 }
 
 .lyrics-not-found {
   text-align: center;
-  padding: 100px 32px;
-  color: rgba(255, 255, 255, 0.45);
-  font-size: 16px;
-  line-height: 1.7;
-  max-width: 520px;
+  padding: 96px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 480px;
 }
 
-/* Individual lyric lines (Apple Music & Spotify Modern Synced Experience) */
+.lyrics-empty-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(241, 245, 249, 0.72);
+  margin-bottom: 6px;
+}
+
+.lyrics-empty-title {
+  font-size: 17px;
+  font-weight: 650;
+  color: #f8fafc;
+}
+
+.lyrics-empty-sub {
+  font-size: 13px;
+  color: rgba(226, 232, 240, 0.6);
+  margin-bottom: 10px;
+}
+
+.lyrics-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ── Synced LRC Lines ────────────────────────────────────────────── */
 .lyrics-line {
   width: 100%;
-  max-width: 720px;
-  padding: 12px 24px;
+  max-width: 740px;
+  padding: 10px 22px;
   text-align: left;
-  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  font-size: clamp(20px, 2.4vw, 24px);
+  font-family: 'Outfit', var(--font-family, 'Inter'), -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: calc(clamp(20px, 2.3vw, 25px) * var(--lyrics-font-scale, 1));
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.46;
   letter-spacing: -0.015em;
-  color: rgba(255, 255, 255, 0.32);
+  color: rgba(255, 255, 255, 0.34);
   cursor: pointer;
-  border-radius: 16px;
+  border-radius: 14px;
   transform-origin: left center;
   will-change: transform, color, opacity;
-  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
-              color 0.24s ease,
-              opacity 0.24s ease,
-              background-color 0.24s ease;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              color 0.22s ease,
+              opacity 0.22s ease,
+              background-color 0.22s ease;
   user-select: none;
   position: relative;
 }
 
 .lyrics-line:hover {
-  color: rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.055);
   transform: translateX(4px);
 }
 
 .lyrics-line.past {
-  color: rgba(255, 255, 255, 0.22);
-  opacity: 0.55;
-  transform: scale(0.97);
+  color: rgba(255, 255, 255, 0.26);
+  opacity: 0.52;
+  transform: scale(0.98);
 }
 
 .lyrics-line.active {
-  font-weight: 750;
+  font-weight: 700;
   color: #ffffff;
   opacity: 1;
-  transform: scale(1.08) translateX(6px);
-  background: rgba(255, 255, 255, 0.08);
-  text-shadow: 0 0 24px rgba(255, 255, 255, 0.4),
-               0 0 50px color-mix(in srgb, var(--accent-color, #ffffff) 50%, transparent);
+  transform: scale(1.045) translateX(6px);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02));
+  text-shadow: 0 0 22px rgba(255, 255, 255, 0.3),
+               0 0 44px color-mix(in srgb, var(--accent-color, #ffffff) 42%, transparent);
 }
 
 .lyrics-line.upcoming {
-  color: rgba(255, 255, 255, 0.55);
-  opacity: 0.8;
+  color: rgba(255, 255, 255, 0.52);
+  opacity: 0.82;
   transform: scale(1);
 }
 
-/* Section headers in Auto-Paced Lyrics ([Куплет 1], [Припев], etc.) */
 .lyrics-line.lyrics-section-header {
-  font-size: clamp(14px, 1.6vw, 16px);
+  font-size: calc(clamp(12px, 1.3vw, 13.5px) * var(--lyrics-font-scale, 1));
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: var(--accent-color, rgba(255, 255, 255, 0.7));
-  opacity: 0.7;
-  padding-top: 24px;
-  padding-bottom: 6px;
-  cursor: pointer;
+  color: color-mix(in srgb, var(--accent-color, #ffffff) 82%, rgba(255, 255, 255, 0.7));
+  opacity: 0.78;
+  padding-top: 22px;
+  padding-bottom: 4px;
   background: transparent !important;
 }
 
 .lyrics-line.lyrics-section-header.active {
   opacity: 1;
   transform: scale(1.02);
-  color: var(--accent-color, #ffffff);
-  text-shadow: 0 0 16px var(--accent-color, rgba(255, 255, 255, 0.5));
+  text-shadow: 0 0 14px color-mix(in srgb, var(--accent-color, #ffffff) 45%, transparent);
 }
 
-/* Plain-text lyrics (Genius / SoundCloud description) */
+/* ── Plain Reading Mode (Genius / SoundCloud / LRCLIB plain) ─────── */
 .lyrics-plain {
   width: 100%;
-  max-width: 680px;
-  padding: 24px 32px 60px;
-  color: rgba(255, 255, 255, 0.88);
-  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  font-size: clamp(17px, 2.2vw, 20px);
+  max-width: 700px;
+  padding: 12px 24px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  user-select: text;
+}
+
+.lyrics-plain-section {
+  margin-top: 22px;
+  margin-bottom: 4px;
+  font-size: calc(12px * var(--lyrics-font-scale, 1));
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--accent-color, #e2e8f0) 80%, #94a3b8);
+}
+
+.lyrics-plain-section:first-child {
+  margin-top: 0;
+}
+
+.lyrics-plain-line {
+  font-family: 'Outfit', var(--font-family, 'Inter'), -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: calc(clamp(18px, 2.05vw, 22px) * var(--lyrics-font-scale, 1));
   font-weight: 500;
-  line-height: 1.85;
+  line-height: 1.56;
   letter-spacing: -0.01em;
-  text-align: left;
-  white-space: pre-line;
+  color: rgba(248, 250, 252, 0.9);
+  user-select: text;
+}
+
+.lyrics-plain-gap {
+  height: 14px;
 }

@@ -178,11 +178,22 @@
 }
 
 .like-btn.liked {
-  color: #ff453a;
+  color: var(--like-color, #e11d48) !important;
+  filter: drop-shadow(0 0 6px var(--like-glow, rgba(225, 29, 72, 0.42)));
 }
 
 .like-btn.liked:hover {
-  color: #ff3b30;
+  color: var(--like-color-hover, #f43f5e) !important;
+}
+
+@keyframes gpHeartPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+
+.like-pop {
+  animation: gpHeartPop 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Auto-Update Banner Styling */

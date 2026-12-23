@@ -234,6 +234,30 @@ assert(stored.cardRadius === 22, 'cardRadius persisted properly');
 assert(stored.headerStyle === 'blend', 'headerStyle persisted properly');
 assert(stored.wallpaperBlur === 8, 'wallpaperBlur persisted properly');
 
+// Verify v1.22.0 focal crop, independent mini-player background & refined heart tokens
+const v122Theme = sandbox.normalizeCustomTheme({
+  bgPosX: 120,
+  bgPosY: -10,
+  bgZoom: 300,
+  miniBgMode: 'cover',
+  miniWallpaperBlur: 3,
+  miniBgOpacity: 90,
+  miniBgPosX: 25,
+  miniBgPosY: 75,
+  miniBgZoom: 140
+});
+assert(v122Theme.bgPosX === 100 && v122Theme.bgPosY === 0 && v122Theme.bgZoom === 250, 'Theme normalizes & clamps bgPosX/Y/Zoom');
+assert(v122Theme.miniBgMode === 'cover' && v122Theme.miniWallpaperBlur === 3 && v122Theme.miniBgZoom === 140, 'Theme preserves independent mini-player background settings');
+sandbox.applyCustomTheme(v122Theme);
+assert(rootStyle.getPropertyValue('--like-color') === '#e11d48', 'Dark theme sets refined --like-color (#e11d48)');
+assert(rootStyle.getPropertyValue('--mini-bg-pos-x') === '25%', 'applyCustomTheme sets --mini-bg-pos-x');
+assert(rootStyle.getPropertyValue('--bg-zoom') === '250', 'applyCustomTheme sets --bg-zoom');
+
+// Check light theme heart color
+const lightHeartTheme = sandbox.normalizeCustomTheme({ bgColor1: '#f0f2f8', bgColor2: '#e2e8f0', textColor: '#141724' });
+sandbox.applyCustomTheme(lightHeartTheme);
+assert(rootStyle.getPropertyValue('--like-color') === '#be123c', 'Light theme sets deeper ruby --like-color (#be123c)');
+
 console.log('\n----------------------------------------------------');
 console.log(`TEST RESULTS: ${passCount} / ${passCount + failCount} PASSED`);
 if (failCount === 0) {

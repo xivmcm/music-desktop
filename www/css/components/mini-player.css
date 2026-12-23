@@ -80,8 +80,8 @@ body.mini-player-active .mini-player-block {
   bottom: 0 !important;
   z-index: 999999 !important;
   background: var(--mini-bg, var(--player-bg, rgba(13, 13, 20, 0.85))) !important;
-  backdrop-filter: var(--glass-filter, blur(28px) saturate(180%)) !important;
-  -webkit-backdrop-filter: var(--glass-filter, blur(28px) saturate(180%)) !important;
+  backdrop-filter: var(--mini-glass-filter, var(--glass-filter, blur(24px) saturate(160%))) !important;
+  -webkit-backdrop-filter: var(--mini-glass-filter, var(--glass-filter, blur(24px) saturate(160%))) !important;
   border: var(--border-width, 1px) solid var(--player-border, rgba(255, 255, 255, 0.14)) !important;
   border-radius: var(--window-radius, 16px) !important;
   clip-path: inset(0 round var(--window-radius, 16px)) !important;
@@ -89,17 +89,75 @@ body.mini-player-active .mini-player-block {
   box-shadow: var(--glass-shadow, 0 16px 48px rgba(0, 0, 0, 0.85)), var(--glass-glow, none) !important;
   overflow: hidden !important;
   transform: translateZ(0);
+  animation: miniPlayerEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes miniPlayerFadeIn {
+/* Independent Mini-Player Background Layers */
+.mini-bg-base,
+.mini-bg-image-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  border-radius: inherit;
+}
+
+.mini-bg-base {
+  background: var(--mini-bg-gradient, linear-gradient(135deg, #151622, #0a0a0f));
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.mini-bg-image-layer {
+  inset: -6px;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: var(--mini-bg-pos-x, 50%) var(--mini-bg-pos-y, 50%);
+  transform: scale(calc(var(--mini-bg-zoom, 100) / 100 * 1.04));
+  transform-origin: var(--mini-bg-pos-x, 50%) var(--mini-bg-pos-y, 50%);
+  filter: blur(var(--mini-wallpaper-blur, 0px));
+  opacity: 0;
+  transition: opacity 0.25s ease, filter 0.2s ease;
+}
+
+html[data-mini-bg-mode="custom"] body.mini-player-active::before,
+html[data-mini-bg-mode="cover"] body.mini-player-active::before,
+html[data-mini-bg-mode="solid"] body.mini-player-active::before {
+  display: none !important;
+}
+
+html[data-mini-bg-mode="custom"] .mini-bg-base,
+html[data-mini-bg-mode="cover"] .mini-bg-base,
+html[data-mini-bg-mode="solid"] .mini-bg-base {
+  opacity: 1;
+}
+
+html[data-mini-bg-mode="custom"] .mini-bg-image-layer {
+  background-image: linear-gradient(var(--mini-wallpaper-scrim, rgba(4, 5, 12, 0.34)), var(--mini-wallpaper-scrim, rgba(4, 5, 12, 0.34))), var(--mini-bg-image, none);
+  opacity: var(--mini-bg-opacity, 0.85);
+}
+
+html[data-mini-bg-mode="cover"] .mini-bg-image-layer {
+  background-image: linear-gradient(var(--mini-wallpaper-scrim, rgba(4, 5, 12, 0.42)), var(--mini-wallpaper-scrim, rgba(4, 5, 12, 0.42))), var(--mini-track-cover-image, none);
+  opacity: var(--mini-bg-opacity, 0.85);
+}
+
+@keyframes miniPlayerEnter {
   from {
     opacity: 0;
-    transform: scale(0.98);
+    transform: translate3d(0, 6px, 0) scale(0.975);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
+}
+
+.mini-player-titlebar,
+.mini-player-progress-container,
+.mini-player-content {
+  position: relative;
+  z-index: 2;
 }
 
 .mini-player-titlebar {
@@ -158,8 +216,10 @@ body.mini-player-active .mini-player-block {
 }
 
 .mini-window-controls .close-btn:hover {
-  background: #ff453a !important;
-  color: #ffffff !important;
+  background: color-mix(in srgb, var(--player-text-color, #ffffff) 14%, transparent) !important;
+  color: var(--player-text-color, #ffffff) !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 /* Compact Progress line for mini player */
@@ -200,6 +260,7 @@ body.mini-player-active .mini-player-block {
 
 /* Mini Player Content */
 .mini-player-content {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
@@ -305,7 +366,8 @@ body.mini-player-active .mini-player-block {
 }
 
 .mini-player-btn.liked {
-  color: #ff3b30 !important;
+  color: var(--like-color, #e11d48) !important;
+  filter: drop-shadow(0 0 6px var(--like-glow, rgba(225, 29, 72, 0.42)));
 }
 
 .mini-play-main {
@@ -326,20 +388,31 @@ body.mini-player-active .mini-player-block {
 
 .mini-more-popover {
   position: absolute;
-  bottom: 56px;
-  right: 10px;
-  background: rgba(16, 16, 24, 0.96);
+  top: 50%;
+  right: 46px;
+  bottom: auto;
+  background: rgba(16, 16, 24, 0.94);
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
-  padding: 6px;
+  border-radius: 999px;
+  padding: 4px 6px;
   display: flex;
-  gap: 6px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  align-items: center;
+  gap: 4px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   z-index: 100002;
-  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(8px, -50%, 0) scale(0.94);
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   -webkit-app-region: no-drag !important;
+}
+
+.mini-more-popover.is-open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, -50%, 0) scale(1);
 }
 
 .mini-more-popover.hidden {

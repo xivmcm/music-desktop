@@ -36,7 +36,21 @@
     bgEffect: 'none',
     animationsEnabled: true,
     fontFamily: 'Inter',
-    wallpaperDim: 0.42
+    wallpaperDim: 0.42,
+    bgPosX: 50,
+    bgPosY: 50,
+    bgZoom: 100,
+    miniBgMode: 'sync',
+    miniBgColor1: '#151622',
+    miniBgColor2: '#0a0a0f',
+    miniBgAngle: 135,
+    miniBlur: null,
+    miniWallpaperBlur: 0,
+    miniWallpaperDim: 0.34,
+    miniBgOpacity: 85,
+    miniBgPosX: 50,
+    miniBgPosY: 50,
+    miniBgZoom: 100
   });
 
   const STUDIO_PALETTE_PRESETS = Object.freeze([
@@ -241,6 +255,7 @@
   const CUSTOM_THEME_CARD_STYLES = new Set(['glass', 'frosted', 'solid', 'flat', 'default', 'material']);
   const CUSTOM_THEME_HEADER_STYLES = new Set(['glass', 'blend', 'solid']);
   const CUSTOM_THEME_BG_EFFECTS = new Set(['none', 'aurora', 'liquid', 'particles', 'static']);
+  const CUSTOM_THEME_MINI_BG_MODES = new Set(['sync', 'custom', 'cover', 'solid']);
 
   let customThemeRecoveryNotified = false;
   let activeAccentOverride = null;
@@ -392,7 +407,23 @@
       bgEffect,
       animationsEnabled: source.animationsEnabled !== undefined ? Boolean(source.animationsEnabled) : DEFAULT_CUSTOM_THEME.animationsEnabled,
       fontFamily: CUSTOM_THEME_FONTS.has(source.fontFamily) ? source.fontFamily : DEFAULT_CUSTOM_THEME.fontFamily,
-      wallpaperDim: _clamp(source.wallpaperDim, DEFAULT_CUSTOM_THEME.wallpaperDim, 0, 0.85)
+      wallpaperDim: _clamp(source.wallpaperDim, DEFAULT_CUSTOM_THEME.wallpaperDim, 0, 0.85),
+      bgPosX: Math.round(_clamp(source.bgPosX, DEFAULT_CUSTOM_THEME.bgPosX, 0, 100)),
+      bgPosY: Math.round(_clamp(source.bgPosY, DEFAULT_CUSTOM_THEME.bgPosY, 0, 100)),
+      bgZoom: Math.round(_clamp(source.bgZoom, DEFAULT_CUSTOM_THEME.bgZoom, 100, 250)),
+      miniBgMode: CUSTOM_THEME_MINI_BG_MODES.has(source.miniBgMode) ? source.miniBgMode : DEFAULT_CUSTOM_THEME.miniBgMode,
+      miniBgColor1: _color(source.miniBgColor1, DEFAULT_CUSTOM_THEME.miniBgColor1),
+      miniBgColor2: _color(source.miniBgColor2, DEFAULT_CUSTOM_THEME.miniBgColor2),
+      miniBgAngle: Math.round(_clamp(source.miniBgAngle, DEFAULT_CUSTOM_THEME.miniBgAngle, 0, 360)),
+      miniBlur: source.miniBlur !== null && source.miniBlur !== undefined
+        ? Math.round(_clamp(source.miniBlur, 16, 0, 48))
+        : null,
+      miniWallpaperBlur: Math.round(_clamp(source.miniWallpaperBlur, DEFAULT_CUSTOM_THEME.miniWallpaperBlur, 0, 24)),
+      miniWallpaperDim: _clamp(source.miniWallpaperDim, DEFAULT_CUSTOM_THEME.miniWallpaperDim, 0, 0.85),
+      miniBgOpacity: Math.round(_clamp(source.miniBgOpacity, DEFAULT_CUSTOM_THEME.miniBgOpacity, 0, 100)),
+      miniBgPosX: Math.round(_clamp(source.miniBgPosX, DEFAULT_CUSTOM_THEME.miniBgPosX, 0, 100)),
+      miniBgPosY: Math.round(_clamp(source.miniBgPosY, DEFAULT_CUSTOM_THEME.miniBgPosY, 0, 100)),
+      miniBgZoom: Math.round(_clamp(source.miniBgZoom, DEFAULT_CUSTOM_THEME.miniBgZoom, 100, 250))
     };
   }
 
@@ -640,6 +671,16 @@
     }
   }
 
+  function applyMiniBackgroundImage(mediaRef) {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (!mediaRef) {
+      root.style.setProperty('--mini-bg-image', 'none');
+      return;
+    }
+    root.style.setProperty('--mini-bg-image', `url("${mediaRef}")`);
+  }
+
   function applyBackgroundImage(mediaRef, isVideoFlag) {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
@@ -818,10 +859,34 @@
     root.style.setProperty('--primary-btn-color', onAccent);
     root.style.setProperty('--focus-ring', _rgba(accentColorHex, 0.72));
 
-    // Wallpaper dim scrim & blur
+    // Wallpaper dim scrim, blur & focal crop
     const scrimAlpha = theme.wallpaperDim !== undefined ? theme.wallpaperDim : 0.42;
     root.style.setProperty('--wallpaper-scrim', isLightBg ? `rgba(255, 255, 255, ${scrimAlpha})` : `rgba(4, 5, 12, ${scrimAlpha})`);
     root.style.setProperty('--wallpaper-blur', `${theme.wallpaperBlur || 0}px`);
+    root.style.setProperty('--bg-pos-x', `${theme.bgPosX ?? 50}%`);
+    root.style.setProperty('--bg-pos-y', `${theme.bgPosY ?? 50}%`);
+    root.style.setProperty('--bg-zoom', String(theme.bgZoom ?? 100));
+
+    // Independent Mini-Player background & optics
+    const miniMode = theme.miniBgMode || 'sync';
+    if (root.dataset) root.dataset.miniBgMode = miniMode;
+    root.style.setProperty('--mini-bg-gradient', `linear-gradient(${theme.miniBgAngle ?? 135}deg, ${theme.miniBgColor1 || '#151622'}, ${theme.miniBgColor2 || '#0a0a0f'})`);
+    const miniGlassFilter = theme.miniBlur !== null && theme.miniBlur !== undefined
+      ? (theme.miniBlur > 0 ? `blur(${theme.miniBlur}px) saturate(${theme.saturation || 145}%)` : 'none')
+      : glassFilter;
+    root.style.setProperty('--mini-glass-filter', miniGlassFilter);
+    root.style.setProperty('--mini-wallpaper-blur', `${theme.miniWallpaperBlur ?? 0}px`);
+    const miniScrimAlpha = theme.miniWallpaperDim ?? 0.34;
+    root.style.setProperty('--mini-wallpaper-scrim', isLightBg && miniMode === 'sync' ? `rgba(255, 255, 255, ${miniScrimAlpha})` : `rgba(4, 5, 12, ${miniScrimAlpha})`);
+    root.style.setProperty('--mini-bg-opacity', String((theme.miniBgOpacity ?? 85) / 100));
+    root.style.setProperty('--mini-bg-pos-x', `${theme.miniBgPosX ?? 50}%`);
+    root.style.setProperty('--mini-bg-pos-y', `${theme.miniBgPosY ?? 50}%`);
+    root.style.setProperty('--mini-bg-zoom', String(theme.miniBgZoom ?? 100));
+
+    // Refined Like Heart Color (richer crimson on dark, deeper ruby on light)
+    root.style.setProperty('--like-color', isLightBg ? '#be123c' : '#e11d48');
+    root.style.setProperty('--like-color-hover', isLightBg ? '#e11d48' : '#f43f5e');
+    root.style.setProperty('--like-glow', isLightBg ? 'rgba(190, 18, 60, 0.28)' : 'rgba(225, 29, 72, 0.42)');
 
     // Status colors
     const statusPalette = cardSurfaceIsLight
@@ -911,7 +976,11 @@
       '--status-info', '--status-success', '--status-warning', '--status-error',
       '--glass-glow', '--glow', '--glow-color', '--glow-color-base', '--glow-rgb',
       '--window-radius', '--radius-card', '--radius-control',
-      '--font-family', '--border-width', '--bgColor1', '--bgColor2'
+      '--font-family', '--border-width', '--bgColor1', '--bgColor2',
+      '--bg-pos-x', '--bg-pos-y', '--bg-zoom',
+      '--mini-bg-gradient', '--mini-glass-filter', '--mini-wallpaper-blur', '--mini-wallpaper-scrim',
+      '--mini-bg-opacity', '--mini-bg-pos-x', '--mini-bg-pos-y', '--mini-bg-zoom',
+      '--like-color', '--like-color-hover', '--like-glow'
     ];
     props.forEach(p => {
       root.style.removeProperty(p);
@@ -923,6 +992,7 @@
     if (root.dataset) {
       delete root.dataset.themeTone;
       delete root.dataset.cardTone;
+      delete root.dataset.miniBgMode;
     }
     if (document.body) {
       document.body.classList.remove(
@@ -1211,6 +1281,7 @@
     applyTheme,
     applyCustomTheme,
     applyBackgroundImage,
+    applyMiniBackgroundImage,
     loadGoogleFont,
     clearCustomThemeProperties,
     pauseBackgroundMedia,
@@ -1241,6 +1312,7 @@
   window.applyTheme = applyTheme;
   window.applyCustomTheme = applyCustomTheme;
   window.applyBackgroundImage = applyBackgroundImage;
+  window.applyMiniBackgroundImage = applyMiniBackgroundImage;
   window.loadGoogleFont = loadGoogleFont;
   window.clearCustomThemeProperties = clearCustomThemeProperties;
   window.pauseBackgroundMedia = pauseBackgroundMedia;

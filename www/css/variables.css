@@ -66,6 +66,22 @@ html {
   --radius-card: 16px;
   --radius-control: 11px;
   --wallpaper-blur: 0px;
+  --bg-pos-x: 50%;
+  --bg-pos-y: 50%;
+  --bg-zoom: 100;
+  --mini-bg-gradient: linear-gradient(135deg, #151622, #0a0a0f);
+  --mini-bg-image: none;
+  --mini-track-cover-image: none;
+  --mini-glass-filter: blur(24px) saturate(150%);
+  --mini-wallpaper-blur: 0px;
+  --mini-wallpaper-scrim: rgba(4, 5, 12, 0.34);
+  --mini-bg-opacity: 0.85;
+  --mini-bg-pos-x: 50%;
+  --mini-bg-pos-y: 50%;
+  --mini-bg-zoom: 100;
+  --like-color: #e11d48;
+  --like-color-hover: #f43f5e;
+  --like-glow: rgba(225, 29, 72, 0.42);
 }
 
 .theme-dark-glass {
@@ -120,6 +136,9 @@ html {
   --on-accent: #ffffff;
   --play-main-color: #ffffff;
   --primary-btn-color: #ffffff;
+  --like-color: #be123c;
+  --like-color-hover: #e11d48;
+  --like-glow: rgba(190, 18, 60, 0.28);
 }
 
 .theme-silver-matrix {
@@ -170,6 +189,9 @@ html {
   --on-accent: #ffffff;
   --play-main-color: #ffffff;
   --primary-btn-color: #ffffff;
+  --like-color: #be123c;
+  --like-color-hover: #e11d48;
+  --like-glow: rgba(190, 18, 60, 0.28);
 }
 
 * {

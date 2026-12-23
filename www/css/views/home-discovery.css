@@ -235,7 +235,8 @@
 }
 
 .carousel-icon-btn.liked {
-  color: #ff453a !important;
+  color: var(--like-color, #e11d48) !important;
+  filter: drop-shadow(0 0 6px var(--like-glow, rgba(225, 29, 72, 0.42)));
 }
 
 /* Carousel Nav Buttons */

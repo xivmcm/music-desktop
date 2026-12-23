@@ -746,6 +746,14 @@
         miniCurrentCover.onerror = () => { miniCurrentCover.onerror = null; miniCurrentCover.src = fallbackCoverUrl; };
         miniCurrentCover.src = coverUrl;
       }
+
+      if (document.documentElement && document.documentElement.style && typeof document.documentElement.style.setProperty === 'function') {
+        if (coverUrl && !coverUrl.startsWith('data:image/svg')) {
+          document.documentElement.style.setProperty('--mini-track-cover-image', `url("${coverUrl}")`);
+        } else {
+          document.documentElement.style.setProperty('--mini-track-cover-image', 'none');
+        }
+      }
     }
 
     // Add to playback history
@@ -1181,6 +1189,12 @@
       }
       const track = activePlayingTrack || playlist[currentTrackIndex];
       if (!track) return;
+      const targetBtn = e?.currentTarget;
+      if (targetBtn && targetBtn.classList) {
+        targetBtn.classList.remove('like-pop');
+        void targetBtn.offsetWidth;
+        targetBtn.classList.add('like-pop');
+      }
       if (typeof window !== 'undefined' && typeof window.toggleLike === 'function') {
         window.toggleLike(e, track);
       } else if (window.GP?.Views?.Library?.toggleLike) {

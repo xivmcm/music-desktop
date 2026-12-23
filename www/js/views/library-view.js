@@ -189,7 +189,10 @@
     const playerLikeBtn = document.getElementById('player-like-btn');
     const playlist = (typeof window !== 'undefined' && window.playlist) || [];
     const currentTrackIndex = (typeof window !== 'undefined' && typeof window.currentTrackIndex === 'number') ? window.currentTrackIndex : -1;
-    const playingTrack = playlist[currentTrackIndex];
+    const playingTrack = (typeof window !== 'undefined' && window.activePlayingTrack) ||
+      playlist[currentTrackIndex] ||
+      (typeof window !== 'undefined' && window.currentTrack) ||
+      null;
 
     if (playerLikeBtn && playingTrack && String(playingTrack.id) === trackIdStr) {
       playerLikeBtn.classList.toggle('liked', isLiked);

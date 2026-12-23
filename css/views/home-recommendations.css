@@ -251,8 +251,9 @@
 }
 
 .card-like-btn-horizontal.liked {
-  color: var(--status-error);
-  background: color-mix(in srgb, var(--status-error) 10%, transparent);
+  color: var(--like-color, #e11d48) !important;
+  background: color-mix(in srgb, var(--like-color, #e11d48) 12%, transparent);
+  filter: drop-shadow(0 0 6px var(--like-glow, rgba(225, 29, 72, 0.42)));
 }
 
 .collection-view-header {

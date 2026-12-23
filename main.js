@@ -1,5 +1,5 @@
 const DISCORD_CLIENT_ID = "1525029080615882772";
-const { app, BrowserWindow, ipcMain, session } = require('electron');
+const { app, BrowserWindow, ipcMain, session, net: electronNet, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -274,6 +274,483 @@ ipcMain.handle('save-theme-background', async (event, payload = {}) => {
   };
 });
 
+// ── Local On-Demand AI ASR Model Storage (GigaAM v3 E2E CTC INT8 ONNX) ─────
+const AI_ASR_MODEL_NAME = 'GigaAM v3 E2E CTC (RU)';
+const AI_ASR_MODEL_FILES = [
+  {
+    name: 'v3_e2e_ctc.int8.onnx',
+    contentType: 'application/octet-stream',
+    approxSize: 224893347,
+    urls: [
+      'https://huggingface.co/istupakov/gigaam-v3-onnx/resolve/main/v3_e2e_ctc.int8.onnx'
+    ]
+  },
+  {
+    name: 'v3_e2e_ctc_vocab.txt',
+    contentType: 'text/plain; charset=utf-8',
+    approxSize: 2048,
+    urls: [
+      'https://huggingface.co/istupakov/gigaam-v3-onnx/resolve/main/v3_e2e_ctc_vocab.txt'
+    ]
+  },
+  {
+    name: 'ort.wasm.min.js',
+    contentType: 'application/javascript; charset=utf-8',
+    approxSize: 450000,
+    urls: [
+      'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.wasm.min.js',
+      'https://unpkg.com/onnxruntime-web@1.20.1/dist/ort.wasm.min.js'
+    ]
+  },
+  {
+    name: 'ort-wasm-simd-threaded.mjs',
+    contentType: 'application/javascript; charset=utf-8',
+    approxSize: 25000,
+    urls: [
+      'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort-wasm-simd-threaded.mjs',
+      'https://unpkg.com/onnxruntime-web@1.20.1/dist/ort-wasm-simd-threaded.mjs'
+    ]
+  },
+  {
+    name: 'ort-wasm-simd-threaded.wasm',
+    contentType: 'application/wasm',
+    approxSize: 12000000,
+    urls: [
+      'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort-wasm-simd-threaded.wasm',
+      'https://unpkg.com/onnxruntime-web@1.20.1/dist/ort-wasm-simd-threaded.wasm'
+    ]
+  }
+];
+const AI_ASR_WHITELIST = new Map(AI_ASR_MODEL_FILES.map(f => [f.name, f]));
+let aiAsrDownloading = false;
+let aiAsrActiveCancel = null;
+
+function getAiAsrModelDir() {
+  return path.join(app.getPath('userData'), 'ai-models', 'gigaam-v3-e2e-ctc');
+}
+
+function getAiAsrStatusPayload() {
+  const dir = getAiAsrModelDir();
+  const filesPresent = [];
+  let totalSizeBytes = 0;
+  for (const f of AI_ASR_MODEL_FILES) {
+    const full = path.join(dir, f.name);
+    try {
+      if (fs.existsSync(full)) {
+        const stat = fs.statSync(full);
+        if (stat.size > 0) {
+          filesPresent.push(f.name);
+          totalSizeBytes += stat.size;
+        }
+      }
+    } catch (_) {}
+  }
+  const installed = filesPresent.length === AI_ASR_MODEL_FILES.length;
+  return {
+    installed,
+    downloading: aiAsrDownloading,
+    filesPresent,
+    totalFiles: AI_ASR_MODEL_FILES.length,
+    totalSizeBytes,
+    modelName: AI_ASR_MODEL_NAME,
+    bridgePort: global.__GP_BRIDGE_PORT || 19527
+  };
+}
+
+function downloadUrlToFileAtomic(urlList, destPath, onChunk, signalState) {
+  const partPath = `${destPath}.part`;
+  const trySingleUrl = (startUrl, redirectsLeft = 8) => new Promise((resolve, reject) => {
+    if (signalState?.cancelled) return reject(new Error('CANCELLED'));
+    const parsedUrl = new URL(startUrl);
+    const mod = parsedUrl.protocol === 'http:' ? http : https;
+    const req = mod.get(startUrl, {
+      headers: {
+        'User-Agent': 'GlassPlayer-Desktop/1.22.0',
+        'Accept': '*/*'
+      }
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        if (redirectsLeft <= 0) return reject(new Error('Too many redirects'));
+        const nextUrl = new URL(res.headers.location, startUrl).toString();
+        return trySingleUrl(nextUrl, redirectsLeft - 1).then(resolve).catch(reject);
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+
+      const contentLength = parseInt(res.headers['content-length'], 10) || 0;
+      const out = fs.createWriteStream(partPath);
+      let fileBytes = 0;
+      let aborted = false;
+
+      const fail = (err) => {
+        if (aborted) return;
+        aborted = true;
+        try { req.destroy(); } catch (_) {}
+        try { res.destroy(); } catch (_) {}
+        try { out.destroy(); } catch (_) {}
+        try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (_) {}
+        reject(err);
+      };
+
+      if (signalState) {
+        signalState.abortCurrent = () => fail(new Error('CANCELLED'));
+      }
+
+      res.on('data', (chunk) => {
+        if (signalState?.cancelled) return fail(new Error('CANCELLED'));
+        fileBytes += chunk.length;
+        if (typeof onChunk === 'function') onChunk(chunk.length, contentLength, fileBytes);
+      });
+      res.on('error', fail);
+      out.on('error', fail);
+      res.pipe(out);
+      out.on('finish', () => {
+        out.close(() => {
+          if (aborted) return;
+          if (contentLength > 0 && fileBytes !== contentLength) {
+            return fail(new Error(`Incomplete download (${fileBytes}/${contentLength})`));
+          }
+          try {
+            if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+            fs.renameSync(partPath, destPath);
+            resolve(fileBytes);
+          } catch (e) {
+            fail(e);
+          }
+        });
+      });
+    });
+
+    if (signalState) {
+      signalState.abortCurrent = () => {
+        try { req.destroy(); } catch (_) {}
+        try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (_) {}
+        reject(new Error('CANCELLED'));
+      };
+    }
+
+    req.setTimeout(60000, () => {
+      try { req.destroy(new Error('Download timeout')); } catch (_) {}
+    });
+    req.on('error', (err) => {
+      try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (_) {}
+      reject(err);
+    });
+  });
+
+  return (async () => {
+    let lastErr = new Error('Download failed');
+    for (const u of urlList) {
+      if (signalState?.cancelled) throw new Error('CANCELLED');
+      try {
+        return await trySingleUrl(u);
+      } catch (err) {
+        lastErr = err;
+        if (err.message === 'CANCELLED') throw err;
+      }
+    }
+    throw lastErr;
+  })();
+}
+
+// ── Balanced HTML Parser & Multi-Source Lyrics Engine ──────────────────────
+function decodeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;|\u00a0/g, ' ')
+    .replace(/&mdash;/g, '—')
+    .replace(/&ndash;/g, '–')
+    .replace(/&hellip;/g, '...');
+}
+
+function stripExcludedDivs(fragment) {
+  let out = fragment;
+  const excludeOpenRe = /<div\b[^>]*\bdata-exclude-from-selection="true"[^>]*>/i;
+  let guard = 0;
+  while (guard++ < 40) {
+    const m = excludeOpenRe.exec(out);
+    if (!m) break;
+    const startIdx = m.index;
+    const afterOpen = startIdx + m[0].length;
+    const tagRe = /<\/?div\b[^>]*>/gi;
+    tagRe.lastIndex = afterOpen;
+    let depth = 1;
+    let endIdx = -1;
+    let tm;
+    while ((tm = tagRe.exec(out)) !== null) {
+      if (tm[0].startsWith('</')) {
+        depth--;
+        if (depth === 0) {
+          endIdx = tm.index + tm[0].length;
+          break;
+        }
+      } else if (!tm[0].endsWith('/>')) {
+        depth++;
+      }
+    }
+    if (endIdx === -1) break;
+    out = out.slice(0, startIdx) + '\n' + out.slice(endIdx);
+  }
+  return out;
+}
+
+function extractGeniusLyricsFromHtml(html) {
+  if (!html || typeof html !== 'string') return null;
+
+  const containers = [];
+  const openRe = /<div\b[^>]*\bdata-lyrics-container="true"[^>]*>/gi;
+  let openMatch;
+  while ((openMatch = openRe.exec(html)) !== null) {
+    const innerStart = openMatch.index + openMatch[0].length;
+    const divRe = /<\/?div\b[^>]*>/gi;
+    divRe.lastIndex = innerStart;
+    let depth = 1;
+    let innerEnd = -1;
+    let tm;
+    while ((tm = divRe.exec(html)) !== null) {
+      if (tm[0].startsWith('</')) {
+        depth--;
+        if (depth === 0) {
+          innerEnd = tm.index;
+          break;
+        }
+      } else if (!tm[0].endsWith('/>')) {
+        depth++;
+      }
+    }
+    if (innerEnd !== -1) {
+      containers.push(html.slice(innerStart, innerEnd));
+      openRe.lastIndex = innerEnd + 6;
+    }
+  }
+
+  if (containers.length === 0) {
+    const legacy = html.match(/<div\b[^>]*class="lyrics"[^>]*>([\s\S]*?)<\/div>/i);
+    if (legacy) containers.push(legacy[1]);
+  }
+  if (!containers.length) return null;
+
+  const processed = containers.map((chunk) => {
+    let part = stripExcludedDivs(chunk);
+    part = part.replace(/<br\s*\/?>/gi, '\n');
+    part = part.replace(/<\/(p|div|li|h[1-6])>/gi, '\n');
+    part = part.replace(/<script[\s\S]*?<\/script>/gi, '');
+    part = part.replace(/<style[\s\S]*?<\/style>/gi, '');
+    part = part.replace(/<[^>]+>/g, '');
+    return decodeHtmlEntities(part);
+  });
+
+  let lines = processed
+    .join('\n\n')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => l.trim());
+
+  const noisePatterns = [
+    /^\d+\s+Contributors?$/i,
+    /^Translations$/i,
+    /^Read More$/i,
+    /^Embed$/i,
+    /^See .* Live$/i,
+    /^Get tickets as low as/i,
+    /^You might also like$/i,
+    /^\d*Embed$/i,
+    /^Share URL$/i,
+    /^Lyrics$/i
+  ];
+
+  // Filter obvious header/footer noise without touching real lyric lines
+  lines = lines.filter((line, idx) => {
+    if (!line) return true;
+    if (noisePatterns.some((re) => re.test(line))) return false;
+    if (idx < 6 && /\s+Lyrics$/i.test(line) && !line.startsWith('[')) return false;
+    if (/^\d+\s+Contributors\s+Translations/i.test(line)) return false;
+    return true;
+  });
+
+  const cleaned = lines
+    .join('\n')
+    .replace(/Embed\s*$/i, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  return cleaned.length > 20 ? cleaned : null;
+}
+
+function normalizeLyricsTokenText(str) {
+  return String(str || '')
+    .toLowerCase()
+    .replace(/\((?:rus|official|audio|video|lyrics|slowed|reverb|sped up|nightcore|feat\.?|ft\.?|prod\.?)[^)]*\)/gi, ' ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/[&,+×x/]+/g, ' ')
+    .replace(/[^a-zа-яё0-9\s]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function scoreLyricsCandidate(candidate, songName = '', artist = '', durationSec = 0) {
+  const cTitleRaw = candidate.title || candidate.trackName || '';
+  const cArtistRaw = candidate.artist || candidate.artistName || '';
+  const cTitle = normalizeLyricsTokenText(cTitleRaw);
+  const cArtist = normalizeLyricsTokenText(cArtistRaw);
+  const sTitle = normalizeLyricsTokenText(songName);
+  const sArtist = normalizeLyricsTokenText(artist);
+
+  if (!cTitle) return 0;
+
+  let score = 0;
+
+  if (sTitle) {
+    if (cTitle === sTitle) {
+      score += 60;
+    } else if (cTitle.includes(sTitle) || sTitle.includes(cTitle)) {
+      score += 44;
+    } else {
+      const sWords = sTitle.split(' ').filter(w => w.length >= 2);
+      const cWords = new Set(cTitle.split(' ').filter(w => w.length >= 2));
+      const matched = sWords.filter(w => cWords.has(w) || cTitle.includes(w)).length;
+      if (sWords.length > 0) score += Math.round((matched / sWords.length) * 38);
+    }
+  }
+
+  if (sArtist) {
+    if (cArtist === sArtist) {
+      score += 40;
+    } else if (cArtist.includes(sArtist) || sArtist.includes(cArtist)) {
+      score += 34;
+    } else {
+      const sWords = sArtist.split(' ').filter(w => w.length >= 2);
+      const matched = sWords.filter(w => cArtist.includes(w)).length;
+      if (sWords.length > 0 && matched > 0) {
+        score += Math.round((matched / sWords.length) * 30);
+      }
+    }
+  }
+
+  if (durationSec > 10 && candidate.duration > 10) {
+    const diff = Math.abs(candidate.duration - durationSec);
+    if (diff <= 4) score += 14;
+    else if (diff <= 10) score += 8;
+    else if (diff <= 20) score += 2;
+    else if (diff > 45) score -= 12;
+  }
+
+  if (candidate.hasSynced || candidate.syncedLyrics) score += 10;
+  if (candidate.source === 'Genius' && sTitle && score >= 40) score += 6;
+
+  return Math.max(0, Math.round(score));
+}
+
+function fetchHttpsText(url, timeoutMs = 5000, extraHeaders = {}) {
+  return new Promise((resolve, reject) => {
+    const parsedUrl = new URL(url);
+    const mod = parsedUrl.protocol === 'http:' ? http : https;
+    const req = mod.get(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8',
+        'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
+        ...extraHeaders
+      }
+    }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        const nextUrl = new URL(res.headers.location, url).toString();
+        return fetchHttpsText(nextUrl, timeoutMs, extraHeaders).then(resolve).catch(reject);
+      }
+      if (res.statusCode >= 400) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+      let data = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { data += chunk; });
+      res.on('end', () => resolve(data));
+    });
+    req.on('error', reject);
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      reject(new Error('Timeout'));
+    });
+  });
+}
+
+async function fetchExternalText(url, headers = {}, timeoutMs = 6000) {
+  const mergedHeaders = {
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8',
+    'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
+    ...headers
+  };
+
+  if (electronNet && typeof electronNet.fetch === 'function') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await electronNet.fetch(url, {
+        headers: mergedHeaders,
+        signal: controller.signal
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.text();
+    } catch (err) {
+      // Fallback to Node https.get if Chromium net.fetch fails
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return fetchHttpsText(url, timeoutMs, mergedHeaders);
+}
+
+async function fetchBinaryBuffer(url, timeoutMs = 15000) {
+  if (electronNet && typeof electronNet.fetch === 'function') {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await electronNet.fetch(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+        signal: controller.signal
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const ab = await res.arrayBuffer();
+      return Buffer.from(ab);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const mod = parsed.protocol === 'http:' ? http : https;
+    const req = mod.get(url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        return fetchBinaryBuffer(new URL(res.headers.location, url).toString(), timeoutMs).then(resolve).catch(reject);
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve(Buffer.concat(chunks)));
+    });
+    req.on('error', reject);
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      reject(new Error('Timeout'));
+    });
+  });
+}
+
 // ── Anti-DPI Local Bridge & Transparent Tunnel for Render Backend ───────────
 const RENDER_BACKEND_HOST = 'music-backend-iyni.onrender.com';
 const RENDER_CF_IPS = [
@@ -391,6 +868,38 @@ function startAntiDpiBridge() {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, corsHeaders);
       res.end();
+      return;
+    }
+
+    // Serve downloaded local AI ASR assets (strict whitelist, read-only, zero CORS friction)
+    const reqPathOnly = String(req.url || '').split('?')[0];
+    if (reqPathOnly.startsWith('/__gp_ai_models/')) {
+      const requestedName = path.basename(decodeURIComponent(reqPathOnly.slice('/__gp_ai_models/'.length)));
+      const meta = AI_ASR_WHITELIST.get(requestedName);
+      if (!meta || requestedName.includes('..') || requestedName.includes('/') || requestedName.includes('\\')) {
+        res.writeHead(404, { 'Content-Type': 'text/plain', ...corsHeaders });
+        res.end('Not Found');
+        return;
+      }
+      const filePath = path.join(getAiAsrModelDir(), requestedName);
+      if (!fs.existsSync(filePath)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain', ...corsHeaders });
+        res.end('Model file not installed');
+        return;
+      }
+      try {
+        const stat = fs.statSync(filePath);
+        res.writeHead(200, {
+          'Content-Type': meta.contentType,
+          'Content-Length': stat.size,
+          'Cache-Control': 'public, max-age=86400',
+          ...corsHeaders
+        });
+        fs.createReadStream(filePath).pipe(res);
+      } catch (fsErr) {
+        res.writeHead(500, { 'Content-Type': 'text/plain', ...corsHeaders });
+        res.end(fsErr.message);
+      }
       return;
     }
 
@@ -667,12 +1176,40 @@ function registerIpcHandlers() {
       window.setMinimumSize(370, 110);
       enforceMiniPlayerOnTop(window);
 
-      const currentBounds = window.getBounds();
       const newWidth = 370;
       const newHeight = 110;
-      const newX = Math.round(currentBounds.x + (currentBounds.width - newWidth) / 2);
-      const newY = Math.round(currentBounds.y + (currentBounds.height - newHeight) / 2);
-      window.setBounds({ x: newX, y: newY, width: newWidth, height: newHeight });
+      let targetBounds = null;
+      if (state.miniBounds && typeof state.miniBounds.x === 'number' && typeof state.miniBounds.y === 'number') {
+        try {
+          const display = screen.getDisplayMatching({ x: state.miniBounds.x, y: state.miniBounds.y, width: newWidth, height: newHeight });
+          const wa = display.workArea;
+          const clampedX = Math.max(wa.x, Math.min(state.miniBounds.x, wa.x + wa.width - newWidth));
+          const clampedY = Math.max(wa.y, Math.min(state.miniBounds.y, wa.y + wa.height - newHeight));
+          targetBounds = { x: Math.round(clampedX), y: Math.round(clampedY), width: newWidth, height: newHeight };
+        } catch (_) {}
+      }
+      if (!targetBounds) {
+        const currentBounds = window.getBounds();
+        try {
+          const display = screen.getDisplayMatching(currentBounds);
+          const wa = display.workArea;
+          targetBounds = {
+            x: Math.round(wa.x + wa.width - newWidth - 28),
+            y: Math.round(wa.y + wa.height - newHeight - 28),
+            width: newWidth,
+            height: newHeight
+          };
+        } catch (_) {
+          targetBounds = {
+            x: Math.round(currentBounds.x + (currentBounds.width - newWidth) / 2),
+            y: Math.round(currentBounds.y + (currentBounds.height - newHeight) / 2),
+            width: newWidth,
+            height: newHeight
+          };
+        }
+      }
+
+      window.setBounds(targetBounds);
 
       state.resizeLockTimer = setTimeout(() => {
         state.resizeLockTimer = null;
@@ -684,6 +1221,11 @@ function registerIpcHandlers() {
       sendToWindow(window, 'mini-player-toggled', true);
       return;
     }
+
+    // Remember user's preferred mini-player position before returning to full window
+    try {
+      state.miniBounds = window.getBounds();
+    } catch (_) {}
 
     window.setResizable(true);
     window.setMinimumSize(...NORMAL_MINIMUM_SIZE);
@@ -705,198 +1247,373 @@ function registerIpcHandlers() {
     state.wasMaximized = false;
   });
 
-  function isConfidentLrclibMatch(candidate, songName, artist) {
-    if (!candidate) return false;
-    const cTitle = (candidate.trackName || '').toLowerCase().trim();
-    const cArtist = (candidate.artistName || '').toLowerCase().trim();
-    const sTitle = (songName || '').toLowerCase().trim();
-    const sArtist = (artist || '').toLowerCase().trim();
+  async function searchLrclibCandidates(terms, lrclibHeaders) {
+    const songName = terms.songName || '';
+    const artist = terms.artist || '';
+    const directQuery = (terms.directQuery || `${artist} ${songName}`).trim();
+    const titleOnlyQuery = (terms.titleOnlyQuery || songName).trim();
+    const durationSec = Number(terms.duration) || 0;
 
-    if (!cTitle || !cArtist) return false;
-
-    if (sArtist && sArtist.length >= 2) {
-      const artistMatches = (cArtist.length >= 2 && sArtist.includes(cArtist)) || cArtist.includes(sArtist);
-      if (!artistMatches) {
-        const sWords = sArtist.split(/\s+/).filter(w => w.length >= 3);
-        const hasSharedWord = sWords.some(w => cArtist.includes(w));
-        if (!hasSharedWord) return false;
-      }
+    const urls = [];
+    if (songName && artist) {
+      urls.push(`https://lrclib.net/api/get?${new URLSearchParams({ track_name: songName, artist_name: artist })}`);
+    }
+    if (directQuery) {
+      urls.push(`https://lrclib.net/api/search?q=${encodeURIComponent(directQuery)}`);
+    }
+    if (titleOnlyQuery && titleOnlyQuery.toLowerCase() !== directQuery.toLowerCase()) {
+      urls.push(`https://lrclib.net/api/search?q=${encodeURIComponent(titleOnlyQuery)}`);
     }
 
-    if (sTitle && sTitle.length >= 2) {
-      const titleMatches = (cTitle.length >= 2 && sTitle.includes(cTitle)) || cTitle.includes(sTitle);
-      if (!titleMatches) {
-        const sWords = sTitle.split(/\s+/).filter(w => w.length >= 3);
-        const hasSharedWord = sWords.some(w => cTitle.includes(w));
-        if (!hasSharedWord) return false;
+    const seen = new Set();
+    const out = [];
+
+    const results = await Promise.allSettled(urls.map(u => fetchExternalText(u, lrclibHeaders, 3500)));
+    for (const r of results) {
+      if (r.status !== 'fulfilled' || !r.value) continue;
+      let parsed;
+      try { parsed = JSON.parse(r.value); } catch (_) { continue; }
+      const list = Array.isArray(parsed) ? parsed : (parsed && parsed.trackName ? [parsed] : []);
+      for (const item of list) {
+        if (!item || (!item.syncedLyrics && !item.plainLyrics)) continue;
+        const key = `${item.id || ''}_${String(item.artistName || '').toLowerCase()}_${String(item.trackName || '').toLowerCase()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const cand = {
+          id: `lrclib_${item.id || Math.random().toString(36).slice(2, 8)}`,
+          source: item.syncedLyrics ? 'LRCLIB (LRC)' : 'LRCLIB',
+          format: item.syncedLyrics ? 'lrc' : 'plain',
+          title: item.trackName || '',
+          artist: item.artistName || '',
+          album: item.albumName || '',
+          duration: Number(item.duration) || 0,
+          hasSynced: Boolean(item.syncedLyrics),
+          syncedLyrics: item.syncedLyrics || null,
+          plainLyrics: item.plainLyrics || null,
+          url: null,
+          thumbnail: null
+        };
+        cand.score = scoreLyricsCandidate(cand, songName, artist, durationSec);
+        out.push(cand);
       }
     }
-
-    return true;
+    return out;
   }
 
-  function fetchHttpsText(url, timeoutMs = 5000) {
-    return new Promise((resolve, reject) => {
-      const req = https.get(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8'
-        }
-      }, (res) => {
-        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          return fetchHttpsText(res.headers.location, timeoutMs).then(resolve).catch(reject);
-        }
-        let data = '';
-        res.on('data', chunk => data += chunk);
-        res.on('end', () => resolve(data));
-      });
-      req.on('error', reject);
-      req.setTimeout(timeoutMs, () => {
-        req.destroy();
-        reject(new Error('Timeout'));
-      });
-    });
-  }
+  async function searchGeniusCandidates(terms) {
+    const songName = terms.songName || '';
+    const artist = terms.artist || '';
+    const directQuery = (terms.directQuery || `${artist} ${songName}`).trim();
+    const titleOnlyQuery = (terms.titleOnlyQuery || songName).trim();
+    const durationSec = Number(terms.duration) || 0;
 
-  async function fetchGeniusLyrics(query, songName = '', artist = '') {
-    try {
-      const searchUrl = `https://genius.com/api/search/multi?q=${encodeURIComponent(query)}`;
-      const searchRaw = await fetchHttpsText(searchUrl, 4500);
-      const searchData = JSON.parse(searchRaw);
-      const sections = searchData?.response?.sections || [];
-      const songSection = sections.find(s => s.type === 'song');
+    const queries = [directQuery];
+    if (titleOnlyQuery && titleOnlyQuery.toLowerCase() !== directQuery.toLowerCase()) {
+      queries.push(titleOnlyQuery);
+    }
+
+    const seen = new Set();
+    const out = [];
+    const results = await Promise.allSettled(
+      queries.filter(Boolean).map(q => fetchExternalText(`https://genius.com/api/search/multi?q=${encodeURIComponent(q)}`, { 'Accept': 'application/json' }, 5000))
+    );
+
+    for (const r of results) {
+      if (r.status !== 'fulfilled' || !r.value) continue;
+      let data;
+      try { data = JSON.parse(r.value); } catch (_) { continue; }
+      const songSection = (data?.response?.sections || []).find(s => s.type === 'song');
       const hits = songSection?.hits || [];
-      if (!hits.length) return null;
-
-      const cleanTitle = (songName || '').toLowerCase().trim();
-      const cleanArtist = (artist || '').toLowerCase().trim();
-
-      let bestHit = null;
       for (const h of hits) {
         const item = h.result;
-        if (!item || !item.url) continue;
-        const hitTitle = (item.title || '').toLowerCase().trim();
-        const hitArtist = (item.artist_names || item.primary_artist?.name || '').toLowerCase().trim();
+        if (!item || !item.url || seen.has(item.url)) continue;
+        seen.add(item.url);
 
-        if (cleanArtist && cleanArtist.length >= 2) {
-          if (hitArtist.includes(cleanArtist) || cleanArtist.includes(hitArtist)) {
-            bestHit = item;
-            break;
-          }
-        } else if (cleanTitle && (hitTitle.includes(cleanTitle) || cleanTitle.includes(hitTitle))) {
-          bestHit = item;
-          break;
-        }
-      }
-
-      if (!bestHit && hits.length > 0) {
-        bestHit = hits[0].result;
-      }
-
-      if (!bestHit || !bestHit.url) return null;
-
-      const pageHtml = await fetchHttpsText(bestHit.url, 5000);
-      const containerRegex = /<div[^>]*data-lyrics-container="true"[^>]*>([\s\S]*?)<\/div>/gi;
-      const matches = [];
-      let match;
-      while ((match = containerRegex.exec(pageHtml)) !== null) {
-        matches.push(match[1]);
-      }
-      if (matches.length === 0) {
-        const oldMatch = pageHtml.match(/<div class="lyrics"[^>]*>([\s\S]*?)<\/div>/i);
-        if (oldMatch) matches.push(oldMatch[1]);
-      }
-      if (!matches.length) return null;
-
-      let raw = matches.join('\n');
-      raw = raw.replace(/<br\s*[\/]?>/gi, '\n');
-      raw = raw.replace(/<\/p>/gi, '\n\n');
-      raw = raw.replace(/<[^>]+>/g, '');
-      raw = raw
-        .replace(/&#x27;/g, "'")
-        .replace(/&amp;/g, '&')
-        .replace(/&quot;/g, '"')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&#(\d+);/g, (m, code) => String.fromCharCode(code))
-        .replace(/\u00a0/g, ' ');
-
-      const cleaned = raw
-        .replace(/^\d+\s+Contributors\s*/i, '')
-        .replace(/Translations\s*[^\n]*\n/gi, '')
-        .replace(/Embed\s*$/i, '')
-        .split('\n')
-        .map(l => l.trim())
-        .join('\n')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-
-      if (cleaned.length > 20) {
-        return {
-          format: 'plain',
-          plainText: cleaned,
+        const cand = {
+          id: `genius_${item.id || encodeURIComponent(item.url).slice(-12)}`,
           source: 'Genius',
-          songTitle: bestHit.title,
-          artistName: bestHit.artist_names
+          format: 'plain',
+          title: item.title || '',
+          artist: item.artist_names || item.primary_artist?.name || '',
+          album: '',
+          duration: 0,
+          hasSynced: false,
+          url: item.url,
+          thumbnail: item.song_art_image_thumbnail_url || null
         };
+        cand.score = scoreLyricsCandidate(cand, songName, artist, durationSec);
+        out.push(cand);
       }
-      return null;
-    } catch (err) {
-      console.warn('[Genius Native] Error:', err.message);
-      return null;
     }
+    return out;
   }
 
-  ipcMain.handle('fetch-lyrics', async (event, terms) => {
-    if (!terms) return null;
-    const { artist, songName, directQuery } = terms;
-    const activeVer = glassUpdater ? glassUpdater.currentVersion : '1.20.15';
+  async function searchLyricsOvhCandidate(terms) {
+    const songName = (terms.songName || '').trim();
+    const artist = (terms.artist || '').trim();
+    if (!songName || !artist) return [];
+    try {
+      const raw = await fetchExternalText(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(songName)}`, { 'Accept': 'application/json' }, 3500);
+      const data = JSON.parse(raw);
+      if (data && data.lyrics && data.lyrics.trim().length > 25) {
+        const cand = {
+          id: `ovh_${encodeURIComponent(artist + '_' + songName).slice(0, 24)}`,
+          source: 'Lyrics.ovh',
+          format: 'plain',
+          title: songName,
+          artist,
+          album: '',
+          duration: 0,
+          hasSynced: false,
+          plainLyrics: data.lyrics.trim(),
+          url: null,
+          thumbnail: null
+        };
+        cand.score = scoreLyricsCandidate(cand, songName, artist, Number(terms.duration) || 0);
+        return [cand];
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  async function searchAllLyricsCandidates(terms) {
+    if (!terms) return [];
+    const activeVer = glassUpdater ? glassUpdater.currentVersion : '1.22.0';
     const LRCLIB_HEADERS = {
       'User-Agent': `GlassPlayer/${activeVer} (https://github.com/xivmcm/music-desktop)`,
       'Lrclib-Client': `GlassPlayer v${activeVer}`
     };
 
-    // 1. Try LRCLIB with strict match validation
-    const queries = [
-      `https://lrclib.net/api/get?${new URLSearchParams({ track_name: songName, artist_name: artist })}`,
-      `https://lrclib.net/api/search?q=${encodeURIComponent(directQuery)}`
+    const [lrclibRes, geniusRes, ovhRes] = await Promise.allSettled([
+      searchLrclibCandidates(terms, LRCLIB_HEADERS),
+      searchGeniusCandidates(terms),
+      searchLyricsOvhCandidate(terms)
+    ]);
+
+    const combined = [
+      ...(lrclibRes.status === 'fulfilled' ? lrclibRes.value : []),
+      ...(geniusRes.status === 'fulfilled' ? geniusRes.value : []),
+      ...(ovhRes.status === 'fulfilled' ? ovhRes.value : [])
     ];
 
-    for (const url of queries) {
-      try {
-        const res = await fetch(url, { headers: LRCLIB_HEADERS, signal: AbortSignal.timeout(2500) });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) {
-            const valid = data.filter(item => isConfidentLrclibMatch(item, songName, artist));
-            const best = valid.find(item => item.syncedLyrics) || valid[0];
-            if (best) {
-              if (best.syncedLyrics) {
-                return { format: 'lrc', lyrics: best.syncedLyrics, source: 'LRCLIB (Караоке)' };
-              } else if (best.plainLyrics) {
-                return { format: 'plain', plainText: best.plainLyrics, source: 'LRCLIB' };
-              }
-            }
-          } else if (data && !Array.isArray(data)) {
-            if (isConfidentLrclibMatch(data, songName, artist)) {
-              if (data.syncedLyrics) {
-                return { format: 'lrc', lyrics: data.syncedLyrics, source: 'LRCLIB (Караоке)' };
-              } else if (data.plainLyrics) {
-                return { format: 'plain', plainText: data.plainLyrics, source: 'LRCLIB' };
-              }
-            }
+    combined.sort((a, b) => (b.score || 0) - (a.score || 0));
+    return combined.slice(0, 18);
+  }
+
+  async function resolveCandidateLyrics(candidate) {
+    if (!candidate) return null;
+    if (candidate.syncedLyrics) {
+      return {
+        format: 'lrc',
+        lyrics: candidate.syncedLyrics,
+        source: candidate.source || 'LRCLIB (LRC)',
+        songTitle: candidate.title || '',
+        artistName: candidate.artist || '',
+        candidateId: candidate.id || null
+      };
+    }
+    if (candidate.plainLyrics) {
+      return {
+        format: 'plain',
+        plainText: candidate.plainLyrics,
+        source: candidate.source || 'LRCLIB',
+        songTitle: candidate.title || '',
+        artistName: candidate.artist || '',
+        candidateId: candidate.id || null
+      };
+    }
+    if (candidate.source === 'Genius' && candidate.url) {
+      const html = await fetchExternalText(candidate.url, { 'Accept': 'text/html,application/xhtml+xml' }, 6500);
+      const text = extractGeniusLyricsFromHtml(html);
+      if (text) {
+        return {
+          format: 'plain',
+          plainText: text,
+          source: 'Genius',
+          songTitle: candidate.title || '',
+          artistName: candidate.artist || '',
+          url: candidate.url,
+          candidateId: candidate.id || null
+        };
+      }
+    }
+    return null;
+  }
+
+  ipcMain.handle('search-lyrics-candidates', async (event, terms) => {
+    try {
+      return await searchAllLyricsCandidates(terms);
+    } catch (err) {
+      console.warn('[Lyrics Candidates] Error:', err.message);
+      return [];
+    }
+  });
+
+  ipcMain.handle('fetch-lyrics-by-candidate', async (event, candidate) => {
+    try {
+      return await resolveCandidateLyrics(candidate);
+    } catch (err) {
+      console.warn('[Lyrics Resolve] Error:', err.message);
+      return null;
+    }
+  });
+
+  ipcMain.handle('fetch-lyrics', async (event, terms) => {
+    if (!terms) return null;
+    try {
+      const candidates = await searchAllLyricsCandidates(terms);
+      if (!candidates.length) return null;
+
+      // Try top confident candidates (preferring highest score; require score >= 36 for auto-pick)
+      const confident = candidates.filter(c => (c.score || 0) >= 36);
+      const pool = confident.length ? confident : candidates.slice(0, 1);
+
+      for (const cand of pool.slice(0, 4)) {
+        try {
+          const resolved = await resolveCandidateLyrics(cand);
+          if (resolved && (resolved.lyrics || resolved.plainText)) {
+            return { ...resolved, candidates };
+          }
+        } catch (_) {}
+      }
+      return null;
+    } catch (err) {
+      console.warn('[Lyrics Fetch] Error:', err.message);
+      return null;
+    }
+  });
+
+  // ── On-Demand Local AI ASR (GigaAM v3 E2E CTC INT8 ONNX) IPC Handlers ─────
+  ipcMain.handle('ai-asr-status', () => {
+    return getAiAsrStatusPayload();
+  });
+
+  ipcMain.handle('ai-asr-download', async () => {
+    if (aiAsrDownloading) {
+      return { ok: false, error: 'Загрузка уже выполняется' };
+    }
+    const dir = getAiAsrModelDir();
+    await fs.promises.mkdir(dir, { recursive: true });
+
+    aiAsrDownloading = true;
+    const signalState = { cancelled: false, abortCurrent: null };
+    aiAsrActiveCancel = () => {
+      signalState.cancelled = true;
+      if (typeof signalState.abortCurrent === 'function') signalState.abortCurrent();
+    };
+
+    const totalExpected = AI_ASR_MODEL_FILES.reduce((sum, f) => sum + f.approxSize, 0);
+    let completedBytes = 0;
+
+    try {
+      for (let i = 0; i < AI_ASR_MODEL_FILES.length; i++) {
+        if (signalState.cancelled) throw new Error('CANCELLED');
+        const meta = AI_ASR_MODEL_FILES[i];
+        const targetPath = path.join(dir, meta.name);
+
+        if (fs.existsSync(targetPath)) {
+          const st = fs.statSync(targetPath);
+          if (st.size > 0) {
+            completedBytes += st.size;
+            sendToPrimaryWindow('ai-asr-download-progress', {
+              percent: Math.min(99, Math.round((completedBytes / Math.max(1, totalExpected)) * 100)),
+              downloadedBytes: completedBytes,
+              totalBytes: totalExpected,
+              currentFile: meta.name,
+              fileIndex: i + 1,
+              fileCount: AI_ASR_MODEL_FILES.length
+            });
+            continue;
           }
         }
-      } catch (e) {}
-    }
 
-    // 2. If LRCLIB had no confident match, fall back to Genius
-    const geniusLyrics = await fetchGeniusLyrics(directQuery, songName, artist);
-    if (geniusLyrics) {
-      return geniusLyrics;
-    }
+        let lastEmit = 0;
+        const size = await downloadUrlToFileAtomic(meta.urls, targetPath, (_chunkLen, _contentLen, fileBytes) => {
+          const now = Date.now();
+          if (now - lastEmit > 120) {
+            lastEmit = now;
+            const currentTotal = completedBytes + fileBytes;
+            sendToPrimaryWindow('ai-asr-download-progress', {
+              percent: Math.min(99, Math.round((currentTotal / Math.max(1, totalExpected)) * 100)),
+              downloadedBytes: currentTotal,
+              totalBytes: totalExpected,
+              currentFile: meta.name,
+              fileIndex: i + 1,
+              fileCount: AI_ASR_MODEL_FILES.length
+            });
+          }
+        }, signalState);
 
-    return null;
+        completedBytes += size;
+      }
+
+      aiAsrDownloading = false;
+      aiAsrActiveCancel = null;
+      sendToPrimaryWindow('ai-asr-download-progress', {
+        percent: 100,
+        downloadedBytes: completedBytes,
+        totalBytes: completedBytes,
+        currentFile: '',
+        fileIndex: AI_ASR_MODEL_FILES.length,
+        fileCount: AI_ASR_MODEL_FILES.length,
+        done: true
+      });
+      return { ok: true, status: getAiAsrStatusPayload() };
+    } catch (err) {
+      aiAsrDownloading = false;
+      aiAsrActiveCancel = null;
+      const cancelled = err.message === 'CANCELLED';
+      return { ok: false, cancelled, error: cancelled ? 'Загрузка отменена' : err.message };
+    }
+  });
+
+  ipcMain.handle('ai-asr-cancel-download', () => {
+    if (typeof aiAsrActiveCancel === 'function') {
+      aiAsrActiveCancel();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('ai-asr-delete-model', async () => {
+    if (typeof aiAsrActiveCancel === 'function') {
+      aiAsrActiveCancel();
+    }
+    const dir = getAiAsrModelDir();
+    try {
+      if (fs.existsSync(dir)) {
+        await fs.promises.rm(dir, { recursive: true, force: true });
+      }
+      return { ok: true, status: getAiAsrStatusPayload() };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('ai-asr-fetch-audio', async (event, payload = {}) => {
+    const targetUrl = String(payload.url || '').trim();
+    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+      return { ok: false, error: 'Некорректный URL аудиопотока' };
+    }
+    try {
+      if (targetUrl.includes('.m3u8')) {
+        const playlistText = await fetchExternalText(targetUrl, {}, 10000);
+        const lines = playlistText.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+        if (!lines.length) throw new Error('Пустой HLS-плейлист');
+        const segBuffers = [];
+        for (const seg of lines) {
+          const segUrl = new URL(seg, targetUrl).toString();
+          const buf = await fetchBinaryBuffer(segUrl, 15000);
+          segBuffers.push(buf);
+        }
+        const merged = Buffer.concat(segBuffers);
+        return { ok: true, data: new Uint8Array(merged), isHls: true };
+      }
+      const buf = await fetchBinaryBuffer(targetUrl, 25000);
+      return { ok: true, data: new Uint8Array(buf), isHls: false };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
   });
 
   ipcMain.on('download-update', (event, targetUrl) => {

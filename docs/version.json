@@ -1,18 +1,18 @@
 {
-  "version": "1.21.0",
-  "pub_date": "2026-12-20T00:25:00Z",
-  "changelog": "GlassPlayer v1.21.0:\n- Visual Studio 2.0: двухколоночный редактор тем с живым превью, WCAG-индикатором контраста, 8 палитрами, генератором Гармония и подбором цветов из обоев\n- Адаптивный контраст и честная математика прозрачности (0% плотные — 100% стекло), исправленный динамический цвет обложки\n- Полировка интерфейса, анимаций и исправление логических багов плеера (лайки, Discord RPC, скачивание, статистика, карусель)",
+  "version": "1.22.0",
+  "pub_date": "2026-12-23T12:58:00Z",
+  "changelog": "GlassPlayer v1.22.0:\n- Show Lyrics 2.0: исправленный парсер Genius без обрывов (нативный Chromium-стек + balanced-div), панель выбора вариантов и закрепления текста, чистый режим чтения по умолчанию, степпер сдвига таймкодов (±0.25с), отключение автоскролла, масштаб шрифта, новая иконка и полный отказ от эмодзи\n- Локальный AI GigaAM v3 E2E CTC (INT8 ONNX): скачивается по требованию пользователя и распознаёт русский вокал офлайн прямо на ПК с таймкодами LRC\n- Независимый мини-плеер и кадрирование фона: отдельная секция «Дизайн мини-плеера» с живым превью 370×110, интерактивный редактор кадрирования (перетаскивание + масштаб 100–250%), плавная анимация входа, фикс поповера и лайков, строгий hover кнопки закрытия и благородный оттенок лайкнутого сердечка",
   "platforms": {
     "win64": {
-      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.21.0.exe",
-      "filename": "GlassPlayer-Setup-1.21.0.exe"
+      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.22.0.exe",
+      "filename": "GlassPlayer-Setup-1.22.0.exe"
     }
   },
-  "releaseDate": "2026-12-19",
+  "releaseDate": "2026-12-23",
   "hotUpdate": {
     "url": "https://raw.githubusercontent.com/xivmcm/music-desktop/main/docs/hot-update.gz",
     "fallbackUrl": "https://xivmcm.github.io/music-desktop/hot-update.gz",
-    "sha256": "813aee5be45253958ef2e09c8d23f9f92bc36df5709939334082f750df3b6c67",
-    "size": 757365
+    "sha256": "a107fee2ea9ced8dab8cac2850a58097febe8a34c9582e7701ef0cffba58e5bb",
+    "size": 810299
   }
 }

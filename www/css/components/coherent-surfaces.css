@@ -57,8 +57,8 @@ body.mini-player-active .mini-player-block {
   clip-path: inset(0 round var(--window-radius, 16px)) !important;
   -webkit-clip-path: inset(0 round var(--window-radius, 16px)) !important;
   box-shadow: var(--glass-shadow) !important;
-  backdrop-filter: var(--glass-filter, var(--blur-value)) !important;
-  -webkit-backdrop-filter: var(--glass-filter, var(--blur-value)) !important;
+  backdrop-filter: var(--mini-glass-filter, var(--glass-filter, var(--blur-value))) !important;
+  -webkit-backdrop-filter: var(--mini-glass-filter, var(--glass-filter, var(--blur-value))) !important;
 }
 
 .mini-player-titlebar {
@@ -91,10 +91,21 @@ body.mini-player-active .mini-player-block {
 }
 
 .mini-player-btn.active,
-.mini-player-btn.liked,
-.mini-player-btn[aria-pressed="true"] {
+.mini-player-btn[aria-pressed="true"]:not(#mini-like-button) {
   color: var(--accent-color);
   background: color-mix(in srgb, var(--accent-color) 14%, transparent);
+}
+
+.mini-player-btn.liked,
+#mini-like-button.liked {
+  color: var(--like-color, #e11d48) !important;
+  background: color-mix(in srgb, var(--like-color, #e11d48) 14%, transparent) !important;
+  filter: drop-shadow(0 0 6px var(--like-glow, rgba(225, 29, 72, 0.42)));
+}
+
+.mini-player-btn.liked:hover,
+#mini-like-button.liked:hover {
+  color: var(--like-color-hover, #f43f5e) !important;
 }
 
 .mini-more-popover {

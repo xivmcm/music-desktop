@@ -290,6 +290,77 @@ const hasSectionHeaderClass = Array.from(renderedLines).some(el => el.classList.
 assert(hasSectionHeaderClass, 'DOM element created with .lyrics-section-header class for section title');
 
 console.log('\n----------------------------------------------------');
+// 10. Test balanced Genius HTML parser (nested divs + excluded headers)
+assert(typeof sandbox.extractGeniusLyricsFromHtml === 'function', 'extractGeniusLyricsFromHtml is exported');
+const complexGeniusHtml = `
+<div data-lyrics-container="true">
+  <div data-exclude-from-selection="true">
+    <div class="LyricsHeader__Container">
+      <span>12 Contributors</span>
+      <h2>всегда буду один (IWABA) Lyrics</h2>
+    </div>
+  </div>
+  <div class="nested-wrapper">
+    <span>[Интро: 3g0th2002]</span><br/>
+    <span>Е, и я всегда буду один</span><br/>
+    <span>Она говорит о любви, но это пустые слова</span>
+  </div>
+</div>
+<div data-lyrics-container="true">
+  <span>[Куплет 1: lostheart]</span><br/>
+  <span>Это lostheart, и ты услышишь этот трек</span><br/>
+  <span>До самого конца без обрывов и мусора</span>
+  <div data-exclude-from-selection="true"><div>See lostheart Live</div></div>
+</div>
+`;
+const extractedGenius = sandbox.extractGeniusLyricsFromHtml(complexGeniusHtml);
+assert(extractedGenius && extractedGenius.includes('[Интро: 3g0th2002]'), 'Balanced Genius parser captures first section inside nested div');
+assert(extractedGenius && extractedGenius.includes('[Куплет 1: lostheart]'), 'Balanced Genius parser captures second data-lyrics-container');
+assert(extractedGenius && extractedGenius.includes('До самого конца без обрывов и мусора'), 'Balanced Genius parser does not truncate at nested </div>');
+assert(extractedGenius && !extractedGenius.includes('12 Contributors') && !extractedGenius.includes('See lostheart Live'), 'Balanced Genius parser strips data-exclude-from-selection headers/footers');
+assert(extractedGenius && !extractedGenius.includes('IWABA) Lyrics'), 'Balanced Genius parser strips duplicate Lyrics title header');
+
+// 11. Test AI ASR pure-JS preprocessor and CTC greedy decoder
+const aiAsrCode = fs.readFileSync(path.join(__dirname, '../js/lyrics/ai-asr-engine.js'), 'utf8');
+vm.runInNewContext(aiAsrCode, sandbox);
+assert(sandbox.GP && sandbox.GP.AiAsr, 'GP.AiAsr namespace exists');
+const testPcm = new Float32Array(16000);
+for (let i = 0; i < testPcm.length; i++) {
+  testPcm[i] = Math.sin((2 * Math.PI * 440 * i) / 16000) * 0.5;
+}
+const melOut = sandbox.GP.AiAsr.computeGigaamV3LogMel(testPcm);
+assert(melOut.nMels === 64 && melOut.numFrames === 99, 'GigaAM v3 Log-Mel produces [64, 99] for 1s 16kHz PCM');
+let allFinite = true;
+for (let i = 0; i < melOut.features.length; i++) {
+  if (!Number.isFinite(melOut.features[i])) { allFinite = false; break; }
+}
+assert(allFinite, 'GigaAM v3 Log-Mel values are all finite (no NaN/Infinity)');
+
+const sampleVocab = ['<unk>', '▁при', 'вет', '▁мир', '.'];
+const numClasses = 6; // blank = 5
+const timeSteps = 8;
+const logits = new Float32Array(timeSteps * numClasses).fill(-10);
+const seq = [5, 1, 1, 2, 5, 3, 4, 5];
+seq.forEach((cls, t) => { logits[t * numClasses + cls] = 5; });
+const decoded = sandbox.GP.AiAsr.decodeGigaamCtcToLrc(logits, timeSteps, numClasses, sampleVocab, 10);
+assert(decoded.lines.length === 1 && decoded.lines[0].text === 'при вет мир.'.replace('при вет', 'привет'), `CTC decoder produces clean SentencePiece text (got: "${decoded.lines[0]?.text}")`);
+assert(decoded.lrc.includes('[00:10.'), 'CTC decoder includes accurate chunk offset timestamp in LRC');
+
+// 12. Ensure zero emojis in lyrics HTML overlay
+const indexHtmlContent = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+const lyricsStart = indexHtmlContent.indexOf('id="lyrics-overlay"');
+const lyricsEnd = indexHtmlContent.indexOf('<!-- Modals and Popups -->');
+const lyricsHtmlSlice = indexHtmlContent.slice(lyricsStart, lyricsEnd);
+assert(!lyricsHtmlSlice.includes('✨') && !lyricsHtmlSlice.includes('🎤'), 'Lyrics overlay HTML contains zero emojis');
+
+// 13. Ensure offset stepper formats 0 -> "0.0с" (regression test for "0.с" bug)
+const offsetMock = new MockDOMElement('lyrics-offset-value');
+mockElements['lyrics-offset-value'] = offsetMock;
+sandbox.lyricsState.offsetSec = 0;
+sandbox.openLyricsOverlay();
+assert(offsetMock.textContent === '0.0с', `Offset 0 formats cleanly as "0.0с" (got: "${offsetMock.textContent}")`);
+sandbox.closeLyricsOverlay();
+
 console.log(`TEST RESULTS: ${passCount} / ${passCount + failCount} PASSED`);
 if (failCount === 0) {
   console.log('[ALL TESTS PASSED SUCCESSFULLY]');

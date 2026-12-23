@@ -1,5 +1,5 @@
 const isElectron = Boolean(window.electronAPI);
-const APP_VERSION = '1.21.0';
+const APP_VERSION = '1.22.0';
 window.APP_VERSION = APP_VERSION;
 if (typeof document !== 'undefined') {
   const syncVersionBadges = () => {
@@ -1071,6 +1071,12 @@ if (savedBgImage) {
 const savedBgOpacity = localStorage.getItem('gp_bg_image_opacity') || '0';
 document.documentElement.style.setProperty('--bg-image-opacity', parseFloat(savedBgOpacity) / 100);
 
+// Apply Saved Independent Mini-Player Background Image on Startup
+const savedMiniBgImage = localStorage.getItem('gp_mini_bg_image');
+if (savedMiniBgImage && window.GP?.Theme?.applyMiniBackgroundImage) {
+  window.GP.Theme.applyMiniBackgroundImage(savedMiniBgImage);
+}
+
 // Apply Saved Volume on Startup
 const savedVolume = localStorage.getItem('gp_volume');
 if (savedVolume !== null) {
@@ -1559,17 +1565,36 @@ if (downloadBtn) {
   downloadBtn.addEventListener('click', () => downloadCurrentTrack());
 }
 
-// 2. Mini-Player Options Popover Toggle
+// 2. Mini-Player Options Popover Toggle (Animated & Always Syncs Like State)
 const miniMoreBtn = document.getElementById('mini-more-button');
 const miniMorePopover = document.getElementById('mini-more-popover');
 if (miniMoreBtn && miniMorePopover) {
+  const closeMiniPopover = () => {
+    miniMorePopover.classList.remove('is-open');
+    setTimeout(() => {
+      if (!miniMorePopover.classList.contains('is-open')) {
+        miniMorePopover.classList.add('hidden');
+      }
+    }, 200);
+  };
   miniMoreBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    miniMorePopover.classList.toggle('hidden');
+    const isOpening = !miniMorePopover.classList.contains('is-open');
+    if (isOpening) {
+      if (typeof window.updateLikeUI === 'function') {
+        window.updateLikeUI();
+      } else if (window.GP?.Views?.Library?.updateLikeUI) {
+        window.GP.Views.Library.updateLikeUI();
+      }
+      miniMorePopover.classList.remove('hidden');
+      requestAnimationFrame(() => miniMorePopover.classList.add('is-open'));
+    } else {
+      closeMiniPopover();
+    }
   });
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#mini-more-popover') && !e.target.closest('#mini-more-button')) {
-      miniMorePopover.classList.add('hidden');
+      closeMiniPopover();
     }
   });
 }

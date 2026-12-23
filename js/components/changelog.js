@@ -7,6 +7,32 @@
 
   const CHANGELOG_REGISTRY = [
     {
+      version: '1.22.2',
+      tag: 'v1.22.2',
+      date: '23 декабря 2026',
+      title: 'Что нового в GlassPlayer',
+      subtitle: 'Полное исправление decodeAudioData и горячего обновления для GigaAM v3 и Studio Export',
+      categories: [
+        {
+          id: 'audio',
+          title: 'Восстановление HLS fMP4 и воркера GigaAM v3',
+          icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>',
+          items: [
+            'Добавлено автоматическое определение старого main-процесса после горячего обновления: если IPC возвращает fMP4-поток без init.mp4, клиент автоматически собирает init.mp4 + сегменты напрямую (или через бэкенд /api/stream), полностью устраняя ошибку decodeAudioData в GigaAM v3 AI и Studio Export.',
+            'Встроен резервный inline Blob Worker для GigaAM v3 на случай недоступности /__gp_ai_models/ai-asr-worker.js без перезапуска приложения.'
+          ]
+        },
+        {
+          id: 'updater',
+          title: 'Надёжное горячее обновление',
+          icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>',
+          items: [
+            'При изменении main.js или preload.js в hot-update GlassPlayer теперь автоматически перезапускает процесс (app.relaunch), чтобы обновлённый бэкенд-мост и IPC-обработчики вступали в силу сразу.'
+          ]
+        }
+      ]
+    },
+    {
       version: '1.22.1',
       tag: 'v1.22.1',
       date: '23 декабря 2026',

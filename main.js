@@ -2279,6 +2279,18 @@ class GlassUpdater {
       const userDataDir = app.getPath('userData');
       const hotDir = path.join(userDataDir, 'hot-update');
       const stagingDir = path.join(userDataDir, 'hot-update-staging');
+      const prevDir = global.__GP_HOT_DIR || __dirname;
+
+      const sha256File = (fp) => {
+        try {
+          if (!fs.existsSync(fp)) return '';
+          return crypto.createHash('sha256').update(fs.readFileSync(fp)).digest('hex');
+        } catch (_) {
+          return '';
+        }
+      };
+      const prevMainHash = sha256File(path.join(prevDir, 'main.js'));
+      const prevPreloadHash = sha256File(path.join(prevDir, 'preload.js'));
 
       if (fs.existsSync(stagingDir)) {
         fs.rmSync(stagingDir, { recursive: true, force: true });
@@ -2298,10 +2310,21 @@ class GlassUpdater {
       }
       fs.renameSync(stagingDir, hotDir);
 
+      const nextMainHash = sha256File(path.join(hotDir, 'main.js'));
+      const nextPreloadHash = sha256File(path.join(hotDir, 'preload.js'));
+      const mainOrPreloadChanged = (prevMainHash !== nextMainHash) || (prevPreloadHash !== nextPreloadHash);
+
       global.__GP_HOT_DIR = hotDir;
       global.__GP_HOT_BOOTSTRAPPED = bundle.version;
       this.currentVersion = bundle.version;
       this.latestUpdate = null;
+
+      if (mainOrPreloadChanged && typeof app.relaunch === 'function' && typeof app.exit === 'function') {
+        console.log(`[GlassUpdater] Core main/preload updated in v${bundle.version} — relaunching cleanly...`);
+        app.relaunch();
+        app.exit(0);
+        return true;
+      }
 
       try {
         if (typeof app.configureHostResolver === 'function') {

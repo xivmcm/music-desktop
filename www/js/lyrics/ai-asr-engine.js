@@ -419,7 +419,21 @@
     const decodeCtx = new AudioCtx();
     let decoded;
     try {
-      decoded = await decodeCtx.decodeAudioData(arrayBuffer);
+      try {
+        decoded = await decodeCtx.decodeAudioData(arrayBuffer.slice(0));
+      } catch (decodeErr) {
+        const proxyUrl = (track.source !== 'local' && !track.blobUrl && typeof window.getAudioStreamUrl === 'function')
+          ? window.getAudioStreamUrl(track)
+          : '';
+        if (proxyUrl) {
+          const pRes = await fetch(proxyUrl);
+          if (!pRes.ok) throw decodeErr;
+          const pAb = await pRes.arrayBuffer();
+          decoded = await decodeCtx.decodeAudioData(pAb);
+        } else {
+          throw decodeErr;
+        }
+      }
     } finally {
       try { await decodeCtx.close(); } catch (_) {}
     }
@@ -434,14 +448,101 @@
     return rendered.getChannelData(0);
   }
 
+  function buildInlineAsrWorkerSource() {
+    return `'use strict';
+const SAMPLE_RATE = ${SAMPLE_RATE};
+const N_FFT = ${N_FFT};
+const HOP_LENGTH = ${HOP_LENGTH};
+const N_MELS = ${N_MELS};
+const N_FREQ_BINS = ${N_FREQ_BINS};
+const CLAMP_MIN = ${CLAMP_MIN};
+const CLAMP_MAX = ${CLAMP_MAX};
+const FRAME_SEC = ${FRAME_SEC};
+
+let ortLoaded = false;
+let session = null;
+let cachedHann = null;
+let cachedCos = null;
+let cachedSin = null;
+let cachedFbank = null;
+
+${getHannWindow.toString()}
+${getDftTables.toString()}
+${hzToMelHtk.toString()}
+${melToHzHtk.toString()}
+${getHtkMelFilterbank.toString()}
+${computeGigaamV3LogMel.toString()}
+${formatLrcTimestamp.toString()}
+${decodeGigaamCtcToLrc.toString()}
+
+self.onmessage = async (evt) => {
+  const data = evt.data || {};
+  const { reqId, type } = data;
+  try {
+    if (type === 'init') {
+      const baseUrl = data.baseUrl;
+      if (!ortLoaded) {
+        self.importScripts(baseUrl + 'ort.wasm.min.js');
+        ortLoaded = true;
+      }
+      if (!self.ort) throw new Error('ONNX Runtime Web не загрузился');
+      self.ort.env.wasm.numThreads = 1;
+      self.ort.env.wasm.simd = true;
+      self.ort.env.wasm.proxy = false;
+      self.ort.env.wasm.wasmPaths = baseUrl;
+      if (!session) {
+        session = await self.ort.InferenceSession.create(baseUrl + 'v3_e2e_ctc.int8.onnx', {
+          executionProviders: ['wasm'],
+          graphOptimizationLevel: 'basic'
+        });
+      }
+      self.postMessage({ reqId, ok: true, inputs: session.inputNames, outputs: session.outputNames });
+      return;
+    }
+    if (type === 'transcribe-chunk') {
+      if (!session) throw new Error('Сессия GigaAM v3 не инициализирована');
+      const { pcm, chunkOffsetSec = 0, vocab = [] } = data;
+      const { features, numFrames } = computeGigaamV3LogMel(pcm);
+      const featTensor = new self.ort.Tensor('float32', features, [1, N_MELS, numFrames]);
+      const lenTensor = new self.ort.Tensor('int64', BigInt64Array.from([BigInt(numFrames)]), [1]);
+      const inputMap = {};
+      const inputNames = session.inputNames || ['features', 'feature_lengths'];
+      inputMap[inputNames[0]] = featTensor;
+      if (inputNames[1]) inputMap[inputNames[1]] = lenTensor;
+      const outputs = await session.run(inputMap);
+      const outName = session.outputNames?.[0] || Object.keys(outputs)[0];
+      const logProbsTensor = outputs[outName];
+      const dims = logProbsTensor.dims || [1, 0, 257];
+      const timeSteps = dims.length === 3 ? dims[1] : dims[0];
+      const numClasses = dims.length === 3 ? dims[2] : dims[1];
+      const decoded = decodeGigaamCtcToLrc(logProbsTensor.data, timeSteps, numClasses, vocab, chunkOffsetSec);
+      self.postMessage({ reqId, ok: true, lines: decoded.lines, text: decoded.text });
+      return;
+    }
+    self.postMessage({ reqId, ok: false, error: 'Unknown message type: ' + type });
+  } catch (err) {
+    self.postMessage({ reqId, ok: false, error: err && err.message ? err.message : String(err) });
+  }
+};`;
+  }
+
   async function ensureWorker(baseUrl) {
     if (activeWorker) return activeWorker;
     const isFileProto = typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
     const tryBlobWorker = async () => {
-      if (!baseUrl) throw new Error('Не указан URL локального моста для воркера AI');
-      const wRes = await fetch(`${baseUrl}ai-asr-worker.js`);
-      if (!wRes.ok) throw new Error(`Не удалось загрузить ai-asr-worker.js (HTTP ${wRes.status})`);
-      const code = await wRes.text();
+      let code = '';
+      if (baseUrl) {
+        try {
+          const wRes = await fetch(`${baseUrl}ai-asr-worker.js`);
+          if (wRes.ok) {
+            code = await wRes.text();
+          }
+        } catch (_) {}
+      }
+      if (!code) {
+        // Fallback for legacy main.js that does not yet expose /__gp_ai_models/ai-asr-worker.js
+        code = buildInlineAsrWorkerSource();
+      }
       const blob = new Blob([code], { type: 'application/javascript' });
       activeWorkerBlobUrl = URL.createObjectURL(blob);
       activeWorker = new Worker(activeWorkerBlobUrl);
@@ -455,10 +556,7 @@
       activeWorker = new Worker('js/lyrics/ai-asr-worker.js');
       return activeWorker;
     } catch (err) {
-      if (baseUrl) {
-        return await tryBlobWorker();
-      }
-      throw err;
+      return await tryBlobWorker();
     }
   }
 
@@ -585,6 +683,7 @@
     formatLrcTimestamp,
     decodeGigaamCtcToLrc,
     splitPcmIntoChunks,
+    buildInlineAsrWorkerSource,
     getStatus,
     onDownloadProgress,
     downloadModel,

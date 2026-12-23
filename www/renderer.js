@@ -1,5 +1,5 @@
 const isElectron = Boolean(window.electronAPI);
-const APP_VERSION = '1.22.1';
+const APP_VERSION = '1.22.2';
 window.APP_VERSION = APP_VERSION;
 if (typeof document !== 'undefined') {
   const syncVersionBadges = () => {
@@ -1466,10 +1466,57 @@ function detectClientAudioFormat(bytes, fallbackContentType = '') {
   return { mimeType: 'audio/mpeg', ext: 'mp3' };
 }
 
+let legacyMainHlsBroken = false;
+
+function isHeadlessFmp4(bytes) {
+  if (!bytes || bytes.length < 8) return false;
+  const f4 = String.fromCharCode(bytes[4], bytes[5], bytes[6], bytes[7]);
+  return f4 === 'moof' || f4 === 'styp' || f4 === 'sidx';
+}
+
+function isValidDecodableAudioHeader(bytes) {
+  if (!bytes || bytes.length < 12) return false;
+  if (isHeadlessFmp4(bytes)) return false;
+  const b0 = bytes[0], b1 = bytes[1], b2 = bytes[2], b3 = bytes[3];
+  const f0 = String.fromCharCode(b0, b1, b2, b3);
+  const f4 = String.fromCharCode(bytes[4], bytes[5], bytes[6], bytes[7]);
+  if (f4 === 'ftyp' || f4 === 'moov') return true;
+  if (f0 === 'RIFF' && String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]) === 'WAVE') return true;
+  if (f0 === 'OggS' || f0 === 'fLaC') return true;
+  if (b0 === 0x49 && b1 === 0x44 && b2 === 0x33) return true; // ID3
+  if (b0 === 0x47 && bytes.length >= 189 && bytes[188] === 0x47) return false; // Raw MPEG-TS
+  if (bytes.length >= 7 && String.fromCharCode(...bytes.subarray(0, 7)) === '#EXTM3U') return false;
+  if (b0 === 0xFF && (b1 & 0xE0) === 0xE0) return true; // MP3 / ADTS AAC sync
+  return true;
+}
+
+async function fetchBinaryWithFallbackClient(url) {
+  try {
+    const res = await fetch(url);
+    if (res.ok) return new Uint8Array(await res.arrayBuffer());
+  } catch (_) {}
+  if (window.electronAPI && typeof window.electronAPI.aiAsrFetchAudio === 'function') {
+    const res = await window.electronAPI.aiAsrFetchAudio({ url });
+    if (res && res.ok && res.data) {
+      return res.data instanceof Uint8Array ? res.data : new Uint8Array(res.data);
+    }
+    throw new Error(res?.error || 'Не удалось загрузить сегмент аудио');
+  }
+  throw new Error('Не удалось загрузить сегмент аудио');
+}
+
 async function fetchHlsAudioClient(url, depth = 0) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const text = await res.text();
+  let text = '';
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    text = await res.text();
+  } catch (err) {
+    if (window.electronAPI && typeof window.electronAPI.aiAsrFetchAudio === 'function') {
+      throw err;
+    }
+    throw err;
+  }
   const parsed = parseHlsPlaylistClient(text, url);
   if (parsed.isMaster) {
     if (!parsed.variants.length || depth >= 2) throw new Error('Пустой HLS master-плейлист');
@@ -1479,9 +1526,7 @@ async function fetchHlsAudioClient(url, depth = 0) {
 
   const chunks = [];
   if (parsed.initUrl) {
-    const initRes = await fetch(parsed.initUrl);
-    if (!initRes.ok) throw new Error(`Ошибка загрузки init-сегмента (HTTP ${initRes.status})`);
-    chunks.push(new Uint8Array(await initRes.arrayBuffer()));
+    chunks.push(await fetchBinaryWithFallbackClient(parsed.initUrl));
   }
 
   const segResults = new Array(parsed.segmentUrls.length);
@@ -1490,9 +1535,7 @@ async function fetchHlsAudioClient(url, depth = 0) {
   const worker = async () => {
     while (nextIdx < parsed.segmentUrls.length) {
       const idx = nextIdx++;
-      const sRes = await fetch(parsed.segmentUrls[idx]);
-      if (!sRes.ok) throw new Error(`Ошибка загрузки сегмента ${idx + 1} (HTTP ${sRes.status})`);
-      segResults[idx] = new Uint8Array(await sRes.arrayBuffer());
+      segResults[idx] = await fetchBinaryWithFallbackClient(parsed.segmentUrls[idx]);
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, parsed.segmentUrls.length) }, worker));
@@ -1511,6 +1554,7 @@ async function fetchHlsAudioClient(url, depth = 0) {
     mimeType: fmt.mimeType,
     ext: fmt.ext,
     isHls: true,
+    isFmp4: Boolean(parsed.initUrl),
     segmentCount: segResults.length
   };
 }
@@ -1554,12 +1598,30 @@ async function fetchTrackAudioBuffer(track, onStage) {
   if (!targetUrl) throw new Error('Не удалось получить URL аудиопотока');
 
   const fetchOne = async (url) => {
+    const looksLikeHls = url.includes('.m3u8') || url.includes('/hls');
+    if (looksLikeHls && legacyMainHlsBroken) {
+      return await fetchHlsAudioClient(url);
+    }
+
     if (window.electronAPI && typeof window.electronAPI.aiAsrFetchAudio === 'function') {
       const res = await window.electronAPI.aiAsrFetchAudio({ url });
       if (!res || !res.ok || !res.data) {
         throw new Error(res?.error || 'Не удалось скачать аудиопоток');
       }
       const bytes = res.data instanceof Uint8Array ? res.data : new Uint8Array(res.data);
+      const isLegacyHlsResponse = Boolean(res.isHls) && (
+        isHeadlessFmp4(bytes) ||
+        !isValidDecodableAudioHeader(bytes) ||
+        (res.isFmp4 === undefined && res.mimeType === undefined)
+      );
+      if (isLegacyHlsResponse) {
+        legacyMainHlsBroken = true;
+        console.warn('[Audio Fetch] Detected legacy main.js HLS response without init.mp4 — recovering via client HLS loader');
+        return await fetchHlsAudioClient(url);
+      }
+      if (isHeadlessFmp4(bytes)) {
+        throw new Error('Получен неполный fMP4 поток без заголовка init.mp4');
+      }
       const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
       const fmt = detectClientAudioFormat(bytes.subarray(0, 16), res.mimeType || '');
       return {
@@ -1567,11 +1629,12 @@ async function fetchTrackAudioBuffer(track, onStage) {
         mimeType: res.mimeType || fmt.mimeType,
         ext: res.ext || fmt.ext,
         isHls: Boolean(res.isHls),
+        isFmp4: Boolean(res.isFmp4 || fmt.mimeType === 'audio/mp4'),
         segmentCount: res.segmentCount || 0
       };
     }
 
-    if (url.includes('.m3u8') || url.includes('/hls')) {
+    if (looksLikeHls) {
       return await fetchHlsAudioClient(url);
     }
     const res = await fetch(url);
@@ -1599,6 +1662,8 @@ async function fetchTrackAudioBuffer(track, onStage) {
   }
 }
 
+window.isHeadlessFmp4 = isHeadlessFmp4;
+window.isValidDecodableAudioHeader = isValidDecodableAudioHeader;
 window.fetchTrackAudioBuffer = fetchTrackAudioBuffer;
 
 async function executeTrackDownload(track, mode = 'original', presetOverride = null) {
@@ -1623,7 +1688,22 @@ async function executeTrackDownload(track, mode = 'original', presetOverride = n
     let suffix = '';
 
     if (isRemix && window.GP && window.GP.Audio && typeof window.GP.Audio.renderTrackWithEffects === 'function') {
-      const rendered = await window.GP.Audio.renderTrackWithEffects(rawBuffer, presetOverride);
+      let rendered;
+      try {
+        rendered = await window.GP.Audio.renderTrackWithEffects(rawBuffer, presetOverride);
+      } catch (renderErr) {
+        const proxyUrl = (track.source !== 'local' && !track.blobUrl && typeof getAudioStreamUrl === 'function')
+          ? getAudioStreamUrl(track)
+          : '';
+        if (proxyUrl) {
+          const pRes = await fetch(proxyUrl);
+          if (!pRes.ok) throw renderErr;
+          const pAb = await pRes.arrayBuffer();
+          rendered = await window.GP.Audio.renderTrackWithEffects(pAb, presetOverride);
+        } else {
+          throw renderErr;
+        }
+      }
       finalBlob = rendered.blob;
       fileExt = rendered.extension || 'wav';
       mimeType = rendered.mimeType || 'audio/wav';

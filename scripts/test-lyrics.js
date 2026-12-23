@@ -428,6 +428,39 @@ tsBuf[192] = 0xAA; tsBuf[193] = 0xBB;
 const demuxed = hlsSandbox.demuxMpegTsAudio(tsBuf);
 assert(demuxed[0] === 0xFF && demuxed[1] === 0xF1 && demuxed[2] === 0x50 && demuxed.length < tsBuf.length, 'demuxMpegTsAudio strips TS/PES headers and preserves elementary ADTS AAC audio');
 
+// 15. Regression tests for legacy v1.22.0 main.js recovery (headless fMP4 detection + inline Blob Worker source)
+const rendererJsSrc = fs.readFileSync(path.join(__dirname, '../renderer.js'), 'utf8');
+const extractRendererHelper = (fnName) => {
+  const start = rendererJsSrc.indexOf(`function ${fnName}(`);
+  if (start === -1) return '';
+  let depth = 0, started = false;
+  for (let i = start; i < rendererJsSrc.length; i++) {
+    if (rendererJsSrc[i] === '{') { depth++; started = true; }
+    else if (rendererJsSrc[i] === '}') {
+      depth--;
+      if (started && depth === 0) return rendererJsSrc.slice(start, i + 1);
+    }
+  }
+  return '';
+};
+const hdrSandbox = { Uint8Array, String };
+vm.runInNewContext([
+  extractRendererHelper('isHeadlessFmp4'),
+  extractRendererHelper('isValidDecodableAudioHeader')
+].join('\n'), hdrSandbox);
+const moofBytes = new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x6D, 0x6F, 0x6F, 0x66, 0x00, 0x00, 0x00, 0x10]);
+const ftypBytes = new Uint8Array([0x00, 0x00, 0x00, 0x1C, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x35]);
+assert(hdrSandbox.isHeadlessFmp4(moofBytes) === true, 'isHeadlessFmp4 detects moof-only headless fMP4 chunk');
+assert(hdrSandbox.isHeadlessFmp4(ftypBytes) === false, 'isHeadlessFmp4 accepts valid ftyp fMP4 stream');
+assert(hdrSandbox.isValidDecodableAudioHeader(moofBytes) === false, 'isValidDecodableAudioHeader rejects headless moof chunk');
+assert(hdrSandbox.isValidDecodableAudioHeader(ftypBytes) === true, 'isValidDecodableAudioHeader accepts ftyp MP4 header');
+
+assert(typeof sandbox.GP.AiAsr.buildInlineAsrWorkerSource === 'function', 'buildInlineAsrWorkerSource is exported');
+const inlineWorkerSrc = sandbox.GP.AiAsr.buildInlineAsrWorkerSource();
+assert(inlineWorkerSrc.includes('computeGigaamV3LogMel') && inlineWorkerSrc.includes('v3_e2e_ctc.int8.onnx'), 'Inline worker source includes log-mel preprocessor and model loader');
+new vm.Script(inlineWorkerSrc);
+assert(true, 'Inline worker source compiles cleanly as valid JS');
+
 console.log(`TEST RESULTS: ${passCount} / ${passCount + failCount} PASSED`);
 if (failCount === 0) {
   console.log('[ALL TESTS PASSED SUCCESSFULLY]');

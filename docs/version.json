@@ -1,18 +1,18 @@
 {
-  "version": "1.22.1",
-  "pub_date": "2026-12-23T13:50:00Z",
-  "changelog": "GlassPlayer v1.22.1:\n- GigaAM v3 AI и Studio Export: поддержка SoundCloud HLS v7 fMP4 (#EXT-X-MAP init.mp4), master-плейлистов и MPEG-TS — устранена ошибка decodeAudioData, экспорт оригиналов (.m4a/.mp3) и ремиксов Studio FX / пресетов работает стабильно, воркер GigaAM v3 запускается безопасно через локальный мост\n- Мини-плеер: исправлено меню «...» (Дополнительно) — стеклянная капсула с лайком/shuffle/repeat плавно заменяет кнопки управления без перекрытий\n- Профиль пользователя: компактная горизонтальная плашка без пустого вертикального пространства\n- Профиль исполнителя: исправлена привязка очереди при клике по трекам из «Популярных», «Всех релизов» и «Показать ещё»",
+  "version": "1.22.2",
+  "pub_date": "2026-12-23T14:17:00Z",
+  "changelog": "GlassPlayer v1.22.2:\n- Полное исправление decodeAudioData для GigaAM v3 AI и Studio Export даже без перезапуска после горячего обновления с v1.22.0\n- Клиентский fallback-загрузчик HLS fMP4 (init.mp4 + сегменты + бэкенд /api/stream) при обнаружении старого IPC-ответа\n- Встроенный inline Blob Worker для GigaAM v3 на случай 404 от старого локального моста\n- Автоматический перезапуск приложения (app.relaunch) при обновлении main.js или preload.js в hot-update",
   "platforms": {
     "win64": {
-      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.22.1.exe",
-      "filename": "GlassPlayer-Setup-1.22.1.exe"
+      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.22.2.exe",
+      "filename": "GlassPlayer-Setup-1.22.2.exe"
     }
   },
   "releaseDate": "2026-12-23",
   "hotUpdate": {
     "url": "https://raw.githubusercontent.com/xivmcm/music-desktop/main/docs/hot-update.gz",
     "fallbackUrl": "https://xivmcm.github.io/music-desktop/hot-update.gz",
-    "sha256": "f8edb3cfbbb1994dc5fdc92487ef85795a46dec38a4141310b8046a380cdcafc",
-    "size": 820444
+    "sha256": "2a1cf3a965a2f3d991e19348ef0c645155fc6dfbac090f743bfc66ae7558c71c",
+    "size": 823518
   }
 }

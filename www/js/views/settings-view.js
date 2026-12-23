@@ -32,7 +32,7 @@
   }
 
   function getAppVersion() {
-    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.23.0';
+    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.24.0';
   }
 
   function getApiUrl() {
@@ -901,10 +901,16 @@
                 `}
               </div>
               <div class="studio-wallpaper-actions">
-                <button type="button" id="bg-image-upload-btn" class="studio-primary-btn full">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                  <span>Выбрать Фото / GIF / Видео</span>
-                </button>
+                <div class="studio-wallpaper-btn-row" style="width:100%;">
+                  <button type="button" id="bg-open-gallery-btn" class="studio-primary-btn" style="flex:1;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="10" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="17" width="7" height="4" rx="1.5"></rect></svg>
+                    <span>Онлайн-галерея и GIF</span>
+                  </button>
+                  <button type="button" id="bg-image-upload-btn" class="studio-secondary-btn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                    <span>С файла</span>
+                  </button>
+                </div>
                 <div class="studio-wallpaper-btn-row">
                   <button type="button" id="bg-crop-btn" class="studio-secondary-btn ${savedBgImage && !savedBgIsVideo ? '' : 'hidden'}">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"></path><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"></path></svg>
@@ -921,6 +927,8 @@
                 <input type="file" id="bg-image-file-input" accept="image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.gif,.mov" style="display: none;">
               </div>
             </div>
+
+            <div id="studio-bg-library-strip" class="studio-bg-library-strip hidden"></div>
 
             <div class="studio-controls-stack">
               ${renderSliderRow({
@@ -1008,9 +1016,14 @@
                   ${savedMiniBgImage ? '' : '<span>Нет фото</span>'}
                 </div>
                 <div class="studio-wallpaper-actions">
-                  <button type="button" id="mini-bg-upload-btn" class="studio-primary-btn full">
-                    <span>Выбрать фон мини-плеера</span>
-                  </button>
+                  <div class="studio-wallpaper-btn-row" style="width:100%;">
+                    <button type="button" id="mini-bg-open-gallery-btn" class="studio-primary-btn" style="flex:1;">
+                      <span>Галерея / GIF</span>
+                    </button>
+                    <button type="button" id="mini-bg-upload-btn" class="studio-secondary-btn">
+                      <span>С файла</span>
+                    </button>
+                  </div>
                   <div class="studio-wallpaper-btn-row">
                     <button type="button" id="mini-bg-crop-btn" class="studio-secondary-btn ${savedMiniBgImage ? '' : 'hidden'}">
                       <span>Кадрировать 370×110</span>
@@ -2274,6 +2287,131 @@
           }
         });
       });
+    }
+
+    // Online Background & GIF Gallery Wiring + Saved Library Quick Strip
+    const bgOpenGalleryBtn = panel.querySelector('#bg-open-gallery-btn');
+    if (bgOpenGalleryBtn) {
+      bgOpenGalleryBtn.addEventListener('click', () => {
+        window.GP?.BackgroundGallery?.open?.({ target: 'main' });
+      });
+    }
+    const miniBgOpenGalleryBtn = panel.querySelector('#mini-bg-open-gallery-btn');
+    if (miniBgOpenGalleryBtn) {
+      miniBgOpenGalleryBtn.addEventListener('click', () => {
+        window.GP?.BackgroundGallery?.open?.({ target: 'mini' });
+      });
+    }
+
+    const libStripEl = panel.querySelector('#studio-bg-library-strip');
+    const renderStudioLibraryStrip = async () => {
+      if (!libStripEl || !window.GP?.BackgroundGallery?.refreshLibrary) return;
+      try {
+        const res = await window.GP.BackgroundGallery.refreshLibrary();
+        const items = Array.isArray(res?.items) ? res.items : [];
+        if (!items.length) {
+          libStripEl.classList.add('hidden');
+          libStripEl.innerHTML = '';
+          return;
+        }
+        libStripEl.classList.remove('hidden');
+        libStripEl.innerHTML = items.slice(0, 6).map((item) => {
+          const thumb = item.thumbLocalUrl || item.thumbUrl || item.localUrl || '';
+          const badge = item.mediaType === 'video' ? 'LIVE' : (item.mediaType === 'gif' ? 'GIF' : '');
+          return `<button type="button" class="studio-bg-lib-tile" data-lib-id="${escapeHTML(item.id)}" style="background-image:url('${String(thumb).replace(/'/g, '%27')}');" title="${escapeHTML(item.title || '')}">${badge ? `<span class="studio-bg-lib-badge">${badge}</span>` : ''}</button>`;
+        }).join('') + `<button type="button" class="studio-bg-lib-tile is-more" id="studio-bg-lib-more">Все (${items.length})</button>`;
+
+        libStripEl.querySelectorAll('.studio-bg-lib-tile[data-lib-id]').forEach((tile) => {
+          tile.addEventListener('click', () => {
+            const found = items.find((x) => x.id === tile.dataset.libId);
+            if (found) window.GP?.BackgroundGallery?.applyBackgroundItem?.(found, 'main');
+          });
+        });
+        libStripEl.querySelector('#studio-bg-lib-more')?.addEventListener('click', () => {
+          window.GP?.BackgroundGallery?.open?.({ target: 'main', view: 'library' });
+        });
+      } catch (_) {}
+    };
+    renderStudioLibraryStrip();
+
+    // Sync Studio UI live when backgrounds change from the Gallery modal (deduplicated listener)
+    if (window._gpStudioBgChangedHandler && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('gp:background-changed', window._gpStudioBgChangedHandler);
+    }
+    window._gpStudioBgChangedHandler = (evt) => {
+      const d = evt?.detail || {};
+      const stored = window.GP?.Theme?.getStoredCustomTheme?.() || readThemeFromControls();
+      if (d.target === 'mini') {
+        if (miniBgThumb && d.bgRef) {
+          miniBgThumb.classList.add('has-media');
+          miniBgThumb.style.backgroundImage = `url("${d.bgRef}")`;
+          miniBgThumb.innerHTML = '';
+        }
+        if (miniBgCropBtn) miniBgCropBtn.classList.remove('hidden');
+        if (miniBgClearBtn) miniBgClearBtn.classList.remove('hidden');
+        panel.querySelectorAll('.studio-mini-mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.miniBgMode === 'custom'));
+        const uploadCard = panel.querySelector('#mini-bg-upload-card');
+        if (uploadCard) uploadCard.classList.remove('hidden');
+      } else {
+        if (bgWallpaperThumb && d.bgRef) {
+          bgWallpaperThumb.classList.add('has-media');
+          if (d.isVideo) {
+            bgWallpaperThumb.style.backgroundImage = '';
+            bgWallpaperThumb.innerHTML = '<span class="studio-wallpaper-badge">VIDEO</span>';
+          } else {
+            bgWallpaperThumb.style.backgroundImage = `url("${d.bgRef}")`;
+            bgWallpaperThumb.innerHTML = '';
+          }
+        }
+        if (bgImageClearBtn) bgImageClearBtn.classList.remove('hidden');
+        if (bgCropBtn) bgCropBtn.classList.toggle('hidden', Boolean(d.isVideo));
+        if (bgExtractPaletteBtn) bgExtractPaletteBtn.classList.toggle('hidden', Boolean(d.isVideo));
+        const opVal = localStorage.getItem('gp_bg_image_opacity') || '68';
+        if (bgOpacitySlider) {
+          bgOpacitySlider.value = opVal;
+          syncSliderFill(bgOpacitySlider);
+        }
+        if (bgOpacityValText) bgOpacityValText.textContent = `${opVal}%`;
+      }
+      updateStudioLiveDisplays(stored);
+      renderStudioLibraryStrip();
+    };
+    if (typeof window.addEventListener === 'function' && typeof window.removeEventListener === 'function') {
+      window.addEventListener('gp:background-changed', window._gpStudioBgChangedHandler);
+
+      if (window._gpStudioBgLibHandler) {
+        window.removeEventListener('gp:bg-library-changed', window._gpStudioBgLibHandler);
+      }
+      window._gpStudioBgLibHandler = () => renderStudioLibraryStrip();
+      window.addEventListener('gp:bg-library-changed', window._gpStudioBgLibHandler);
+
+      if (window._gpStudioOpenCropHandler) {
+        window.removeEventListener('gp:open-bg-crop', window._gpStudioOpenCropHandler);
+      }
+      window._gpStudioOpenCropHandler = (evt) => {
+        const d = evt?.detail || {};
+        const target = d.target === 'mini' ? 'mini' : 'main';
+        const imgUrl = d.imageUrl || (target === 'mini' ? localStorage.getItem('gp_mini_bg_image') : localStorage.getItem('gp_bg_image'));
+        if (!imgUrl) return;
+        const stored = window.GP?.Theme?.getStoredCustomTheme?.() || readThemeFromControls();
+        openBackgroundCropModal({
+          target,
+          imageUrl: imgUrl,
+          posX: target === 'mini' ? (stored.miniBgPosX ?? 50) : (stored.bgPosX ?? 50),
+          posY: target === 'mini' ? (stored.miniBgPosY ?? 50) : (stored.bgPosY ?? 50),
+          zoom: target === 'mini' ? (stored.miniBgZoom ?? 100) : (stored.bgZoom ?? 100),
+          onApply: ({ posX, posY, zoom }) => {
+            const next = target === 'mini'
+              ? { ...stored, miniBgPosX: posX, miniBgPosY: posY, miniBgZoom: zoom }
+              : { ...stored, bgPosX: posX, bgPosY: posY, bgZoom: zoom };
+            activateCustomMode();
+            window.GP?.Theme?.commitCustomTheme?.(next, { persist: true });
+            updateStudioLiveDisplays(next);
+            showToast(target === 'mini' ? 'Кадрирование мини-плеера сохранено' : 'Кадрирование обоев сохранено', 'success', 'Visual Studio');
+          }
+        });
+      };
+      window.addEventListener('gp:open-bg-crop', window._gpStudioOpenCropHandler);
     }
 
     // Visual Font Picker Pills -> synced with #theme-font-family

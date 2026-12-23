@@ -65,7 +65,7 @@
   <!-- Sliding Left Sidebar -->
   <aside id="sidebar" class="sidebar">
     <div class="sidebar-header">
-      <div class="sidebar-logo">GLASSPLAYER <span class="app-version-badge">v1.23.0</span></div>
+      <div class="sidebar-logo">GLASSPLAYER <span class="app-version-badge">v1.24.0</span></div>
     </div>
     <nav class="sidebar-menu">
       <button id="home-button" class="sidebar-btn active" title="Home">
@@ -265,10 +265,11 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         </button>
         <button id="expand-player-btn" class="player-btn expand-player-btn" title="Очередь и развёрнутый плеер" aria-label="Развернуть плеер и очередь">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="17 11 12 6 7 11"></polyline>
-            <line x1="5" y1="18" x2="19" y2="18"></line>
-            <line x1="5" y1="14" x2="15" y2="14"></line>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="6.5" x2="20" y2="6.5"></line>
+            <line x1="4" y1="12" x2="13" y2="12"></line>
+            <line x1="4" y1="17.5" x2="11" y2="17.5"></line>
+            <polygon points="16.5 11.5 21 14.5 16.5 17.5" fill="currentColor" stroke="none"></polygon>
           </svg>
         </button>
         <button id="lyrics-btn" class="player-btn lyrics-btn" title="Текст песни" aria-label="Текст песни">
@@ -321,7 +322,13 @@
       <div class="expanded-mode-switcher" role="group" aria-label="Режим плеера">
         <button type="button" class="expanded-mode-btn active" data-expanded-mode="player" aria-pressed="true">Сейчас играет</button>
         <button type="button" class="expanded-mode-btn" data-expanded-mode="wave" aria-pressed="false">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="10" x2="4" y2="14"></line>
+            <line x1="8" y1="6.5" x2="8" y2="17.5"></line>
+            <line x1="12" y1="3.5" x2="12" y2="20.5"></line>
+            <line x1="16" y1="7" x2="16" y2="17"></line>
+            <line x1="20" y1="10" x2="20" y2="14"></line>
+          </svg>
           <span>Моя волна</span>
         </button>
       </div>
@@ -746,6 +753,7 @@
   <script src="js/library/local-db.js"></script>
   <script src="js/library/dropzone.js"></script>
   <script src="js/theme/theme-engine.js"></script>
+  <script src="js/theme/background-gallery.js"></script>
   <script src="js/lyrics/ai-asr-engine.js"></script>
   <script src="js/lyrics/lyrics-engine.js"></script>
   <script src="js/social/auth.js"></script>

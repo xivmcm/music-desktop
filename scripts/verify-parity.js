@@ -7,6 +7,7 @@ const rootDir = path.resolve(__dirname, '..');
 const pairs = [
   ['renderer.js', 'www/renderer.js'],
   ['index.html', 'www/index.html'],
+  ['style.css', 'www/style.css'],
   ['js/social/socket.js', 'www/js/social/socket.js'],
   ['js/social/auth.js', 'www/js/social/auth.js'],
   ['js/social/friends.js', 'www/js/social/friends.js'],
@@ -16,10 +17,14 @@ const pairs = [
   ['js/player/player-controller.js', 'www/js/player/player-controller.js'],
   ['js/player/wave-engine.js', 'www/js/player/wave-engine.js'],
   ['js/player/expanded-player.js', 'www/js/player/expanded-player.js'],
+  ['js/lyrics/lyrics-engine.js', 'www/js/lyrics/lyrics-engine.js'],
   ['css/components/expanded-player.css', 'www/css/components/expanded-player.css'],
+  ['css/components/background-gallery.css', 'www/css/components/background-gallery.css'],
   ['css/components/mini-player.css', 'www/css/components/mini-player.css'],
+  ['css/views/home-recommendations.css', 'www/css/views/home-recommendations.css'],
   ['js/views/home-view.js', 'www/js/views/home-view.js'],
-  ['js/theme/theme-engine.js', 'www/js/theme/theme-engine.js']
+  ['js/theme/theme-engine.js', 'www/js/theme/theme-engine.js'],
+  ['js/theme/background-gallery.js', 'www/js/theme/background-gallery.js']
 ];
 
 let allMatched = true;

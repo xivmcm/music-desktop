@@ -928,9 +928,12 @@
     waveCard.innerHTML = `
       <div class="my-wave-info">
         <div class="my-wave-icon-wrap">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M2 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/>
-            <path d="M2 16.5c2-3 4-3 6 0s4 3 6 0 4-3 6 0" opacity="0.55"/>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line class="wave-bar wb-1" x1="4" y1="10" x2="4" y2="14"></line>
+            <line class="wave-bar wb-2" x1="8" y1="6.5" x2="8" y2="17.5"></line>
+            <line class="wave-bar wb-3" x1="12" y1="3.5" x2="12" y2="20.5"></line>
+            <line class="wave-bar wb-4" x1="16" y1="7" x2="16" y2="17"></line>
+            <line class="wave-bar wb-5" x1="20" y1="10" x2="20" y2="14"></line>
           </svg>
         </div>
         <div class="my-wave-text">

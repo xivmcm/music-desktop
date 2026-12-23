@@ -1,18 +1,18 @@
 {
-  "version": "1.23.0",
-  "pub_date": "2026-12-23T16:33:00Z",
-  "changelog": "GlassPlayer v1.23.0:\n- Развёрнутый плеер 2026: вкладки Далее (управление очередью), Похожие (граф SoundCloud), Текст\n- Умная бесконечная Моя волна 2.0 с живой аудио-реактивной волной, настройкой вайба и доли новинок\n- Плавный двухфазный переход мини-плеера и полное устранение чёрной полосы внизу\n- Полная синхронизация всех новых элементов с Visual Studio 2.0 (тёмные и светлые темы)",
+  "version": "1.24.0",
+  "pub_date": "2026-12-23T17:45:00Z",
+  "changelog": "GlassPlayer v1.24.0:\n- Онлайн-галерея фонов, GIF и живых видео в стиле Pinterest с эконом-режимом и локальной библиотекой\n- Полноценный встроенный текст песни в развёрнутом плеере с плавной синхронизацией, выбором вариантов и настройками шрифта/режима\n- Исправлены и обновлены SVG-иконки очереди/развёрнутого плеера и «Моя волна»",
   "platforms": {
     "win64": {
-      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.23.0.exe",
-      "filename": "GlassPlayer-Setup-1.23.0.exe"
+      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.24.0.exe",
+      "filename": "GlassPlayer-Setup-1.24.0.exe"
     }
   },
   "releaseDate": "2026-12-23",
   "hotUpdate": {
     "url": "https://raw.githubusercontent.com/xivmcm/music-desktop/main/docs/hot-update.gz",
     "fallbackUrl": "https://xivmcm.github.io/music-desktop/hot-update.gz",
-    "sha256": "14ec2b545137e7ee912a9c3e0ca1be110338843bfddcca88471b319b80e73124",
-    "size": 870364
+    "sha256": "e13ff1436f6bd49e256605d0515351fd892af681b90a86362d0e8389943aff1e",
+    "size": 917739
   }
 }

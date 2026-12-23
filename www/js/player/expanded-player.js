@@ -26,6 +26,15 @@
   let _accentHexCache = '#ffffff';
   let _isLightTone = false;
 
+  // Inline Lyrics UI state inside Expanded Player side panel
+  let _inlineLyricsSettingsOpen = false;
+  let _inlineLyricsPickerOpen = false;
+  let _inlineLyricsSearchResults = null;
+  let _inlineLyricsSearching = false;
+  let _inlineLyricsScrollPausedUntil = 0;
+  let _inlineLyricsLastActiveIdx = -1;
+  let _inlineLyricsRenderKey = '';
+
   const DEFAULT_COVER = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23222'/><path d='M32 28 L72 50 L32 72 Z' fill='%23555'/></svg>";
 
   function escapeHTML(str) {
@@ -497,45 +506,449 @@
     }
 
     if (_activeTab === 'lyrics') {
-      const state = root.lyricsState || GP.Lyrics?.state;
-      const lines = state?.lines || [];
-      if (!lines.length) {
-        listEl.innerHTML = `
-          <div class="expanded-panel-empty">
-            <span>Текст для этого трека ещё не загружен или не найден.</span>
-            <button type="button" class="expanded-cta-btn" id="expanded-open-full-lyrics">Открыть поиск текста</button>
-          </div>
-        `;
-        listEl.querySelector('#expanded-open-full-lyrics')?.addEventListener('click', () => {
-          close();
-          if (typeof root.openLyricsOverlay === 'function') root.openLyricsOverlay();
-          else GP.Lyrics?.openLyricsOverlay?.();
-        });
-        return;
+      renderInlineLyricsPanel(listEl);
+      return;
+    }
+  }
+
+  function getLyricsSnapshotSafe() {
+    if (GP.Lyrics?.getLyricsSnapshot) return GP.Lyrics.getLyricsSnapshot();
+    const st = root.lyricsState || {};
+    return {
+      trackId: st.currentTrackId || null,
+      status: st.status || (st.lrcLines?.length || st.plainText ? 'ready' : 'idle'),
+      format: st.format || null,
+      source: st.source || '',
+      isTrueLrc: Boolean(st.isTrueLrc),
+      isPinned: Boolean(st.isPinned),
+      lrcLines: st.lrcLines || st.lines || [],
+      plainText: st.plainText || '',
+      plainLines: GP.Lyrics?.parsePlainTextLines ? GP.Lyrics.parsePlainTextLines(st.plainText || '') : [],
+      activeIndex: typeof st.lastActiveIdx === 'number' ? st.lastActiveIdx : (typeof st.activeIndex === 'number' ? st.activeIndex : -1),
+      autoSync: st.autoSync !== false,
+      autoPacing: Boolean(st.autoPacing),
+      offsetSec: Number(st.offsetSec) || 0,
+      fontScale: Number(st.fontScale) || 1,
+      candidates: st.candidates || [],
+      activeCandidateId: st.activeCandidateId || null
+    };
+  }
+
+  function openFullscreenLyrics(openAi = false) {
+    close();
+    if (typeof root.openLyricsOverlay === 'function') root.openLyricsOverlay();
+    else GP.Lyrics?.openLyricsOverlay?.();
+    if (openAi) {
+      setTimeout(() => GP.Lyrics?.toggleAiPanel?.(true), 180);
+    }
+  }
+
+  function formatOffsetLabel(offset) {
+    const val = Number(offset) || 0;
+    const sign = val > 0 ? '+' : '';
+    const txt = Number.isInteger(val) ? val.toFixed(1) : val.toFixed(2).replace(/0$/, '');
+    return `${sign}${txt}с`;
+  }
+
+  function syncInlineLyricsActiveLine(currentTimeSec, { forceScroll = false } = {}) {
+    const scrollEl = document.getElementById('expanded-lyrics-scroll');
+    if (!scrollEl) return;
+    const snap = getLyricsSnapshotSafe();
+    if (snap.format !== 'lrc' || !snap.lrcLines.length) return;
+
+    const audioEl = getAudioEl();
+    const curSec = Number.isFinite(Number(currentTimeSec)) ? Number(currentTimeSec) : (audioEl?.currentTime || 0);
+    const activeIdx = GP.Lyrics?.computeActiveLineIndex
+      ? GP.Lyrics.computeActiveLineIndex(curSec)
+      : (() => {
+          const adj = curSec - (snap.offsetSec || 0);
+          let idx = -1;
+          for (let i = 0; i < snap.lrcLines.length; i++) {
+            if (snap.lrcLines[i].time <= adj) idx = i;
+            else break;
+          }
+          return idx;
+        })();
+
+    if (!forceScroll && activeIdx === _inlineLyricsLastActiveIdx) return;
+    _inlineLyricsLastActiveIdx = activeIdx;
+
+    const lineEls = scrollEl.querySelectorAll('.expanded-mini-lyrics-line');
+    lineEls.forEach((el) => {
+      const i = parseInt(el.dataset.lyricIdx, 10);
+      el.classList.toggle('is-active', i === activeIdx);
+      el.classList.toggle('is-past', activeIdx >= 0 && i < activeIdx);
+      el.classList.toggle('is-upcoming', activeIdx < 0 || i > activeIdx);
+    });
+
+    const activeEl = activeIdx >= 0 ? scrollEl.querySelector(`.expanded-mini-lyrics-line[data-lyric-idx="${activeIdx}"]`) : null;
+    const pauseActive = !forceScroll && Date.now() < _inlineLyricsScrollPausedUntil;
+    if (activeEl && snap.autoSync && !pauseActive) {
+      const motionOff = document.documentElement?.classList?.contains('gp-motion-off');
+      const targetTop = activeEl.offsetTop - (scrollEl.clientHeight / 2) + (activeEl.clientHeight / 2);
+      scrollEl.scrollTo({
+        top: Math.max(0, targetTop),
+        behavior: motionOff ? 'auto' : 'smooth'
+      });
+    }
+  }
+
+  function renderInlineLyricsPanel(listEl) {
+    const cur = getCurrentTrack();
+    if (!cur) {
+      listEl.innerHTML = '<div class="expanded-panel-empty"><span>Включите трек, чтобы увидеть текст песни.</span></div>';
+      return;
+    }
+
+    const curId = cur.id || cur.title || 'unknown';
+    let snap = getLyricsSnapshotSafe();
+
+    // Auto-fetch lyrics headlessly the first time user visits Lyrics tab for this track
+    if ((snap.trackId !== curId || snap.status === 'idle') && GP.Lyrics?.ensureLyricsForTrack) {
+      GP.Lyrics.ensureLyricsForTrack(cur);
+      snap = getLyricsSnapshotSafe();
+    }
+
+    const compactSource = String(snap.source || '')
+      .replace(/\s*\(Караоке\)/i, '')
+      .replace(/\s*\(LRC\)/i, '')
+      .trim();
+    const modeBadgeText = snap.status === 'loading'
+      ? 'Поиск текста...'
+      : compactSource
+        ? `${compactSource}${snap.format === 'lrc' && !snap.isTrueLrc ? ' · Ритм' : snap.isTrueLrc ? ' · Синхрон' : ''}`
+        : snap.status === 'not-found'
+          ? 'Не найден'
+          : 'Текст';
+
+    const showSyncToggle = snap.status === 'ready' && snap.isTrueLrc;
+    const showReadPaceToggle = snap.status === 'ready' && !snap.isTrueLrc && Boolean(snap.plainText);
+    const scalePct = Math.round((snap.fontScale || 1) * 100);
+
+    // Inline Variants Drawer HTML
+    let pickerHtml = '';
+    if (_inlineLyricsPickerOpen) {
+      const queryDefault = GP.Lyrics?.cleanLyricsQuery
+        ? (GP.Lyrics.cleanLyricsQuery(cur.title, cur.artist).directQuery || cur.title || '')
+        : `${cur.artist || ''} ${cur.title || ''}`.trim();
+      const results = _inlineLyricsSearchResults !== null ? _inlineLyricsSearchResults : (snap.candidates || []);
+      let candBody = '';
+      if (_inlineLyricsSearching) {
+        candBody = '<div class="expanded-lyrics-cand-empty">Ищем варианты...</div>';
+      } else if (!results.length) {
+        candBody = '<div class="expanded-lyrics-cand-empty">Вариантов пока нет — уточните запрос выше.</div>';
+      } else {
+        candBody = results.slice(0, 12).map((cand, idx) => {
+          const isSel = Boolean(snap.activeCandidateId && cand.id === snap.activeCandidateId);
+          const dur = cand.duration > 0 ? formatTime(cand.duration) : '';
+          return `
+            <button type="button" class="expanded-lyrics-cand-item${isSel ? ' is-selected' : ''}" data-cand-idx="${idx}">
+              <div class="expanded-lyrics-cand-top">
+                <span class="expanded-lyrics-cand-src${cand.hasSynced ? ' is-lrc' : ''}">${escapeHTML(cand.hasSynced ? 'LRC · Синхрон' : (cand.source || 'Текст'))}</span>
+                ${dur ? `<span class="expanded-lyrics-cand-dur">${escapeHTML(dur)}</span>` : ''}
+              </div>
+              <div class="expanded-lyrics-cand-title">${escapeHTML(cand.title || 'Без названия')}</div>
+              <div class="expanded-lyrics-cand-artist">${escapeHTML(cand.artist || '')}</div>
+            </button>
+          `;
+        }).join('');
       }
-      const activeIdx = typeof state.activeIndex === 'number' ? state.activeIndex : -1;
-      listEl.innerHTML = lines.map((line, i) => {
-        const text = typeof line === 'string' ? line : (line.text || '');
-        const tSec = typeof line === 'object' && typeof line.time === 'number' ? line.time : -1;
-        return `<div class="expanded-mini-lyrics-line${i === activeIdx ? ' active' : ''}" data-lyric-time="${tSec}">${escapeHTML(text)}</div>`;
-      }).join('') + `
-        <div style="padding:10px 6px 2px;display:flex;justify-content:center;">
-          <button type="button" class="expanded-action-btn" id="expanded-open-full-lyrics">Открыть на весь экран</button>
+      pickerHtml = `
+        <div class="expanded-lyrics-drawer" id="expanded-lyrics-picker-drawer">
+          <div class="expanded-lyrics-search-row">
+            <input type="text" id="expanded-lyrics-search-input" class="expanded-lyrics-search-input" value="${escapeHTML(queryDefault)}" placeholder="Исполнитель и название...">
+            <button type="button" id="expanded-lyrics-search-btn" class="expanded-lyrics-mini-cta">Найти</button>
+          </div>
+          <div class="expanded-lyrics-cand-list">${candBody}</div>
         </div>
       `;
-      listEl.querySelectorAll('.expanded-mini-lyrics-line').forEach(el => {
-        el.addEventListener('click', () => {
-          const t = parseFloat(el.dataset.lyricTime);
-          if (Number.isFinite(t) && t >= 0 && GP.Player?.seekToSeconds) {
-            GP.Player.seekToSeconds(t);
+    }
+
+    // Inline Settings Drawer HTML
+    let settingsHtml = '';
+    if (_inlineLyricsSettingsOpen) {
+      settingsHtml = `
+        <div class="expanded-lyrics-drawer" id="expanded-lyrics-settings-drawer">
+          <div class="expanded-lyrics-setting-row">
+            <span>Размер шрифта</span>
+            <div class="expanded-lyrics-stepper">
+              <button type="button" id="expanded-lyrics-font-dec" aria-label="Уменьшить шрифт">A−</button>
+              <span class="expanded-lyrics-step-val">${scalePct}%</span>
+              <button type="button" id="expanded-lyrics-font-inc" aria-label="Увеличить шрифт">A+</button>
+            </div>
+          </div>
+          ${snap.format === 'lrc' ? `
+            <div class="expanded-lyrics-setting-row">
+              <span>Сдвиг таймкода</span>
+              <div class="expanded-lyrics-stepper">
+                <button type="button" id="expanded-lyrics-off-dec" aria-label="Раньше на 0.25с">−</button>
+                <span class="expanded-lyrics-step-val">${escapeHTML(formatOffsetLabel(snap.offsetSec))}</span>
+                <button type="button" id="expanded-lyrics-off-inc" aria-label="Позже на 0.25с">+</button>
+              </div>
+            </div>
+            <div class="expanded-lyrics-setting-row">
+              <span>Автопрокрутка</span>
+              <button type="button" id="expanded-lyrics-autosync-switch" class="expanded-lyrics-chip-btn${snap.autoSync ? ' active' : ''}">${snap.autoSync ? 'Вкл' : 'Выкл'}</button>
+            </div>
+          ` : ''}
+          ${!snap.isTrueLrc && snap.plainText ? `
+            <div class="expanded-lyrics-setting-row">
+              <span>Режим показа</span>
+              <div class="expanded-lyrics-seg">
+                <button type="button" id="expanded-lyrics-mode-read" class="${!snap.autoPacing ? 'active' : ''}">Чтение</button>
+                <button type="button" id="expanded-lyrics-mode-pace" class="${snap.autoPacing ? 'active' : ''}">Авто-ритм</button>
+              </div>
+            </div>
+          ` : ''}
+          <div class="expanded-lyrics-setting-actions">
+            ${snap.plainText ? `<button type="button" id="expanded-lyrics-copy-btn" class="expanded-lyrics-chip-btn">Копировать</button>` : ''}
+            <button type="button" id="expanded-lyrics-ai-btn" class="expanded-lyrics-chip-btn">AI GigaAM</button>
+            <button type="button" id="expanded-lyrics-full-btn" class="expanded-lyrics-chip-btn">Во весь экран</button>
+          </div>
+          ${snap.isPinned ? `
+            <div class="expanded-lyrics-setting-actions" style="margin-top:4px;">
+              <button type="button" id="expanded-lyrics-reset-pin" class="expanded-lyrics-chip-btn subtle">Сбросить выбранный вариант</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // Body content
+    let bodyHtml = '';
+    if (snap.status === 'loading' || snap.status === 'idle') {
+      bodyHtml = `
+        <div class="expanded-lyrics-skeleton" aria-label="Загрузка текста">
+          <div class="el-skel-line" style="width:72%;"></div>
+          <div class="el-skel-line" style="width:54%;"></div>
+          <div class="el-skel-line" style="width:84%;"></div>
+          <div class="el-skel-line" style="width:62%;"></div>
+          <div class="el-skel-line" style="width:76%;"></div>
+          <div class="el-skel-line" style="width:46%;"></div>
+        </div>
+      `;
+    } else if (snap.status === 'not-found' || (!snap.lrcLines.length && !snap.plainText)) {
+      bodyHtml = `
+        <div class="expanded-panel-empty">
+          <span>Не удалось автоматически найти текст для этого трека.</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+            <button type="button" class="expanded-cta-btn" id="expanded-lyrics-empty-search">Найти вариант</button>
+            <button type="button" class="expanded-action-btn" id="expanded-lyrics-empty-ai">AI GigaAM</button>
+          </div>
+        </div>
+      `;
+    } else if (snap.format === 'lrc' && snap.lrcLines.length) {
+      const audioEl = getAudioEl();
+      const activeIdx = GP.Lyrics?.computeActiveLineIndex
+        ? GP.Lyrics.computeActiveLineIndex(audioEl?.currentTime || 0)
+        : snap.activeIndex;
+      _inlineLyricsLastActiveIdx = activeIdx;
+      bodyHtml = snap.lrcLines.map((line, i) => {
+        const cls = [
+          'expanded-mini-lyrics-line',
+          line.isSection ? 'is-section' : '',
+          i === activeIdx ? 'is-active' : (activeIdx >= 0 && i < activeIdx ? 'is-past' : 'is-upcoming')
+        ].filter(Boolean).join(' ');
+        const tSec = typeof line.time === 'number' ? line.time : -1;
+        return `<div class="${cls}" data-lyric-idx="${i}" data-lyric-time="${tSec}">${escapeHTML(line.text || '')}</div>`;
+      }).join('');
+    } else {
+      const pLines = snap.plainLines && snap.plainLines.length
+        ? snap.plainLines
+        : String(snap.plainText || '').split('\n').map(l => ({ text: l.trim(), isSection: false, isGap: !l.trim() }));
+      bodyHtml = `<div class="expanded-plain-wrap">` + pLines.map(item => {
+        if (item.isGap) return '<div class="expanded-plain-gap"></div>';
+        if (item.isSection) return `<div class="expanded-plain-section">${escapeHTML(item.text)}</div>`;
+        return `<div class="expanded-plain-line">${escapeHTML(item.text)}</div>`;
+      }).join('') + `</div>`;
+    }
+
+    const resyncVisible = snap.format === 'lrc' && snap.autoSync && Date.now() < _inlineLyricsScrollPausedUntil;
+    const renderKey = `${curId}|${snap.status}|${snap.format}|${snap.source}|${snap.lrcLines.length}|${snap.plainText.length}|${snap.autoSync}|${snap.autoPacing}|${snap.offsetSec}|${snap.fontScale}|${_inlineLyricsSettingsOpen}|${_inlineLyricsPickerOpen}|${_inlineLyricsSearching}`;
+    const prevScrollTop = _inlineLyricsRenderKey.startsWith(`${curId}|`)
+      ? (listEl.querySelector('#expanded-lyrics-scroll')?.scrollTop || 0)
+      : 0;
+    _inlineLyricsRenderKey = renderKey;
+
+    listEl.innerHTML = `
+      <div class="expanded-lyrics-wrap" style="--inline-lyrics-scale:${snap.fontScale || 1};">
+        <div class="expanded-lyrics-toolbar">
+          <span class="expanded-lyrics-source-pill" title="${escapeHTML(modeBadgeText)}">${escapeHTML(modeBadgeText)}</span>
+          <div class="expanded-lyrics-tool-btns">
+            ${showSyncToggle ? `
+              <button type="button" id="expanded-lyrics-quick-sync" class="expanded-lyrics-icon-pill${snap.autoSync ? ' active' : ''}" title="${snap.autoSync ? 'Отключить автопрокрутку (режим чтения)' : 'Включить автопрокрутку'}">
+                <span>${snap.autoSync ? 'Синхрон' : 'Чтение'}</span>
+              </button>
+            ` : ''}
+            ${showReadPaceToggle ? `
+              <button type="button" id="expanded-lyrics-quick-pace" class="expanded-lyrics-icon-pill${snap.autoPacing ? ' active' : ''}" title="Переключить режим чтения и авто-ритма">
+                <span>${snap.autoPacing ? 'Авто-ритм' : 'Чтение'}</span>
+              </button>
+            ` : ''}
+            <button type="button" id="expanded-lyrics-picker-btn" class="expanded-lyrics-tool-icon${_inlineLyricsPickerOpen ? ' active' : ''}" title="Выбрать другой вариант текста" aria-label="Варианты текста">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+            </button>
+            <button type="button" id="expanded-lyrics-settings-btn" class="expanded-lyrics-tool-icon${_inlineLyricsSettingsOpen ? ' active' : ''}" title="Настройки отображения текста" aria-label="Настройки текста">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="17" r="2" fill="currentColor" stroke="none"/></svg>
+            </button>
+          </div>
+        </div>
+        ${pickerHtml}
+        ${settingsHtml}
+        <div class="expanded-lyrics-scroll" id="expanded-lyrics-scroll">${bodyHtml}</div>
+        <button type="button" id="expanded-lyrics-resync-pill" class="expanded-lyrics-resync-pill${resyncVisible ? '' : ' hidden'}">К текущей строке</button>
+      </div>
+    `;
+
+    const scrollEl = listEl.querySelector('#expanded-lyrics-scroll');
+    if (scrollEl && prevScrollTop > 0 && !snap.autoSync) {
+      scrollEl.scrollTop = prevScrollTop;
+    }
+
+    // Bind toolbar buttons
+    listEl.querySelector('#expanded-lyrics-quick-sync')?.addEventListener('click', () => {
+      GP.Lyrics?.setAutoSync?.(!snap.autoSync);
+    });
+    listEl.querySelector('#expanded-lyrics-quick-pace')?.addEventListener('click', () => {
+      GP.Lyrics?.setAutoPacing?.(!snap.autoPacing);
+    });
+    listEl.querySelector('#expanded-lyrics-picker-btn')?.addEventListener('click', async () => {
+      _inlineLyricsPickerOpen = !_inlineLyricsPickerOpen;
+      if (_inlineLyricsPickerOpen) {
+        _inlineLyricsSettingsOpen = false;
+        if (_inlineLyricsSearchResults === null && !(snap.candidates && snap.candidates.length) && GP.Lyrics?.searchCandidates) {
+          _inlineLyricsSearching = true;
+          renderInlineLyricsPanel(listEl);
+          try {
+            _inlineLyricsSearchResults = await GP.Lyrics.searchCandidates(cur);
+          } catch (_) {
+            _inlineLyricsSearchResults = [];
+          } finally {
+            _inlineLyricsSearching = false;
           }
-        });
+        }
+      }
+      renderInlineLyricsPanel(listEl);
+    });
+    listEl.querySelector('#expanded-lyrics-settings-btn')?.addEventListener('click', () => {
+      _inlineLyricsSettingsOpen = !_inlineLyricsSettingsOpen;
+      if (_inlineLyricsSettingsOpen) _inlineLyricsPickerOpen = false;
+      renderInlineLyricsPanel(listEl);
+    });
+
+    // Bind picker drawer
+    const runSearch = async () => {
+      const inp = listEl.querySelector('#expanded-lyrics-search-input');
+      const q = (inp?.value || '').trim();
+      if (!q || !GP.Lyrics?.searchCandidates) return;
+      _inlineLyricsSearching = true;
+      renderInlineLyricsPanel(listEl);
+      try {
+        _inlineLyricsSearchResults = await GP.Lyrics.searchCandidates(cur, q);
+      } catch (_) {
+        _inlineLyricsSearchResults = [];
+      } finally {
+        _inlineLyricsSearching = false;
+        renderInlineLyricsPanel(listEl);
+      }
+    };
+    listEl.querySelector('#expanded-lyrics-search-btn')?.addEventListener('click', runSearch);
+    listEl.querySelector('#expanded-lyrics-search-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); runSearch(); }
+    });
+    listEl.querySelectorAll('.expanded-lyrics-cand-item').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const list = _inlineLyricsSearchResults !== null ? _inlineLyricsSearchResults : (snap.candidates || []);
+        const cand = list[parseInt(btn.dataset.candIdx, 10)];
+        if (!cand || !GP.Lyrics?.selectCandidate) return;
+        btn.classList.add('is-loading');
+        const applied = await GP.Lyrics.selectCandidate(cand, cur);
+        if (applied) {
+          _inlineLyricsPickerOpen = false;
+          renderInlineLyricsPanel(listEl);
+        } else {
+          btn.classList.remove('is-loading');
+        }
       });
-      listEl.querySelector('#expanded-open-full-lyrics')?.addEventListener('click', () => {
-        close();
-        if (typeof root.openLyricsOverlay === 'function') root.openLyricsOverlay();
-        else GP.Lyrics?.openLyricsOverlay?.();
+    });
+
+    // Bind settings drawer
+    listEl.querySelector('#expanded-lyrics-font-dec')?.addEventListener('click', () => {
+      GP.Lyrics?.setFontScale?.((snap.fontScale || 1) - 0.08);
+    });
+    listEl.querySelector('#expanded-lyrics-font-inc')?.addEventListener('click', () => {
+      GP.Lyrics?.setFontScale?.((snap.fontScale || 1) + 0.08);
+    });
+    listEl.querySelector('#expanded-lyrics-off-dec')?.addEventListener('click', () => {
+      GP.Lyrics?.adjustOffset?.(-0.25);
+    });
+    listEl.querySelector('#expanded-lyrics-off-inc')?.addEventListener('click', () => {
+      GP.Lyrics?.adjustOffset?.(0.25);
+    });
+    listEl.querySelector('#expanded-lyrics-autosync-switch')?.addEventListener('click', () => {
+      GP.Lyrics?.setAutoSync?.(!snap.autoSync);
+    });
+    listEl.querySelector('#expanded-lyrics-mode-read')?.addEventListener('click', () => {
+      GP.Lyrics?.setAutoPacing?.(false);
+    });
+    listEl.querySelector('#expanded-lyrics-mode-pace')?.addEventListener('click', () => {
+      GP.Lyrics?.setAutoPacing?.(true);
+    });
+    listEl.querySelector('#expanded-lyrics-copy-btn')?.addEventListener('click', async () => {
+      const txt = snap.plainText || snap.lrcLines.map(l => l.text).join('\n');
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        if (typeof root.showToastNotification === 'function') {
+          root.showToastNotification('Текст скопирован', 'success', 'Текст песни');
+        }
+      } catch (_) {}
+    });
+    listEl.querySelector('#expanded-lyrics-ai-btn')?.addEventListener('click', () => openFullscreenLyrics(true));
+    listEl.querySelector('#expanded-lyrics-full-btn')?.addEventListener('click', () => openFullscreenLyrics(false));
+    listEl.querySelector('#expanded-lyrics-reset-pin')?.addEventListener('click', () => {
+      GP.Lyrics?.resetPinnedLyrics?.(cur);
+    });
+
+    // Empty state CTAs
+    listEl.querySelector('#expanded-lyrics-empty-search')?.addEventListener('click', () => {
+      _inlineLyricsPickerOpen = true;
+      _inlineLyricsSettingsOpen = false;
+      renderInlineLyricsPanel(listEl);
+    });
+    listEl.querySelector('#expanded-lyrics-empty-ai')?.addEventListener('click', () => openFullscreenLyrics(true));
+
+    // Line click-to-seek
+    listEl.querySelectorAll('.expanded-mini-lyrics-line').forEach(el => {
+      el.addEventListener('click', () => {
+        const t = parseFloat(el.dataset.lyricTime);
+        if (Number.isFinite(t) && t >= 0 && GP.Player?.seekToSeconds) {
+          _inlineLyricsScrollPausedUntil = 0;
+          listEl.querySelector('#expanded-lyrics-resync-pill')?.classList.add('hidden');
+          GP.Player.seekToSeconds(Math.max(0, t + (snap.offsetSec || 0)));
+        }
       });
+    });
+
+    // Manual scroll pause + resync pill
+    if (scrollEl) {
+      const onUserScroll = () => {
+        if (snap.format === 'lrc' && snap.autoSync) {
+          _inlineLyricsScrollPausedUntil = Date.now() + 4500;
+          listEl.querySelector('#expanded-lyrics-resync-pill')?.classList.remove('hidden');
+        }
+      };
+      scrollEl.addEventListener('wheel', onUserScroll, { passive: true });
+      scrollEl.addEventListener('touchmove', onUserScroll, { passive: true });
+    }
+    listEl.querySelector('#expanded-lyrics-resync-pill')?.addEventListener('click', () => {
+      _inlineLyricsScrollPausedUntil = 0;
+      listEl.querySelector('#expanded-lyrics-resync-pill')?.classList.add('hidden');
+      syncInlineLyricsActiveLine(getAudioEl()?.currentTime || 0, { forceScroll: true });
+    });
+
+    if (snap.format === 'lrc' && snap.autoSync && prevScrollTop === 0) {
+      requestAnimationFrame(() => syncInlineLyricsActiveLine(getAudioEl()?.currentTime || 0, { forceScroll: true }));
     }
   }
 
@@ -829,9 +1242,15 @@
     // Global events
     if (typeof root.addEventListener === 'function') {
       root.addEventListener('gp:track-changed', () => {
+        _inlineLyricsSearchResults = null;
+        _inlineLyricsScrollPausedUntil = 0;
+        _inlineLyricsLastActiveIdx = -1;
         if (!_isOpen) return;
         syncTrackMetaUI();
         renderSidePanel();
+        if (_mode === 'player' && _activeTab === 'lyrics') {
+          GP.Lyrics?.ensureLyricsForTrack?.(getCurrentTrack());
+        }
       });
       root.addEventListener('gp:playstate-changed', () => {
         if (!_isOpen) return;
@@ -841,7 +1260,14 @@
         if (!_isOpen) return;
         const d = e.detail || {};
         syncProgressUI(d.current, d.duration, d.pct);
-        if (_mode === 'player' && _activeTab === 'lyrics') renderSidePanel();
+        if (_mode === 'player' && _activeTab === 'lyrics') {
+          syncInlineLyricsActiveLine(d.current);
+        }
+      });
+      root.addEventListener('gp:lyrics-updated', () => {
+        if (_isOpen && _mode === 'player' && _activeTab === 'lyrics') {
+          renderSidePanel();
+        }
       });
       root.addEventListener('gp:queue-changed', () => {
         if (!_isOpen) return;

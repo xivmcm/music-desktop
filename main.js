@@ -274,6 +274,541 @@ ipcMain.handle('save-theme-background', async (event, payload = {}) => {
   };
 });
 
+// ── Online Background & GIF Gallery + Local Offline Library ────────────────
+const BG_GALLERY_MAX_BYTES = 35 * 1024 * 1024;
+const BG_RU_TO_EN = Object.freeze({
+  'аниме': 'anime',
+  'киберпанк': 'cyberpunk',
+  'дождь': 'rain',
+  'ночь': 'night',
+  'ночной': 'night',
+  'сакура': 'cherry blossoms',
+  'неон': 'neon',
+  'неоновый': 'neon',
+  'космос': 'space',
+  'лес': 'forest',
+  'город': 'city',
+  'коты': 'cat',
+  'кот': 'cat',
+  'кошка': 'cat',
+  'темный': 'dark',
+  'тёмный': 'dark',
+  'темная': 'dark',
+  'тёмная': 'dark',
+  'эстетика': 'aesthetic',
+  'минимал': 'minimal',
+  'минимализм': 'minimal',
+  'лоуфай': 'lofi',
+  'облака': 'clouds',
+  'небо': 'sky',
+  'море': 'ocean',
+  'океан': 'ocean',
+  'горы': 'mountains',
+  'закат': 'sunset',
+  'рассвет': 'sunrise',
+  'цветы': 'flowers',
+  'пиксель': 'pixel art',
+  'абстракция': 'abstract',
+  'природа': 'nature',
+  'зима': 'winter',
+  'снег': 'snow',
+  'машина': 'car',
+  'авто': 'car',
+  'звезды': 'stars',
+  'звёзды': 'stars',
+  'луна': 'moon',
+  'огонь': 'fire',
+  'ретро': 'retro'
+});
+
+const BG_SFW_DENYLIST = new Set([
+  'cleavage', 'underwear', 'panties', 'swimsuit', 'bikini', 'lingerie', 'nude',
+  'ecchi', 'feet', 'pantyhose', 'ass', 'breasts', 'thighhighs', 'navel', 'upskirt',
+  'loli', 'shota', 'gore', 'blood', 'hentai', 'censored', 'uncensored', 'bondage',
+  'bed', 'kiss', 'yuri', 'yaoi', 'cameltoe', 'see_through', 'sideboob', 'underboob',
+  'barefoot', 'garter', 'stockings', 'bra', 'nipples', 'sex', 'ass_focus', 'boobs',
+  'skirt_lift', 'camel_toe', 'nsfw', 'explicit', 'questionable'
+]);
+
+const BG_CATEGORY_PRESETS = Object.freeze({
+  trending: { konachan: 'scenic', giphy: 'aesthetic anime night', wallpapers: 'dark-aesthetic', sakuga: 'effects' },
+  anime: { konachan: 'scenic no_humans', giphy: 'anime scenery aesthetic', wallpapers: 'anime-landscape', sakuga: 'background_animation' },
+  cyberpunk: { konachan: 'cityscape night', giphy: 'cyberpunk neon city', wallpapers: 'cyberpunk', sakuga: 'cyberpunk' },
+  dark: { konachan: 'night dark stars', giphy: 'dark aesthetic loop', wallpapers: 'dark-minimalist', sakuga: 'smoke' },
+  lofi: { konachan: 'rain window night', giphy: 'lofi rain aesthetic', wallpapers: 'lofi', sakuga: 'rain' },
+  neon: { konachan: 'cityscape night lights', giphy: 'neon synthwave loop', wallpapers: 'neon', sakuga: 'lightning' },
+  nature: { konachan: 'cherry_blossoms sky clouds', giphy: 'cherry blossom anime rain', wallpapers: 'cherry-blossom', sakuga: 'water' },
+  minimal: { konachan: 'minimal sky clouds', giphy: 'minimal abstract loop', wallpapers: 'minimalist-abstract', sakuga: 'liquid' },
+  pixel: { konachan: 'sunset landscape', giphy: 'pixel art night aesthetic', wallpapers: 'pixel-art', sakuga: 'fire' }
+});
+
+function translateBgQuery(rawQuery) {
+  const cleaned = String(rawQuery || '').trim().toLowerCase();
+  if (!cleaned) return '';
+  return cleaned
+    .split(/\s+/)
+    .map((word) => BG_RU_TO_EN[word.replace(/[^a-zа-яё0-9_-]/gi, '')] || word)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isSafeBooruTags(tagsStr) {
+  const tokens = String(tagsStr || '').toLowerCase().split(/\s+/).filter(Boolean);
+  for (const tok of tokens) {
+    if (BG_SFW_DENYLIST.has(tok)) return false;
+  }
+  return true;
+}
+
+function getBgLibraryDir() {
+  return path.join(app.getPath('userData'), 'wallpaper-library');
+}
+
+function getBgLibraryManifestPath() {
+  return path.join(getBgLibraryDir(), 'index.json');
+}
+
+async function readBgLibraryManifest() {
+  const dir = getBgLibraryDir();
+  const manifestPath = getBgLibraryManifestPath();
+  await fs.promises.mkdir(dir, { recursive: true });
+  try {
+    if (fs.existsSync(manifestPath)) {
+      const raw = await fs.promises.readFile(manifestPath, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter((item) => item && item.filePath && fs.existsSync(item.filePath));
+        return valid;
+      }
+    }
+  } catch (_) {}
+  return [];
+}
+
+async function writeBgLibraryManifest(items) {
+  const dir = getBgLibraryDir();
+  await fs.promises.mkdir(dir, { recursive: true });
+  await fs.promises.writeFile(getBgLibraryManifestPath(), JSON.stringify(items, null, 2), 'utf8');
+}
+
+function formatBgLibraryPayload(items) {
+  let totalBytes = 0;
+  const out = items.map((item) => {
+    totalBytes += Number(item.sizeBytes) || 0;
+    return {
+      ...item,
+      localUrl: item.filePath ? `file://${item.filePath.replace(/\\/g, '/')}` : '',
+      thumbLocalUrl: item.thumbPath && fs.existsSync(item.thumbPath)
+        ? `file://${item.thumbPath.replace(/\\/g, '/')}`
+        : (item.filePath ? `file://${item.filePath.replace(/\\/g, '/')}` : '')
+    };
+  });
+  return { items: out, totalBytes };
+}
+
+function pickMediaExtension(url, contentType = '', fallback = '.jpg') {
+  const ct = String(contentType || '').toLowerCase();
+  if (ct.includes('video/mp4')) return '.mp4';
+  if (ct.includes('video/webm')) return '.webm';
+  if (ct.includes('image/gif')) return '.gif';
+  if (ct.includes('image/webp')) return '.webp';
+  if (ct.includes('image/png')) return '.png';
+  if (ct.includes('image/jpeg') || ct.includes('image/jpg')) return '.jpg';
+  try {
+    const ext = path.extname(new URL(url).pathname).toLowerCase();
+    if (['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm'].includes(ext)) {
+      return ext === '.jpeg' ? '.jpg' : ext;
+    }
+  } catch (_) {}
+  return fallback;
+}
+
+async function fetchGiphyBgItems(query, page = 1, limit = 16) {
+  const offset = Math.max(0, (page - 1) * limit);
+  const url = `https://giphy.com/api/v1/proxy-gif/search/?q=${encodeURIComponent(query)}&limit=${limit}&offset=${offset}&rating=pg`;
+  const text = await fetchExternalText(url, { 'Accept': 'application/json' }, 7000);
+  const json = JSON.parse(text);
+  const rows = Array.isArray(json.data) ? json.data : [];
+  return rows.map((g) => {
+    const orig = g.images?.original || {};
+    const fixed = g.images?.fixed_width || {};
+    const still = g.images?.fixed_width_still || g.images?.['480w_still'] || {};
+    const w = parseInt(orig.width, 10) || parseInt(fixed.width, 10) || 400;
+    const h = parseInt(orig.height, 10) || parseInt(fixed.height, 10) || 240;
+    const thumbUrl = still.url || fixed.url || orig.url;
+    if (!thumbUrl || !(orig.mp4 || orig.url)) return null;
+    return {
+      id: `giphy_${g.id}`,
+      provider: 'Giphy',
+      mediaType: 'gif',
+      title: (g.title || 'Animated GIF').replace(/\s+GIF\s+by.*$/i, '').trim() || 'Animated GIF',
+      width: w,
+      height: h,
+      thumbUrl,
+      hoverUrl: fixed.url || orig.url || thumbUrl,
+      previewUrl: orig.url || fixed.url || thumbUrl,
+      previewVideoUrl: orig.mp4 || null,
+      downloadUrl: orig.mp4 || orig.url,
+      miniDownloadUrl: orig.url || fixed.url,
+      isVideoMain: Boolean(orig.mp4),
+      badges: orig.mp4 ? ['GIF', 'MP4'] : ['GIF']
+    };
+  }).filter(Boolean);
+}
+
+async function fetchTenorFallbackBgItems(query, limit = 12) {
+  const slug = encodeURIComponent(String(query || 'anime aesthetic').trim().replace(/\s+/g, '-'));
+  const url = `https://tenor.com/search/${slug}-gifs`;
+  const html = await fetchExternalText(url, {}, 7000);
+  const mp4Matches = [...new Set([...html.matchAll(/https:\/\/media\.tenor\.com\/([a-zA-Z0-9_-]+)\/([^"'\s\\]+)\.mp4/g)].map(m => m[0]))];
+  const out = [];
+  for (let i = 0; i < Math.min(limit, mp4Matches.length); i++) {
+    const mp4Url = mp4Matches[i];
+    const webpThumb = mp4Url.replace(/\.mp4$/, '.webp');
+    const idMatch = mp4Url.match(/media\.tenor\.com\/([a-zA-Z0-9_-]+)/);
+    const id = idMatch ? idMatch[1] : `t_${i}`;
+    const nameRaw = path.basename(mp4Url, '.mp4').replace(/[-_]+/g, ' ');
+    out.push({
+      id: `tenor_${id}`,
+      provider: 'Tenor',
+      mediaType: 'gif',
+      title: nameRaw || 'Loop GIF',
+      width: 480,
+      height: 270,
+      thumbUrl: webpThumb,
+      hoverUrl: webpThumb,
+      previewUrl: webpThumb,
+      previewVideoUrl: mp4Url,
+      downloadUrl: mp4Url,
+      miniDownloadUrl: webpThumb,
+      isVideoMain: true,
+      badges: ['GIF', 'MP4']
+    });
+  }
+  return out;
+}
+
+async function fetchKonachanBgItems(tags, page = 1, limit = 24, sort = 'popular') {
+  const sortToken = sort === 'new' ? '' : '+order:score';
+  const safeTags = String(tags || 'scenic').trim().replace(/\s+/g, '+');
+  const url = `https://konachan.net/post.json?tags=rating:safe${sortToken}+${encodeURIComponent(safeTags).replace(/%2B/g, '+')}&limit=${Math.min(40, limit * 2)}&page=${page}`;
+  const text = await fetchExternalText(url, { 'Accept': 'application/json' }, 7000);
+  const rows = JSON.parse(text);
+  if (!Array.isArray(rows)) return [];
+  const out = [];
+  for (const post of rows) {
+    if (!post || !post.preview_url || !(post.sample_url || post.file_url)) continue;
+    if (post.rating && post.rating !== 's') continue;
+    if (!isSafeBooruTags(post.tags)) continue;
+    if ((Number(post.width) || 0) < 800) continue;
+    const is4k = (Number(post.width) || 0) >= 2560;
+    const titleWords = String(post.tags || '').split(/\s+/).filter(t => t && !['original', 'tagme', 'no_humans'].includes(t)).slice(0, 3).map(t => t.replace(/_/g, ' '));
+    out.push({
+      id: `konachan_${post.id}`,
+      provider: 'Konachan',
+      mediaType: 'wallpaper',
+      title: titleWords.length ? titleWords.join(', ') : `Wallpaper #${post.id}`,
+      width: Number(post.width) || 1920,
+      height: Number(post.height) || 1080,
+      thumbUrl: post.preview_url,
+      hoverUrl: null,
+      previewUrl: post.sample_url || post.file_url,
+      previewVideoUrl: null,
+      downloadUrl: post.sample_url || post.file_url,
+      miniDownloadUrl: post.sample_url || post.preview_url,
+      isVideoMain: false,
+      badges: [is4k ? '4K' : 'HD']
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+async function fetchWallpapersComBgItems(query, limit = 16) {
+  const slug = String(query || 'dark-aesthetic').trim().toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-');
+  const candidateUrls = [
+    `https://wallpapers.com/${encodeURIComponent(slug)}`,
+    `https://wallpapers.com/search/${encodeURIComponent(slug)}`
+  ];
+  let html = '';
+  for (const url of candidateUrls) {
+    try {
+      const resText = await fetchExternalText(url, {}, 6500);
+      if (resText && resText.includes('wallpapers.com/images/')) {
+        html = resText;
+        break;
+      }
+    } catch (_) {}
+  }
+  if (!html) return [];
+
+  const imgMatches = [...new Set([...html.matchAll(/https:\/\/wallpapers\.com\/images\/(?:thumbnail|featured|hd|high)\/([a-zA-Z0-9._-]+\.(?:jpg|jpeg|png|webp))/g)].map(m => m[0]))];
+  const seenBase = new Set();
+  const out = [];
+  for (const imgUrl of imgMatches) {
+    const fnameRaw = path.basename(imgUrl);
+    if (/\.webp$/i.test(fnameRaw) && seenBase.has(fnameRaw.replace(/\.webp$/i, ''))) continue;
+    const baseKey = fnameRaw.replace(/\.(jpg|jpeg|png|webp)$/i, '');
+    if (seenBase.has(baseKey)) continue;
+    seenBase.add(baseKey);
+
+    const isThumb = imgUrl.includes('/thumbnail/');
+    const thumbUrl = imgUrl;
+    const hdUrl = isThumb ? imgUrl.replace('/thumbnail/', '/hd/') : imgUrl;
+    const fname = fnameRaw.replace(/-[a-f0-9]{12,}\.(jpg|jpeg|png|webp)$/i, '').replace(/-[a-z0-9]{10,}\.(jpg|jpeg|png|webp)$/i, '').replace(/\.(jpg|jpeg|png|webp)$/i, '').replace(/[-_]+/g, ' ');
+    const title = fname ? (fname.charAt(0).toUpperCase() + fname.slice(1)) : 'HD Wallpaper';
+    out.push({
+      id: `wpcom_${crypto.createHash('md5').update(baseKey).digest('hex').slice(0, 12)}`,
+      provider: 'Wallpapers',
+      mediaType: 'wallpaper',
+      title,
+      width: 1920,
+      height: 1080,
+      thumbUrl,
+      hoverUrl: null,
+      previewUrl: hdUrl,
+      previewVideoUrl: null,
+      downloadUrl: hdUrl,
+      miniDownloadUrl: thumbUrl,
+      isVideoMain: false,
+      badges: ['HD']
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+async function fetchSakugaBgItems(tags, page = 1, limit = 12) {
+  const safeTags = String(tags || 'effects').trim().replace(/\s+/g, '+');
+  const url = `https://www.sakugabooru.com/post.json?tags=${encodeURIComponent(safeTags).replace(/%2B/g, '+')}&limit=${Math.min(25, limit * 2)}&page=${page}`;
+  const text = await fetchExternalText(url, { 'Accept': 'application/json' }, 7000);
+  const rows = JSON.parse(text);
+  if (!Array.isArray(rows)) return [];
+  const out = [];
+  for (const post of rows) {
+    if (!post || !post.preview_url || !post.file_url) continue;
+    if (post.file_ext !== 'mp4') continue;
+    if (post.rating && post.rating !== 's') continue;
+    if (!isSafeBooruTags(post.tags)) continue;
+    const titleWords = String(post.tags || '').split(/\s+/).filter(Boolean).slice(0, 3).map(t => t.replace(/_/g, ' '));
+    out.push({
+      id: `sakuga_${post.id}`,
+      provider: 'Sakuga',
+      mediaType: 'video',
+      title: titleWords.length ? titleWords.join(', ') : `Anime Loop #${post.id}`,
+      width: Number(post.width) || 1280,
+      height: Number(post.height) || 720,
+      thumbUrl: post.preview_url,
+      hoverUrl: null,
+      previewUrl: post.preview_url,
+      previewVideoUrl: post.file_url,
+      downloadUrl: post.file_url,
+      miniDownloadUrl: post.preview_url,
+      isVideoMain: true,
+      badges: ['LIVE']
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function interleaveArrays(arrays) {
+  const out = [];
+  const maxLen = Math.max(0, ...arrays.map(a => a.length));
+  const seen = new Set();
+  for (let i = 0; i < maxLen; i++) {
+    for (const arr of arrays) {
+      const item = arr[i];
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+ipcMain.handle('bg-gallery-search', async (event, payload = {}) => {
+  const rawQuery = String(payload.query || '').trim();
+  const category = BG_CATEGORY_PRESETS[payload.category] ? payload.category : 'trending';
+  const type = ['all', 'gif', 'wallpaper', 'video'].includes(payload.type) ? payload.type : 'all';
+  const sort = payload.sort === 'new' ? 'new' : 'popular';
+  const page = Math.max(1, parseInt(payload.page, 10) || 1);
+  const preset = BG_CATEGORY_PRESETS[category];
+  const translated = translateBgQuery(rawQuery);
+
+  const giphyQ = translated || preset.giphy;
+  const konachanQ = translated ? translated.replace(/\s+/g, '_') : preset.konachan;
+  const wpQ = translated ? `${translated} wallpaper` : preset.wallpapers;
+  const sakugaQ = translated ? translated.split(' ')[0] : preset.sakuga;
+
+  const jobs = [];
+  if (type === 'gif') {
+    jobs.push(fetchGiphyBgItems(giphyQ, page, 18));
+  } else if (type === 'wallpaper') {
+    if (category === 'anime') {
+      jobs.push(fetchKonachanBgItems(konachanQ, page, 20, sort));
+      if (page === 1) jobs.push(fetchWallpapersComBgItems(wpQ, 8));
+    } else {
+      if (page === 1) jobs.push(fetchWallpapersComBgItems(wpQ, 14));
+      jobs.push(fetchKonachanBgItems(konachanQ, page, 14, sort));
+    }
+  } else if (type === 'video') {
+    jobs.push(fetchSakugaBgItems(sakugaQ, page, 12));
+    jobs.push(fetchGiphyBgItems(`${giphyQ} loop`, page, 10));
+  } else {
+    jobs.push(fetchKonachanBgItems(konachanQ, page, 12, sort));
+    if (page === 1) jobs.push(fetchWallpapersComBgItems(wpQ, 10));
+    jobs.push(fetchGiphyBgItems(giphyQ, page, 10));
+  }
+
+  const settled = await Promise.allSettled(jobs);
+  const lists = settled.filter(r => r.status === 'fulfilled' && Array.isArray(r.value)).map(r => r.value);
+
+  // If Konachan query returned nothing for specific translated tag, retry with generic scenic query
+  let items = interleaveArrays(lists);
+  if (type === 'gif' && items.length < 6 && page === 1) {
+    try {
+      const tenor = await fetchTenorFallbackBgItems(giphyQ, 10);
+      items = interleaveArrays([items, tenor]);
+    } catch (_) {}
+  }
+  if ((type === 'wallpaper' || type === 'all') && items.length === 0 && translated) {
+    try {
+      const [kfb, wfb] = await Promise.allSettled([
+        fetchKonachanBgItems('scenic', page, 12, sort),
+        fetchWallpapersComBgItems(translated, 10)
+      ]);
+      items = interleaveArrays([
+        kfb.status === 'fulfilled' ? kfb.value : [],
+        wfb.status === 'fulfilled' ? wfb.value : []
+      ]);
+    } catch (_) {}
+  }
+
+  return {
+    items,
+    page,
+    hasMore: items.length >= 6 && page < 8
+  };
+});
+
+ipcMain.handle('bg-gallery-download', async (event, payload = {}) => {
+  const item = payload.item || payload;
+  const target = payload.target === 'mini' ? 'mini' : 'main';
+  const rawId = String(item?.id || `item_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  const mediaUrl = (target === 'mini' && item?.miniDownloadUrl)
+    ? String(item.miniDownloadUrl)
+    : String(item?.downloadUrl || item?.previewUrl || '');
+
+  if (!mediaUrl.startsWith('https://')) {
+    throw new Error('Недопустимый URL медиафайла');
+  }
+
+  const manifest = await readBgLibraryManifest();
+  const entryId = target === 'mini' && item?.miniDownloadUrl && item.miniDownloadUrl !== item.downloadUrl
+    ? `${rawId}_mini`
+    : rawId;
+  const existing = manifest.find((m) => m.id === entryId && m.filePath && fs.existsSync(m.filePath));
+  if (existing) {
+    return {
+      ...existing,
+      localUrl: `file://${existing.filePath.replace(/\\/g, '/')}`,
+      thumbLocalUrl: existing.thumbPath && fs.existsSync(existing.thumbPath)
+        ? `file://${existing.thumbPath.replace(/\\/g, '/')}`
+        : `file://${existing.filePath.replace(/\\/g, '/')}`
+    };
+  }
+
+  const { buffer, contentType } = await fetchBinaryBufferWithMeta(mediaUrl, 25000);
+  if (!buffer || buffer.length === 0) throw new Error('Пустой ответ сервера');
+  if (buffer.length > BG_GALLERY_MAX_BYTES) throw new Error('Файл превышает лимит 35 МБ');
+
+  const ext = pickMediaExtension(mediaUrl, contentType, item?.mediaType === 'video' ? '.mp4' : (item?.mediaType === 'gif' ? '.gif' : '.jpg'));
+  const isVideo = ['.mp4', '.webm', '.mov'].includes(ext);
+  const dir = getBgLibraryDir();
+  await fs.promises.mkdir(dir, { recursive: true });
+  const filePath = path.join(dir, `bg_${entryId}${ext}`);
+  await fs.promises.writeFile(filePath, buffer);
+
+  // Cache lightweight static poster for instant offline grid rendering
+  let thumbPath = '';
+  const thumbSourceUrl = String(item?.thumbUrl || '');
+  if (thumbSourceUrl.startsWith('https://') && (isVideo || ext === '.gif' || thumbSourceUrl !== mediaUrl)) {
+    try {
+      const th = await fetchBinaryBufferWithMeta(thumbSourceUrl, 10000);
+      if (th.buffer && th.buffer.length > 0 && th.buffer.length <= 3 * 1024 * 1024) {
+        const thExt = pickMediaExtension(thumbSourceUrl, th.contentType, '.jpg');
+        thumbPath = path.join(dir, `thumb_${entryId}${thExt}`);
+        await fs.promises.writeFile(thumbPath, th.buffer);
+      }
+    } catch (_) {}
+  }
+
+  const entry = {
+    id: entryId,
+    sourceId: rawId,
+    provider: String(item?.provider || 'Gallery'),
+    mediaType: isVideo ? 'video' : (ext === '.gif' ? 'gif' : 'wallpaper'),
+    title: String(item?.title || 'Saved Background').slice(0, 120),
+    width: Number(item?.width) || 0,
+    height: Number(item?.height) || 0,
+    isVideo,
+    favorite: false,
+    sizeBytes: buffer.length,
+    filePath,
+    thumbPath,
+    savedAt: Date.now()
+  };
+
+  manifest.unshift(entry);
+  await writeBgLibraryManifest(manifest);
+
+  return {
+    ...entry,
+    localUrl: `file://${filePath.replace(/\\/g, '/')}`,
+    thumbLocalUrl: thumbPath && fs.existsSync(thumbPath)
+      ? `file://${thumbPath.replace(/\\/g, '/')}`
+      : `file://${filePath.replace(/\\/g, '/')}`
+  };
+});
+
+ipcMain.handle('bg-gallery-library-list', async () => {
+  const manifest = await readBgLibraryManifest();
+  return formatBgLibraryPayload(manifest);
+});
+
+ipcMain.handle('bg-gallery-library-delete', async (event, id) => {
+  const targetId = String(id || '');
+  const manifest = await readBgLibraryManifest();
+  const next = [];
+  for (const item of manifest) {
+    if (item.id === targetId || item.sourceId === targetId) {
+      try { if (item.filePath && fs.existsSync(item.filePath)) await fs.promises.unlink(item.filePath); } catch (_) {}
+      try { if (item.thumbPath && fs.existsSync(item.thumbPath)) await fs.promises.unlink(item.thumbPath); } catch (_) {}
+    } else {
+      next.push(item);
+    }
+  }
+  await writeBgLibraryManifest(next);
+  return formatBgLibraryPayload(next);
+});
+
+ipcMain.handle('bg-gallery-library-favorite', async (event, id) => {
+  const targetId = String(id || '');
+  const manifest = await readBgLibraryManifest();
+  let updated = null;
+  for (const item of manifest) {
+    if (item.id === targetId) {
+      item.favorite = !item.favorite;
+      updated = item;
+      break;
+    }
+  }
+  if (updated) await writeBgLibraryManifest(manifest);
+  return updated;
+});
+
 // ── Local On-Demand AI ASR Model Storage (GigaAM v3 E2E CTC INT8 ONNX) ─────
 const AI_ASR_MODEL_NAME = 'GigaAM v3 E2E CTC (RU)';
 const AI_ASR_MODEL_FILES = [

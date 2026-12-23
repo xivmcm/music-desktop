@@ -423,9 +423,40 @@ body.glass-style-flat :is(.track-card, .track-card-horizontal, .carousel-banner-
 }
 
 .my-wave-icon-wrap svg {
-  width: 24px;
-  height: 24px;
-  fill: currentColor;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  display: block;
+}
+
+.my-wave-icon-wrap .wave-bar {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.my-wave-card.is-live .my-wave-icon-wrap .wave-bar {
+  animation: myWaveBarPulse 1.45s ease-in-out infinite;
+}
+
+.my-wave-card.is-live .my-wave-icon-wrap .wb-2 { animation-delay: 0.14s; }
+.my-wave-card.is-live .my-wave-icon-wrap .wb-3 { animation-delay: 0.28s; }
+.my-wave-card.is-live .my-wave-icon-wrap .wb-4 { animation-delay: 0.42s; }
+.my-wave-card.is-live .my-wave-icon-wrap .wb-5 { animation-delay: 0.56s; }
+
+@keyframes myWaveBarPulse {
+  0%, 100% { transform: scaleY(0.72); opacity: 0.8; }
+  50% { transform: scaleY(1.12); opacity: 1; }
+}
+
+html.gp-motion-off .my-wave-card.is-live .my-wave-icon-wrap .wave-bar {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .my-wave-card.is-live .my-wave-icon-wrap .wave-bar {
+    animation: none !important;
+  }
 }
 
 .my-wave-text h3 {

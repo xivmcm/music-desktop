@@ -1,18 +1,18 @@
 {
-  "version": "1.24.0",
-  "pub_date": "2026-12-23T17:45:00Z",
-  "changelog": "GlassPlayer v1.24.0:\n- Онлайн-галерея фонов, GIF и живых видео в стиле Pinterest с эконом-режимом и локальной библиотекой\n- Полноценный встроенный текст песни в развёрнутом плеере с плавной синхронизацией, выбором вариантов и настройками шрифта/режима\n- Исправлены и обновлены SVG-иконки очереди/развёрнутого плеера и «Моя волна»",
+  "version": "1.24.1",
+  "pub_date": "2026-12-23T18:18:00Z",
+  "changelog": "GlassPlayer v1.24.1:\n- Поиск фонов и GIF расширен до 7 живых источников: GoodFon (RU/EN), MoeWalls, Yande.re, Konachan (умные теги), Wallpapers.com, Giphy, Tenor, Sakugabooru\n- Настоящий бесконечный скролл в стиле Pinterest до 50 страниц без прыжков\n- Индикатор активных источников и надёжный fallback при скачивании обоев",
   "platforms": {
     "win64": {
-      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.24.0.exe",
-      "filename": "GlassPlayer-Setup-1.24.0.exe"
+      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.24.1.exe",
+      "filename": "GlassPlayer-Setup-1.24.1.exe"
     }
   },
   "releaseDate": "2026-12-23",
   "hotUpdate": {
     "url": "https://raw.githubusercontent.com/xivmcm/music-desktop/main/docs/hot-update.gz",
     "fallbackUrl": "https://xivmcm.github.io/music-desktop/hot-update.gz",
-    "sha256": "e13ff1436f6bd49e256605d0515351fd892af681b90a86362d0e8389943aff1e",
-    "size": 917739
+    "sha256": "0a129e5a79e9790b57770cacf076f1646a495dd08f90561f2d720ff951006324",
+    "size": 922979
   }
 }

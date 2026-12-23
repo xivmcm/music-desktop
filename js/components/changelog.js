@@ -7,6 +7,25 @@
 
   const CHANGELOG_REGISTRY = [
     {
+      version: '1.24.1',
+      tag: 'v1.24.1',
+      date: '24 декабря 2026',
+      title: 'Что нового в GlassPlayer',
+      subtitle: 'Огромная онлайн-база обоев и GIF из 7 источников с настоящей бесконечной прокруткой',
+      categories: [
+        {
+          id: 'gallery',
+          title: 'Расширенный поиск из 7 живых источников',
+          icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="10" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="17" width="7" height="4" rx="1.5"></rect></svg>',
+          items: [
+            'Подключены GoodFon (родной поиск на русском и английском по миллионам HD/4K обоев), MoeWalls, Yande.re, Konachan с умным подбором тегов, Wallpapers.com, Giphy, Tenor и Sakugabooru.',
+            'Настоящий бесконечный скролл в стиле Pinterest: новые карточки плавно догружаются в самые короткие колонки без прыжков прокрутки (до 50 страниц по запросу).',
+            'Убран тихий откат к демо-карточкам при ошибке сети, добавлен индикатор активных источников и автоматический fallback при скачивании оригиналов.'
+          ]
+        }
+      ]
+    },
+    {
       version: '1.24.0',
       tag: 'v1.24.0',
       date: '24 декабря 2026',

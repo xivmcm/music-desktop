@@ -272,6 +272,9 @@
   let _page = 1;
   let _hasMore = false;
   let _loading = false;
+  let _searchError = null;
+  let _providers = [];
+  let _colHeights = [];
   let _items = [];
   let _library = [];
   let _libraryBytes = 0;
@@ -413,6 +416,7 @@
         _searchCache.set(cacheKey, { at: Date.now(), data: res });
         return res;
       }
+      throw new Error('Серверы галереи не ответили');
     }
 
     // Web preview fallback: try curated starter set + optional public Konachan CORS/JSON
@@ -625,6 +629,7 @@
               ${CATEGORIES.map(c => `<button type="button" class="bg-gallery-cat-chip${c.id === 'trending' ? ' active' : ''}" data-bg-cat="${c.id}">${escapeHTML(c.label)}</button>`).join('')}
             </div>
             <div class="bg-gallery-meta-toggles">
+              <span id="bg-gallery-source-status" class="bg-gallery-disk-pill hidden"></span>
               <button type="button" id="bg-gallery-sort-btn" class="bg-gallery-mini-toggle" title="Сортировка">Популярное</button>
               <button type="button" id="bg-gallery-eco-btn" class="bg-gallery-mini-toggle active" title="Статичные превью в сетке, анимация только при наведении">Эконом-режим</button>
             </div>
@@ -685,7 +690,21 @@
     const ecoBtn = document.getElementById('bg-gallery-eco-btn');
     if (ecoBtn) ecoBtn.classList.toggle('active', _ecoMode);
 
+    updateSourceStatusPill();
     updateLibraryBadge();
+  }
+
+  function updateSourceStatusPill() {
+    const el = document.getElementById('bg-gallery-source-status');
+    if (!el) return;
+    if (_view !== 'explore' || !_items.length) {
+      el.classList.add('hidden');
+      return;
+    }
+    const provLabel = _providers.length ? ` • ${_providers.slice(0, 4).join(' · ')}${_providers.length > 4 ? ' +' : ''}` : '';
+    el.textContent = `${_items.length} шт.${provLabel}`;
+    el.title = _providers.length ? `Источники: ${_providers.join(', ')}` : '';
+    el.classList.remove('hidden');
   }
 
   function updateLibraryBadge() {
@@ -746,6 +765,114 @@
     `;
   }
 
+  function attachCardEvents(card, item, isLib = false) {
+    const motionOff = document.documentElement?.classList?.contains('gp-motion-off');
+    const img = card.querySelector('img');
+    if (img && _ecoMode && !motionOff && img.dataset.hoverSrc) {
+      card.addEventListener('mouseenter', () => { img.src = img.dataset.hoverSrc; });
+      card.addEventListener('mouseleave', () => { img.src = img.dataset.staticSrc; });
+    }
+    card.addEventListener('click', async (e) => {
+      const actBtn = e.target.closest('.bg-card-action');
+      if (actBtn) {
+        e.stopPropagation();
+        const act = actBtn.dataset.act;
+        if (act === 'save') {
+          actBtn.disabled = true;
+          actBtn.textContent = '...';
+          try {
+            await saveItemToLibrary(item, _target);
+            showToast('Фон сохранён в вашу библиотеку', 'success');
+            renderContent();
+          } catch (err) {
+            showToast(err?.message || 'Ошибка сохранения', 'error');
+            actBtn.disabled = false;
+            actBtn.textContent = 'Скачать';
+          }
+        } else if (act === 'apply') {
+          await applyBackgroundItem(item, _target);
+        } else if (act === 'fav') {
+          await toggleFavoriteItem(item.id);
+        } else if (act === 'delete') {
+          await deleteLibraryItem(item.id);
+          showToast('Удалено из библиотеки', 'info');
+        }
+        return;
+      }
+      openLightbox(item);
+    });
+  }
+
+  function disconnectSentinel() {
+    if (_observer) {
+      _observer.disconnect();
+      _observer = null;
+    }
+  }
+
+  function renderFooterAndObserver(footer, isLib) {
+    disconnectSentinel();
+    if (isLib) {
+      footer.innerHTML = '';
+      return;
+    }
+    if (_hasMore) {
+      footer.innerHTML = `
+        <div id="bg-gallery-sentinel" class="bg-gallery-sentinel" aria-hidden="true"></div>
+        <button type="button" id="bg-gallery-load-more" class="bg-gallery-btn"${_loading ? ' disabled' : ''}>${_loading ? 'Загружаем ещё фоны...' : 'Загрузить ещё'}</button>
+      `;
+      footer.querySelector('#bg-gallery-load-more')?.addEventListener('click', () => {
+        if (!_loading) runSearch(false);
+      });
+      const sentinel = footer.querySelector('#bg-gallery-sentinel');
+      const scrollRoot = document.getElementById('bg-gallery-scroll');
+      if (sentinel && scrollRoot && typeof IntersectionObserver === 'function') {
+        _observer = new IntersectionObserver((entries) => {
+          if (entries.some(e => e.isIntersecting) && !_loading && _hasMore && _view === 'explore' && _isOpen) {
+            runSearch(false);
+          }
+        }, { root: scrollRoot, rootMargin: '420px 0px' });
+        _observer.observe(sentinel);
+      }
+    } else if (_items.length > 0) {
+      footer.innerHTML = '<span class="bg-gallery-footer-note">Показаны все найденные результаты</span>';
+    } else {
+      footer.innerHTML = '';
+    }
+  }
+
+  function appendItemsToMasonry(newItems) {
+    const grid = document.getElementById('bg-gallery-grid');
+    const footer = document.getElementById('bg-gallery-footer');
+    if (!grid || !footer || !newItems.length) return;
+    const cols = [...grid.querySelectorAll('.bg-gallery-col')];
+    if (!cols.length || cols.length !== _colHeights.length) {
+      renderContent();
+      return;
+    }
+
+    newItems.forEach((item) => {
+      const w = Number(item?.width) || 16;
+      const h = Number(item?.height) || 10;
+      const ratio = Math.max(0.56, Math.min(1.55, h / Math.max(1, w)));
+      let bestIdx = 0;
+      for (let i = 1; i < _colHeights.length; i++) {
+        if (_colHeights[i] < _colHeights[bestIdx]) bestIdx = i;
+      }
+      const holder = document.createElement('div');
+      holder.innerHTML = renderCardHTML(item, false).trim();
+      const cardEl = holder.firstElementChild;
+      if (cardEl) {
+        attachCardEvents(cardEl, item, false);
+        cols[bestIdx].appendChild(cardEl);
+        _colHeights[bestIdx] += ratio + 0.14;
+      }
+    });
+
+    updateSourceStatusPill();
+    renderFooterAndObserver(footer, false);
+  }
+
   function renderContent() {
     const grid = document.getElementById('bg-gallery-grid');
     const footer = document.getElementById('bg-gallery-footer');
@@ -761,6 +888,7 @@
       : _items;
 
     if (!isLib && _loading && list.length === 0) {
+      disconnectSentinel();
       const colCount = getColumnCount();
       const ratios = [110, 68, 130, 82, 74, 118, 92, 65];
       grid.className = 'bg-gallery-masonry';
@@ -769,10 +897,22 @@
       ratios.forEach((r, i) => cols[i % colCount].push(`<div class="bg-gallery-skel" style="padding-bottom:${r}%;"></div>`));
       grid.innerHTML = cols.map(c => `<div class="bg-gallery-col">${c.join('')}</div>`).join('');
       footer.innerHTML = '';
+      updateSourceStatusPill();
+      return;
+    }
+
+    if (!isLib && _searchError && list.length === 0) {
+      disconnectSentinel();
+      grid.className = 'bg-gallery-empty-wrap';
+      grid.innerHTML = `<div class="bg-gallery-empty"><span>Не удалось загрузить онлайн-каталог: ${escapeHTML(_searchError)}</span><button type="button" class="bg-gallery-btn primary" id="bg-gallery-retry-btn">Повторить</button></div>`;
+      grid.querySelector('#bg-gallery-retry-btn')?.addEventListener('click', () => runSearch(true));
+      footer.innerHTML = '';
+      updateSourceStatusPill();
       return;
     }
 
     if (!list.length) {
+      disconnectSentinel();
       grid.className = 'bg-gallery-empty-wrap';
       grid.innerHTML = isLib
         ? `<div class="bg-gallery-empty"><span>В этом разделе пока нет сохранённых фонов.</span><button type="button" class="bg-gallery-btn primary" id="bg-gallery-goto-explore">Открыть обзор</button></div>`
@@ -788,66 +928,30 @@
         runSearch(true);
       });
       footer.innerHTML = '';
+      updateSourceStatusPill();
       return;
     }
 
     const colCount = getColumnCount();
     const columns = distributeIntoMasonry(list, colCount);
+    _colHeights = columns.map(col => col.reduce((sum, item) => {
+      const w = Number(item?.width) || 16;
+      const h = Number(item?.height) || 10;
+      return sum + Math.max(0.56, Math.min(1.55, h / Math.max(1, w))) + 0.14;
+    }, 0));
+
     grid.className = 'bg-gallery-masonry';
     grid.style.setProperty('--gallery-cols', String(colCount));
     grid.innerHTML = columns.map(col => `<div class="bg-gallery-col">${col.map(it => renderCardHTML(it, isLib)).join('')}</div>`).join('');
 
-    // Wire card events
-    const motionOff = document.documentElement?.classList?.contains('gp-motion-off');
     grid.querySelectorAll('.bg-gallery-card').forEach(card => {
       const id = card.dataset.itemId;
       const item = list.find(x => String(x.id) === String(id));
-      if (!item) return;
-
-      const img = card.querySelector('img');
-      if (img && _ecoMode && !motionOff && img.dataset.hoverSrc) {
-        card.addEventListener('mouseenter', () => { img.src = img.dataset.hoverSrc; });
-        card.addEventListener('mouseleave', () => { img.src = img.dataset.staticSrc; });
-      }
-
-      card.addEventListener('click', async (e) => {
-        const actBtn = e.target.closest('.bg-card-action');
-        if (actBtn) {
-          e.stopPropagation();
-          const act = actBtn.dataset.act;
-          if (act === 'save') {
-            actBtn.disabled = true;
-            actBtn.textContent = '...';
-            try {
-              await saveItemToLibrary(item, _target);
-              showToast('Фон сохранён в вашу библиотеку', 'success');
-              renderContent();
-            } catch (err) {
-              showToast(err?.message || 'Ошибка сохранения', 'error');
-              actBtn.disabled = false;
-              actBtn.textContent = 'Скачать';
-            }
-          } else if (act === 'apply') {
-            await applyBackgroundItem(item, _target);
-          } else if (act === 'fav') {
-            await toggleFavoriteItem(item.id);
-          } else if (act === 'delete') {
-            await deleteLibraryItem(item.id);
-            showToast('Удалено из библиотеки', 'info');
-          }
-          return;
-        }
-        openLightbox(item);
-      });
+      if (item) attachCardEvents(card, item, isLib);
     });
 
-    // Footer load-more trigger
-    if (!isLib && _hasMore) {
-      footer.innerHTML = `<button type="button" id="bg-gallery-load-more" class="bg-gallery-btn"${_loading ? ' disabled' : ''}>${_loading ? 'Загрузка...' : 'Загрузить ещё'}</button>`;
-      footer.querySelector('#bg-gallery-load-more')?.addEventListener('click', () => runSearch(false));
-    } else {
-      footer.innerHTML = isLib ? '' : '<span class="bg-gallery-footer-note">Все доступные результаты загружены</span>';
-    }
+    updateSourceStatusPill();
+    renderFooterAndObserver(footer, isLib);
   }
 
   function openLightbox(item) {
@@ -931,29 +1035,57 @@
     if (reset) {
       _page = 1;
       _items = [];
+      _providers = [];
+      _searchError = null;
+      _loading = true;
+      renderContent();
     } else {
       _page += 1;
+      _loading = true;
+      const footer = document.getElementById('bg-gallery-footer');
+      if (footer) renderFooterAndObserver(footer, false);
     }
-    _loading = true;
-    renderContent();
 
     try {
       const res = await fetchSearchResults({ query: _query, category: _category, type: _type, sort: _sort, page: _page });
       if (reqId !== _searchReqId) return;
       const incoming = Array.isArray(res?.items) ? res.items : [];
+      const incProv = Array.isArray(res?.providers) ? res.providers : [...new Set(incoming.map(x => x.provider).filter(Boolean))];
+      _hasMore = Boolean(res?.hasMore);
+      _searchError = null;
+
       if (reset) {
         _items = incoming;
-      } else {
-        const seen = new Set(_items.map(x => x.id));
-        incoming.forEach(x => { if (!seen.has(x.id)) { seen.add(x.id); _items.push(x); } });
-      }
-      _hasMore = Boolean(res?.hasMore);
-    } catch (_) {
-      if (reqId === _searchReqId && reset) _items = filterWebStarterItems({ query: _query, category: _category, type: _type });
-    } finally {
-      if (reqId === _searchReqId) {
+        _providers = incProv;
         _loading = false;
         renderContent();
+      } else {
+        const seen = new Set(_items.map(x => x.id));
+        const fresh = [];
+        incoming.forEach(x => { if (!seen.has(x.id)) { seen.add(x.id); _items.push(x); fresh.push(x); } });
+        _providers = [...new Set([..._providers, ...incProv])];
+        _loading = false;
+        if (fresh.length > 0) appendItemsToMasonry(fresh);
+        else {
+          const footer = document.getElementById('bg-gallery-footer');
+          if (footer) renderFooterAndObserver(footer, false);
+        }
+      }
+    } catch (err) {
+      if (reqId !== _searchReqId) return;
+      _loading = false;
+      const isElectron = Boolean(getElectronAPI()?.searchBackgroundGallery);
+      if (reset) {
+        if (isElectron) {
+          _items = [];
+          _searchError = err?.message || 'Проверьте соединение с интернетом';
+        } else {
+          _items = filterWebStarterItems({ query: _query, category: _category, type: _type });
+        }
+        renderContent();
+      } else {
+        const footer = document.getElementById('bg-gallery-footer');
+        if (footer) renderFooterAndObserver(footer, false);
       }
     }
   }

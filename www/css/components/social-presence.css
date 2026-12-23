@@ -181,9 +181,9 @@
 }
 
 .friend-profile-presence-wrap {
-  margin: 4px 0 10px 0;
-  display: flex;
-  justify-content: center;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
 }
 
 .friend-profile-presence {
@@ -368,9 +368,10 @@
 }
 
 .friend-profile-now-playing-wrap {
-  margin: 4px 0 10px 0;
-  display: flex;
-  justify-content: center;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
 }
 
 .friend-profile-now-playing {
@@ -378,15 +379,27 @@
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  padding: 6px 14px;
+  padding: 5px 12px;
   border-radius: 20px;
   background: rgba(48, 209, 88, 0.12);
   border: 1px solid rgba(48, 209, 88, 0.3);
   color: var(--accent-color, #30d158);
   font-weight: 500;
   transition: all 0.2s ease;
-  max-width: 90%;
+  max-width: 100%;
   box-sizing: border-box;
+}
+
+.friend-profile-now-playing .now-playing-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.friend-profile-now-playing .now-playing-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .friend-profile-now-playing:hover {

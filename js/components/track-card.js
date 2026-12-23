@@ -48,7 +48,7 @@
 
   // --- Render Tracks List & Grid ---
 
-  function renderTracks(tracks, container = null, append = false) {
+  function renderTracks(tracks, container = null, append = false, sourceQueue = null) {
     if (!Array.isArray(tracks)) return;
 
     const tracksContainer = container || document.getElementById('tracks-container');
@@ -185,7 +185,8 @@
         // Don't play if clicking the like, playlist or artist link button itself
         if (e.target.closest('.like-btn') || e.target.closest('.playlist-add-btn') || e.target.closest('.playlist-remove-track-btn') || e.target.closest('.local-track-delete-btn') || e.target.closest('.artist-link')) return;
 
-        const isCurrent = activePlayingTrack && track.id === activePlayingTrack.id;
+        const liveActive = root.activePlayingTrack || root.GP?.Player?.getActivePlayingTrack?.() || null;
+        const isCurrent = Boolean(liveActive && String(track.id) === String(liveActive.id));
         if (isCurrent) {
           if (typeof root.togglePlay === 'function') {
             root.togglePlay();
@@ -195,10 +196,30 @@
             root.GP.Player.togglePlayPause();
           }
         } else {
+          let targetIdx = overallIndex;
+          if (Array.isArray(sourceQueue) && sourceQueue.length > 0) {
+            root.playlist = sourceQueue.slice();
+            const foundIdx = root.playlist.findIndex(t => t && String(t.id) === String(track.id));
+            targetIdx = foundIdx >= 0 ? foundIdx : index;
+          } else {
+            const livePlaylist = Array.isArray(root.playlist) ? root.playlist : [];
+            if (livePlaylist[overallIndex] && String(livePlaylist[overallIndex].id) === String(track.id)) {
+              targetIdx = overallIndex;
+            } else {
+              const foundIdx = livePlaylist.findIndex(t => t && String(t.id) === String(track.id));
+              if (foundIdx >= 0) {
+                targetIdx = foundIdx;
+              } else {
+                root.playlist = tracks.slice();
+                targetIdx = index;
+              }
+            }
+          }
+
           if (typeof root.playTrack === 'function') {
-            root.playTrack(overallIndex);
+            root.playTrack(targetIdx);
           } else if (root.GP?.Player?.playTrack) {
-            root.GP.Player.playTrack(overallIndex);
+            root.GP.Player.playTrack(targetIdx);
           }
         }
       });

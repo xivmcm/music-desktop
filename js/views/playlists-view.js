@@ -703,7 +703,7 @@
 
         const nowPlayingHtml = (isPlaying && activeTrackName) ? `
           <div class="friend-profile-now-playing" title="Нажмите, чтобы включить этот трек" style="cursor: pointer;">
-            <span class="now-playing-icon">🎵</span>
+            <span class="now-playing-icon" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/></svg></span>
             <span class="now-playing-text">Слушает: <strong>${escapeHTML(activeTrackName)}</strong> — ${escapeHTML(activeArtist)}</span>
           </div>
         ` : '';
@@ -713,7 +713,7 @@
         });
 
         const followBtnHtml = !isSelf && currentUser ? `
-          <button id="friend-profile-follow-btn" class="view-btn ${isFollowing ? 'active' : ''}" style="margin-top: 10px; padding: 6px 18px; font-size: 12px; border-radius: 20px;">
+          <button id="friend-profile-follow-btn" class="view-btn ${isFollowing ? 'active' : ''}" style="padding: 7px 18px; font-size: 12.5px; border-radius: 20px;">
             <span>${isFollowing ? 'Подписан' : 'Подписаться'}</span>
           </button>
         ` : '';
@@ -724,16 +724,22 @@
         headerCard.className = 'friend-profile-banner';
         headerCard.innerHTML = `
           <img class="friend-profile-avatar" src="${avatarSrc}" alt="Avatar">
-          <h2 class="friend-profile-name">${escapeHTML(friend.displayName)}</h2>
-          <p class="friend-profile-username">${formatUsername(escapeHTML(friend.username))}</p>
-          <div class="friend-profile-presence-wrap">${presenceHtml}</div>
-          <div class="friend-profile-now-playing-wrap">${nowPlayingHtml}</div>
-          <p class="friend-profile-bio">${escapeHTML(friend.bio || 'Нет описания')}</p>
-          <div class="friend-profile-stats">
-            <span><strong>${isLikesHidden ? 'Скрыто' : (friend.likedTracks ? friend.likedTracks.length : 0)}</strong> лайков</span>
-            <span><strong>${friend.playlists ? friend.playlists.length : 0}</strong> плейлистов</span>
+          <div class="friend-profile-main">
+            <div class="friend-profile-identity">
+              <h2 class="friend-profile-name">${escapeHTML(friend.displayName)}</h2>
+              <span class="friend-profile-username">${formatUsername(escapeHTML(friend.username))}</span>
+              <div class="friend-profile-presence-wrap">${presenceHtml}</div>
+            </div>
+            <p class="friend-profile-bio">${escapeHTML(friend.bio || 'Нет описания')}</p>
+            <div class="friend-profile-meta-row">
+              <div class="friend-profile-stats">
+                <span><strong>${isLikesHidden ? 'Скрыто' : (friend.likedTracks ? friend.likedTracks.length : 0)}</strong> лайков</span>
+                <span><strong>${friend.playlists ? friend.playlists.length : 0}</strong> плейлистов</span>
+              </div>
+              ${nowPlayingHtml ? `<div class="friend-profile-now-playing-wrap">${nowPlayingHtml}</div>` : ''}
+            </div>
           </div>
-          ${followBtnHtml}
+          ${followBtnHtml ? `<div class="friend-profile-actions">${followBtnHtml}</div>` : ''}
         `;
         tracksContainer.appendChild(headerCard);
 
@@ -867,7 +873,7 @@
           gridContainer.appendChild(noTracksMsg);
         } else if (friend.likedTracks && friend.likedTracks.length > 0) {
           if (typeof window !== 'undefined') window.playlist = friend.likedTracks;
-          if (typeof window.renderTracks === 'function') window.renderTracks(friend.likedTracks, gridContainer, true);
+          if (typeof window.renderTracks === 'function') window.renderTracks(friend.likedTracks, gridContainer, false, friend.likedTracks);
         } else {
           const noTracksMsg = document.createElement('div');
           noTracksMsg.className = 'welcome-state';
@@ -924,7 +930,7 @@
         }
         if (friend.likedTracks && friend.likedTracks.length > 0) {
           if (typeof window !== 'undefined') window.playlist = friend.likedTracks;
-          if (typeof window.renderTracks === 'function') window.renderTracks(friend.likedTracks, gridContainer, true);
+          if (typeof window.renderTracks === 'function') window.renderTracks(friend.likedTracks, gridContainer, false, friend.likedTracks);
         } else {
           const noTracksMsg = document.createElement('div');
           noTracksMsg.className = 'welcome-state';
@@ -958,7 +964,7 @@
         gridContainer.innerHTML = '';
         if (pl.tracks && pl.tracks.length > 0) {
           if (typeof window !== 'undefined') window.playlist = pl.tracks;
-          if (typeof window.renderTracks === 'function') window.renderTracks(pl.tracks, gridContainer, true);
+          if (typeof window.renderTracks === 'function') window.renderTracks(pl.tracks, gridContainer, false, pl.tracks);
         } else {
           const noTracksMsg = document.createElement('div');
           noTracksMsg.className = 'welcome-state';

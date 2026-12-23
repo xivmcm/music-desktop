@@ -541,7 +541,7 @@
     if (barArtist) barArtist.textContent = track.artist;
     if (discordCover) discordCover.src = track.cover;
     if (discordTitle) discordTitle.textContent = track.title;
-    if (discordSub) discordSub.textContent = `by ${track.artist} · GlassPlayer v1.22.0`;
+    if (discordSub) discordSub.textContent = `by ${track.artist} · GlassPlayer v1.22.1`;
 
     if (progressSlider) {
       progressSlider.max = String(track.duration);

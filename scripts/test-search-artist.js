@@ -89,6 +89,23 @@ function createMockElement(id = '', tag = 'div') {
       const evObj = typeof event === 'string' ? { type, target: el, stopPropagation: () => {} } : event;
       handlers.forEach(h => h(evObj));
     },
+    setAttribute: () => {},
+    getAttribute: () => null,
+    closest: () => null,
+    querySelectorAll: (sel) => {
+      const results = [];
+      const walk = (node) => {
+        if (!node || !node.children) return;
+        for (const ch of node.children) {
+          if (sel.startsWith('.') && ch.classList && ch.classList.contains(sel.slice(1))) {
+            results.push(ch);
+          }
+          walk(ch);
+        }
+      };
+      walk(el);
+      return results;
+    },
     click: () => {
       const handlers = listeners['click'] || [];
       handlers.forEach(h => h({ type: 'click', target: el, stopPropagation: () => {} }));
@@ -609,6 +626,70 @@ async function runTests() {
   assert(context.window.playlist.length === 1, 'Artist playlist tracks loaded into active playlist');
   assert(context.window.activeView === 'playlist-tracks', 'activeView changed to playlist-tracks');
   assert(tracksContainer.innerHTML.includes('E Album'), 'Playlist title displayed in view header');
+
+  // --- 10. Regression Test: Artist Profile Track Playback Queue Isolation ---
+  console.log('\n[Suite 10: Artist Profile Track Playback Queue Binding]');
+  const trackCardCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'components', 'track-card.js'), 'utf8');
+  vm.runInContext(trackCardCode, context);
+
+  // Simulate stale playlist left over from Home/Search view
+  const staleHomeTracks = [
+    { id: 'home_0', title: 'Wrong Home Track 0', artist: 'Other 0', source: 'soundcloud' },
+    { id: 'home_1', title: 'Wrong Home Track 1', artist: 'Other 1', source: 'soundcloud' },
+    { id: 'home_2', title: 'Wrong Home Track 2', artist: 'Other 2', source: 'soundcloud' }
+  ];
+  context.window.playlist = staleHomeTracks.slice();
+  context.window.activePlayingTrack = null;
+
+  let lastPlayedTrack = null;
+  context.window.playTrack = (idx) => {
+    lastPlayedTrack = context.window.playlist[idx] || null;
+    context.window.activePlayingTrack = lastPlayedTrack;
+  };
+
+  const artistWithMany = {
+    id: 'art_multi',
+    name: 'TestArtist',
+    followers: 42,
+    avatar: '',
+    popularTracks: [
+      { id: 'pop_0', title: 'Pop Hit 0', artist: 'TestArtist', source: 'soundcloud' },
+      { id: 'pop_1', title: 'Pop Hit 1', artist: 'TestArtist', source: 'soundcloud' }
+    ],
+    allTracks: Array.from({ length: 15 }, (_, i) => ({
+      id: `rel_${i}`,
+      title: `Release ${i}`,
+      artist: 'TestArtist',
+      source: 'soundcloud'
+    }))
+  };
+
+  context.window.renderArtistProfile(artistWithMany);
+  const sectionsRoot = tracksContainer.querySelector('.artist-sections');
+  const homeSections = sectionsRoot.children;
+  const popCards = homeSections[0].querySelectorAll('.track-card');
+  const allGridInitialCards = homeSections[1].querySelectorAll('.track-card');
+  assert(popCards.length === 2, 'Popular tracks rendered in artist profile');
+  assert(allGridInitialCards.length === 12, 'First 12 releases rendered in All Releases');
+
+  // Click second popular track while staleHomeTracks is in window.playlist
+  popCards[1].click();
+  assert(lastPlayedTrack && lastPlayedTrack.id === 'pop_1', `Clicking popular track #2 plays pop_1 (got: ${lastPlayedTrack?.id})`);
+  assert(context.window.playlist.length === 2 && context.window.playlist[0].id === 'pop_0', 'Popular click switches active playlist to popularTracks');
+
+  // Click 3rd release in All Releases
+  allGridInitialCards[2].click();
+  assert(lastPlayedTrack && lastPlayedTrack.id === 'rel_2', `Clicking release #3 plays rel_2 (got: ${lastPlayedTrack?.id})`);
+  assert(context.window.playlist.length === 15 && context.window.playlist[0].id === 'rel_0', 'All Releases click switches active playlist to full allTracks');
+
+  // Click "Показать ещё" and click newly appended release #14
+  const loadMoreArtistBtn = homeSections[1].querySelector('.view-btn');
+  assert(loadMoreArtistBtn !== null, 'Load more button rendered on artist profile');
+  loadMoreArtistBtn.click();
+  const allGridAfterMore = homeSections[1].querySelectorAll('.track-card');
+  assert(allGridAfterMore.length === 15, 'All 15 releases rendered after Показать ещё');
+  allGridAfterMore[14].click();
+  assert(lastPlayedTrack && lastPlayedTrack.id === 'rel_14', `Clicking paginated release #15 plays rel_14 (got: ${lastPlayedTrack?.id})`);
 
   console.log(`\n==============================================`);
   console.log(`ALL TESTS PASSED: ${passedTests}/${totalTests}`);

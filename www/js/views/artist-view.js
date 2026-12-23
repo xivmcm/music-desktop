@@ -378,7 +378,7 @@
       sections.appendChild(popularSection);
 
       if (typeof root.renderTracks === 'function') {
-        root.renderTracks(popular, popGrid);
+        root.renderTracks(popular, popGrid, false, popular);
       }
     }
 
@@ -400,7 +400,7 @@
       let displayedCount = Math.min(PAGE_SIZE, allTracks.length);
 
       if (typeof root.renderTracks === 'function') {
-        root.renderTracks(allTracks.slice(0, displayedCount), allGrid);
+        root.renderTracks(allTracks.slice(0, displayedCount), allGrid, false, allTracks);
       }
 
       if (allTracks.length > displayedCount) {
@@ -423,7 +423,7 @@
           displayedCount = nextCount;
 
           if (typeof root.renderTracks === 'function') {
-            root.renderTracks(chunk, allGrid, true);
+            root.renderTracks(chunk, allGrid, true, allTracks);
           }
 
           if (displayedCount >= allTracks.length) {
@@ -563,7 +563,7 @@
           listGrid.className = 'tracks-layout-grid';
           tracksContainer.appendChild(listGrid);
           if (typeof root.renderTracks === 'function') {
-            root.renderTracks(root.playlist, listGrid);
+            root.renderTracks(root.playlist, listGrid, false, root.playlist);
           }
           tracksContainer.classList.remove('hidden');
         }

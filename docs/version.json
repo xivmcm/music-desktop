@@ -1,18 +1,18 @@
 {
-  "version": "1.22.0",
-  "pub_date": "2026-12-23T12:58:00Z",
-  "changelog": "GlassPlayer v1.22.0:\n- Show Lyrics 2.0: исправленный парсер Genius без обрывов (нативный Chromium-стек + balanced-div), панель выбора вариантов и закрепления текста, чистый режим чтения по умолчанию, степпер сдвига таймкодов (±0.25с), отключение автоскролла, масштаб шрифта, новая иконка и полный отказ от эмодзи\n- Локальный AI GigaAM v3 E2E CTC (INT8 ONNX): скачивается по требованию пользователя и распознаёт русский вокал офлайн прямо на ПК с таймкодами LRC\n- Независимый мини-плеер и кадрирование фона: отдельная секция «Дизайн мини-плеера» с живым превью 370×110, интерактивный редактор кадрирования (перетаскивание + масштаб 100–250%), плавная анимация входа, фикс поповера и лайков, строгий hover кнопки закрытия и благородный оттенок лайкнутого сердечка",
+  "version": "1.22.1",
+  "pub_date": "2026-12-23T13:50:00Z",
+  "changelog": "GlassPlayer v1.22.1:\n- GigaAM v3 AI и Studio Export: поддержка SoundCloud HLS v7 fMP4 (#EXT-X-MAP init.mp4), master-плейлистов и MPEG-TS — устранена ошибка decodeAudioData, экспорт оригиналов (.m4a/.mp3) и ремиксов Studio FX / пресетов работает стабильно, воркер GigaAM v3 запускается безопасно через локальный мост\n- Мини-плеер: исправлено меню «...» (Дополнительно) — стеклянная капсула с лайком/shuffle/repeat плавно заменяет кнопки управления без перекрытий\n- Профиль пользователя: компактная горизонтальная плашка без пустого вертикального пространства\n- Профиль исполнителя: исправлена привязка очереди при клике по трекам из «Популярных», «Всех релизов» и «Показать ещё»",
   "platforms": {
     "win64": {
-      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.22.0.exe",
-      "filename": "GlassPlayer-Setup-1.22.0.exe"
+      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.22.1.exe",
+      "filename": "GlassPlayer-Setup-1.22.1.exe"
     }
   },
   "releaseDate": "2026-12-23",
   "hotUpdate": {
     "url": "https://raw.githubusercontent.com/xivmcm/music-desktop/main/docs/hot-update.gz",
     "fallbackUrl": "https://xivmcm.github.io/music-desktop/hot-update.gz",
-    "sha256": "a107fee2ea9ced8dab8cac2850a58097febe8a34c9582e7701ef0cffba58e5bb",
-    "size": 810299
+    "sha256": "f8edb3cfbbb1994dc5fdc92487ef85795a46dec38a4141310b8046a380cdcafc",
+    "size": 820444
   }
 }

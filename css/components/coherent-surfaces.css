@@ -109,9 +109,9 @@ body.mini-player-active .mini-player-block {
 }
 
 .mini-more-popover {
-  background: var(--surface-elevated);
+  background: color-mix(in srgb, var(--surface-elevated, #14141e) 96%, transparent);
   color: var(--text-color);
-  border-color: var(--card-border);
+  border: 1px solid var(--card-border);
   box-shadow: var(--glass-shadow);
 }
 

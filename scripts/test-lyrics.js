@@ -361,6 +361,73 @@ sandbox.openLyricsOverlay();
 assert(offsetMock.textContent === '0.0с', `Offset 0 formats cleanly as "0.0с" (got: "${offsetMock.textContent}")`);
 sandbox.closeLyricsOverlay();
 
+// 14. Test HLS fMP4 (#EXT-X-MAP), master playlist, MPEG-TS demuxer, and format detection helpers in main.js
+const mainJsSrc = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8');
+const extractHelper = (fnName) => {
+  const start = mainJsSrc.indexOf(`function ${fnName}(`);
+  if (start === -1) return '';
+  let depth = 0;
+  let started = false;
+  for (let i = start; i < mainJsSrc.length; i++) {
+    const ch = mainJsSrc[i];
+    if (ch === '{') { depth++; started = true; }
+    else if (ch === '}') {
+      depth--;
+      if (started && depth === 0) return mainJsSrc.slice(start, i + 1);
+    }
+  }
+  return '';
+};
+const hlsSandbox = { URL, Buffer, Set, Map, console };
+vm.runInNewContext([
+  extractHelper('parseHlsPlaylist'),
+  extractHelper('demuxMpegTsAudio'),
+  extractHelper('detectAudioFormat')
+].join('\n'), hlsSandbox);
+
+const fmp4Playlist = [
+  '#EXTM3U',
+  '#EXT-X-VERSION:7',
+  '#EXT-X-MAP:URI="init.mp4?token=abc"',
+  '#EXTINF:10.0,',
+  'data000.m4s?token=abc',
+  '#EXTINF:10.0,',
+  'data001.m4s?token=abc'
+].join('\n');
+const parsedFmp4 = hlsSandbox.parseHlsPlaylist(fmp4Playlist, 'https://cdn.example.com/aac/playlist.m3u8');
+assert(parsedFmp4.isMaster === false, 'fMP4 playlist is not classified as master');
+assert(parsedFmp4.initUrl === 'https://cdn.example.com/aac/init.mp4?token=abc', 'HLS parser extracts #EXT-X-MAP init.mp4 URL');
+assert(parsedFmp4.segmentUrls.length === 2 && parsedFmp4.segmentUrls[0].includes('data000.m4s'), 'HLS parser extracts ordered .m4s segments');
+
+const masterPlaylist = [
+  '#EXTM3U',
+  '#EXT-X-STREAM-INF:BANDWIDTH=96000',
+  'low/playlist.m3u8',
+  '#EXT-X-STREAM-INF:BANDWIDTH=160000',
+  'high/playlist.m3u8'
+].join('\n');
+const parsedMaster = hlsSandbox.parseHlsPlaylist(masterPlaylist, 'https://cdn.example.com/master.m3u8');
+assert(parsedMaster.isMaster === true && parsedMaster.variants[0].url === 'https://cdn.example.com/high/playlist.m3u8', 'HLS parser selects highest-bandwidth variant from master playlist');
+
+const fmp4Header = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D]);
+const fmtMp4 = hlsSandbox.detectAudioFormat(fmp4Header, '');
+assert(fmtMp4.mimeType === 'audio/mp4' && fmtMp4.ext === 'm4a', 'detectAudioFormat detects fMP4 header as audio/mp4 (.m4a)');
+
+const id3Header = Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+const fmtMp3 = hlsSandbox.detectAudioFormat(id3Header, '');
+assert(fmtMp3.mimeType === 'audio/mpeg' && fmtMp3.ext === 'mp3', 'detectAudioFormat detects ID3 header as audio/mpeg (.mp3)');
+
+// Synthetic 2-packet MPEG-TS containing a single audio PES (stream_id 0xC0) payload
+const tsBuf = Buffer.alloc(188 * 2, 0x00);
+tsBuf[0] = 0x47; tsBuf[1] = 0x41; tsBuf[2] = 0x00; tsBuf[3] = 0x10; // PID 0x100, PUSI=1, payload only
+tsBuf[4] = 0x00; tsBuf[5] = 0x00; tsBuf[6] = 0x01; tsBuf[7] = 0xC0; // PES audio stream 0xC0
+tsBuf[8] = 0x00; tsBuf[9] = 0x00; tsBuf[10] = 0x80; tsBuf[11] = 0x00; tsBuf[12] = 0x00; // PES header len=0
+tsBuf[13] = 0xFF; tsBuf[14] = 0xF1; tsBuf[15] = 0x50; tsBuf[16] = 0x80; // ADTS AAC sync marker
+tsBuf[188] = 0x47; tsBuf[189] = 0x01; tsBuf[190] = 0x00; tsBuf[191] = 0x11; // continuation
+tsBuf[192] = 0xAA; tsBuf[193] = 0xBB;
+const demuxed = hlsSandbox.demuxMpegTsAudio(tsBuf);
+assert(demuxed[0] === 0xFF && demuxed[1] === 0xF1 && demuxed[2] === 0x50 && demuxed.length < tsBuf.length, 'demuxMpegTsAudio strips TS/PES headers and preserves elementary ADTS AAC audio');
+
 console.log(`TEST RESULTS: ${passCount} / ${passCount + failCount} PASSED`);
 if (failCount === 0) {
   console.log('[ALL TESTS PASSED SUCCESSFULLY]');

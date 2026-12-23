@@ -361,8 +361,8 @@ html[data-mini-bg-mode="cover"] .mini-bg-image-layer {
 }
 
 .mini-player-btn.active {
-  color: var(--accent-color, #38bdf8) !important;
-  background: rgba(56, 189, 248, 0.15) !important;
+  color: var(--accent-color, #ffffff) !important;
+  background: color-mix(in srgb, var(--accent-color, #ffffff) 16%, transparent) !important;
 }
 
 .mini-player-btn.liked {
@@ -386,18 +386,30 @@ html[data-mini-bg-mode="cover"] .mini-bg-image-layer {
   transform: scale(1.1);
 }
 
+.mini-player-controls > .mini-player-btn {
+  transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, color 180ms ease;
+}
+
+.mini-player-content.more-open .mini-player-controls > .mini-player-btn:not(#mini-more-button) {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.84);
+}
+
 .mini-more-popover {
   position: absolute;
   top: 50%;
-  right: 46px;
+  right: 48px;
   bottom: auto;
+  height: 38px;
+  box-sizing: border-box;
   background: rgba(16, 16, 24, 0.94);
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
-  padding: 4px 6px;
-  display: flex;
+  padding: 0 5px;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.1);
@@ -405,8 +417,15 @@ html[data-mini-bg-mode="cover"] .mini-bg-image-layer {
   opacity: 0;
   pointer-events: none;
   transform: translate3d(8px, -50%, 0) scale(0.94);
-  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   -webkit-app-region: no-drag !important;
+}
+
+.mini-more-popover .mini-player-btn {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 50%;
 }
 
 .mini-more-popover.is-open {

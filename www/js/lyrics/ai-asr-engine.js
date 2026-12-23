@@ -22,6 +22,7 @@
   let cachedSin = null;
   let cachedFbank = null;
   let activeWorker = null;
+  let activeWorkerBlobUrl = null;
   let activeCancelFlag = false;
   let cachedVocab = null;
   let progressSubscribed = false;
@@ -378,7 +379,10 @@
     if (typeof onStage === 'function') onStage('Загрузка аудиопотока...');
 
     let arrayBuffer = null;
-    if (track.blobUrl || track.source === 'local') {
+    if (typeof window !== 'undefined' && typeof window.fetchTrackAudioBuffer === 'function') {
+      const audioData = await window.fetchTrackAudioBuffer(track, onStage);
+      arrayBuffer = audioData.arrayBuffer;
+    } else if (track.blobUrl || track.source === 'local') {
       const url = track.blobUrl || track.streamUrl;
       const res = await fetch(url);
       if (!res.ok) throw new Error(`Ошибка чтения локального файла (HTTP ${res.status})`);
@@ -430,10 +434,32 @@
     return rendered.getChannelData(0);
   }
 
-  function ensureWorker() {
+  async function ensureWorker(baseUrl) {
     if (activeWorker) return activeWorker;
-    activeWorker = new Worker('js/lyrics/ai-asr-worker.js');
-    return activeWorker;
+    const isFileProto = typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
+    const tryBlobWorker = async () => {
+      if (!baseUrl) throw new Error('Не указан URL локального моста для воркера AI');
+      const wRes = await fetch(`${baseUrl}ai-asr-worker.js`);
+      if (!wRes.ok) throw new Error(`Не удалось загрузить ai-asr-worker.js (HTTP ${wRes.status})`);
+      const code = await wRes.text();
+      const blob = new Blob([code], { type: 'application/javascript' });
+      activeWorkerBlobUrl = URL.createObjectURL(blob);
+      activeWorker = new Worker(activeWorkerBlobUrl);
+      return activeWorker;
+    };
+
+    if (isFileProto && baseUrl) {
+      return await tryBlobWorker();
+    }
+    try {
+      activeWorker = new Worker('js/lyrics/ai-asr-worker.js');
+      return activeWorker;
+    } catch (err) {
+      if (baseUrl) {
+        return await tryBlobWorker();
+      }
+      throw err;
+    }
   }
 
   function callWorker(worker, message, transferList = []) {
@@ -464,6 +490,10 @@
       try { activeWorker.terminate(); } catch (_) {}
       activeWorker = null;
     }
+    if (activeWorkerBlobUrl) {
+      try { URL.revokeObjectURL(activeWorkerBlobUrl); } catch (_) {}
+      activeWorkerBlobUrl = null;
+    }
   }
 
   /**
@@ -489,7 +519,7 @@
     if (activeCancelFlag) throw new Error('CANCELLED');
 
     const chunks = splitPcmIntoChunks(pcm, 22, 2);
-    const worker = ensureWorker();
+    const worker = await ensureWorker(baseUrl);
 
     if (typeof onProgress === 'function') {
       onProgress({ percent: 10, stage: 'Запуск модели GigaAM v3...', linesSoFar: [] });

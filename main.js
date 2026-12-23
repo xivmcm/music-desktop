@@ -711,7 +711,7 @@ async function fetchExternalText(url, headers = {}, timeoutMs = 6000) {
   return fetchHttpsText(url, timeoutMs, mergedHeaders);
 }
 
-async function fetchBinaryBuffer(url, timeoutMs = 15000) {
+async function fetchBinaryBufferWithMeta(url, timeoutMs = 15000) {
   if (electronNet && typeof electronNet.fetch === 'function') {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -721,8 +721,9 @@ async function fetchBinaryBuffer(url, timeoutMs = 15000) {
         signal: controller.signal
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const contentType = res.headers.get('content-type') || '';
       const ab = await res.arrayBuffer();
-      return Buffer.from(ab);
+      return { buffer: Buffer.from(ab), contentType };
     } finally {
       clearTimeout(timer);
     }
@@ -733,15 +734,16 @@ async function fetchBinaryBuffer(url, timeoutMs = 15000) {
     const req = mod.get(url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume();
-        return fetchBinaryBuffer(new URL(res.headers.location, url).toString(), timeoutMs).then(resolve).catch(reject);
+        return fetchBinaryBufferWithMeta(new URL(res.headers.location, url).toString(), timeoutMs).then(resolve).catch(reject);
       }
       if (res.statusCode !== 200) {
         res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));
       }
+      const contentType = String(res.headers['content-type'] || '');
       const chunks = [];
       res.on('data', c => chunks.push(c));
-      res.on('end', () => resolve(Buffer.concat(chunks)));
+      res.on('end', () => resolve({ buffer: Buffer.concat(chunks), contentType }));
     });
     req.on('error', reject);
     req.setTimeout(timeoutMs, () => {
@@ -749,6 +751,225 @@ async function fetchBinaryBuffer(url, timeoutMs = 15000) {
       reject(new Error('Timeout'));
     });
   });
+}
+
+async function fetchBinaryBuffer(url, timeoutMs = 15000) {
+  const { buffer } = await fetchBinaryBufferWithMeta(url, timeoutMs);
+  return buffer;
+}
+
+function parseHlsPlaylist(playlistText, baseUrl) {
+  const lines = String(playlistText || '').split(/\r?\n/).map(l => l.trim());
+  const isMaster = lines.some(l => l.startsWith('#EXT-X-STREAM-INF'));
+  if (isMaster) {
+    const variants = [];
+    let pendingBandwidth = 0;
+    for (const line of lines) {
+      if (line.startsWith('#EXT-X-STREAM-INF')) {
+        const bwMatch = line.match(/BANDWIDTH=(\d+)/i);
+        pendingBandwidth = bwMatch ? parseInt(bwMatch[1], 10) : 0;
+      } else if (line && !line.startsWith('#')) {
+        variants.push({ url: new URL(line, baseUrl).toString(), bandwidth: pendingBandwidth });
+        pendingBandwidth = 0;
+      }
+    }
+    variants.sort((a, b) => b.bandwidth - a.bandwidth);
+    return { isMaster: true, variants, initUrl: null, segmentUrls: [] };
+  }
+
+  let initUrl = null;
+  const segmentUrls = [];
+  for (const line of lines) {
+    if (line.startsWith('#EXT-X-MAP:')) {
+      const m = line.match(/URI=(?:"([^"]+)"|([^,\s]+))/i);
+      const rawUri = m ? (m[1] || m[2] || '').trim() : '';
+      if (rawUri) initUrl = new URL(rawUri, baseUrl).toString();
+    } else if (line && !line.startsWith('#')) {
+      segmentUrls.push(new URL(line, baseUrl).toString());
+    }
+  }
+  return { isMaster: false, variants: [], initUrl, segmentUrls };
+}
+
+function demuxMpegTsAudio(tsBuffer) {
+  if (!tsBuffer || tsBuffer.length < 376 || tsBuffer[0] !== 0x47 || tsBuffer[188] !== 0x47) {
+    return tsBuffer;
+  }
+  const PKT = 188;
+  let pmtPid = -1;
+  let audioPid = -1;
+  const audioStreamTypes = new Set([0x0F, 0x03, 0x04, 0x11, 0x81]);
+  const pesPayloads = [];
+  const fallbackPesByPid = new Map();
+
+  for (let off = 0; off + PKT <= tsBuffer.length; off += PKT) {
+    if (tsBuffer[off] !== 0x47) continue;
+    const pusi = Boolean(tsBuffer[off + 1] & 0x40);
+    const pid = ((tsBuffer[off + 1] & 0x1F) << 8) | tsBuffer[off + 2];
+    const afc = (tsBuffer[off + 3] >> 4) & 0x03;
+    if (afc === 0 || afc === 2) continue;
+
+    let pos = off + 4;
+    if (afc === 3) {
+      const adLen = tsBuffer[pos];
+      pos += 1 + adLen;
+    }
+    if (pos >= off + PKT) continue;
+
+    if (pid === 0x0000 && pmtPid === -1 && pusi) {
+      const ptr = tsBuffer[pos];
+      const sec = pos + 1 + ptr;
+      if (sec + 12 <= off + PKT && tsBuffer[sec] === 0x00) {
+        const secLen = ((tsBuffer[sec + 1] & 0x0F) << 8) | tsBuffer[sec + 2];
+        const end = Math.min(off + PKT, sec + 3 + secLen - 4);
+        for (let p = sec + 8; p + 4 <= end; p += 4) {
+          const progNum = (tsBuffer[p] << 8) | tsBuffer[p + 1];
+          if (progNum !== 0) {
+            pmtPid = ((tsBuffer[p + 2] & 0x1F) << 8) | tsBuffer[p + 3];
+            break;
+          }
+        }
+      }
+      continue;
+    }
+
+    if (pid === pmtPid && audioPid === -1 && pusi) {
+      const ptr = tsBuffer[pos];
+      const sec = pos + 1 + ptr;
+      if (sec + 12 <= off + PKT && tsBuffer[sec] === 0x02) {
+        const secLen = ((tsBuffer[sec + 1] & 0x0F) << 8) | tsBuffer[sec + 2];
+        const infoLen = ((tsBuffer[sec + 10] & 0x0F) << 8) | tsBuffer[sec + 11];
+        const end = Math.min(off + PKT, sec + 3 + secLen - 4);
+        let p = sec + 12 + infoLen;
+        while (p + 5 <= end) {
+          const streamType = tsBuffer[p];
+          const elemPid = ((tsBuffer[p + 1] & 0x1F) << 8) | tsBuffer[p + 2];
+          const esInfoLen = ((tsBuffer[p + 3] & 0x0F) << 8) | tsBuffer[p + 4];
+          if (audioStreamTypes.has(streamType)) {
+            audioPid = elemPid;
+            break;
+          }
+          p += 5 + esInfoLen;
+        }
+      }
+      continue;
+    }
+
+    const extractPayload = () => {
+      if (pusi && pos + 9 <= off + PKT && tsBuffer[pos] === 0x00 && tsBuffer[pos + 1] === 0x00 && tsBuffer[pos + 2] === 0x01) {
+        const streamId = tsBuffer[pos + 3];
+        const hdrLen = tsBuffer[pos + 8];
+        const dataStart = pos + 9 + hdrLen;
+        if (dataStart < off + PKT) {
+          return { streamId, chunk: tsBuffer.subarray(dataStart, off + PKT) };
+        }
+        return null;
+      }
+      return { streamId: 0, chunk: tsBuffer.subarray(pos, off + PKT) };
+    };
+
+    if (audioPid !== -1) {
+      if (pid === audioPid) {
+        const extracted = extractPayload();
+        if (extracted && extracted.chunk.length) pesPayloads.push(extracted.chunk);
+      }
+    } else if (pid !== 0x0000 && pid !== pmtPid) {
+      const extracted = extractPayload();
+      if (!extracted || !extracted.chunk.length) continue;
+      if (pusi && extracted.streamId >= 0xC0 && extracted.streamId <= 0xDF) {
+        const arr = fallbackPesByPid.get(pid) || [];
+        arr.push(extracted.chunk);
+        fallbackPesByPid.set(pid, arr);
+      } else if (!pusi && fallbackPesByPid.has(pid)) {
+        fallbackPesByPid.get(pid).push(extracted.chunk);
+      }
+    }
+  }
+
+  if (pesPayloads.length > 0) return Buffer.concat(pesPayloads);
+  if (fallbackPesByPid.size > 0) {
+    let best = [];
+    for (const arr of fallbackPesByPid.values()) {
+      if (arr.length > best.length) best = arr;
+    }
+    if (best.length > 0) return Buffer.concat(best);
+  }
+  return tsBuffer;
+}
+
+function detectAudioFormat(buf, fallbackContentType = '') {
+  if (buf && buf.length >= 12) {
+    const f4 = buf.subarray(4, 8).toString('ascii');
+    if (f4 === 'ftyp' || f4 === 'moov' || f4 === 'moof' || f4 === 'styp') {
+      return { mimeType: 'audio/mp4', ext: 'm4a' };
+    }
+    const f0 = buf.subarray(0, 4).toString('ascii');
+    if (f0 === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WAVE') {
+      return { mimeType: 'audio/wav', ext: 'wav' };
+    }
+    if (f0 === 'OggS') return { mimeType: 'audio/ogg', ext: 'ogg' };
+    if (f0 === 'fLaC') return { mimeType: 'audio/flac', ext: 'flac' };
+    if (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) {
+      return { mimeType: 'audio/mpeg', ext: 'mp3' };
+    }
+    if (buf[0] === 0xFF && (buf[1] & 0xE0) === 0xE0) {
+      return (buf[1] & 0x06) === 0x00
+        ? { mimeType: 'audio/aac', ext: 'aac' }
+        : { mimeType: 'audio/mpeg', ext: 'mp3' };
+    }
+  }
+  const ct = String(fallbackContentType || '').toLowerCase();
+  if (ct.includes('mp4') || ct.includes('m4a')) return { mimeType: 'audio/mp4', ext: 'm4a' };
+  if (ct.includes('aac')) return { mimeType: 'audio/aac', ext: 'aac' };
+  if (ct.includes('ogg')) return { mimeType: 'audio/ogg', ext: 'ogg' };
+  if (ct.includes('wav')) return { mimeType: 'audio/wav', ext: 'wav' };
+  if (ct.includes('flac')) return { mimeType: 'audio/flac', ext: 'flac' };
+  return { mimeType: 'audio/mpeg', ext: 'mp3' };
+}
+
+async function fetchHlsAudioBuffer(url, depth = 0) {
+  const playlistText = await fetchExternalText(url, {}, 12000);
+  const parsed = parseHlsPlaylist(playlistText, url);
+  if (parsed.isMaster) {
+    if (!parsed.variants.length || depth >= 2) throw new Error('Пустой HLS master-плейлист');
+    return fetchHlsAudioBuffer(parsed.variants[0].url, depth + 1);
+  }
+  if (!parsed.segmentUrls.length) throw new Error('Пустой HLS-плейлист');
+
+  let initBuf = null;
+  if (parsed.initUrl) {
+    initBuf = await fetchBinaryBuffer(parsed.initUrl, 15000);
+  }
+
+  const segBuffers = new Array(parsed.segmentUrls.length);
+  const concurrency = 6;
+  let nextIdx = 0;
+  const worker = async () => {
+    while (nextIdx < parsed.segmentUrls.length) {
+      const idx = nextIdx++;
+      segBuffers[idx] = await fetchBinaryBuffer(parsed.segmentUrls[idx], 15000);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, parsed.segmentUrls.length) }, worker));
+
+  let merged;
+  if (initBuf && initBuf.length > 0) {
+    merged = Buffer.concat([initBuf, ...segBuffers]);
+  } else {
+    merged = Buffer.concat(segBuffers);
+    if (merged.length >= 376 && merged[0] === 0x47 && merged[188] === 0x47) {
+      merged = demuxMpegTsAudio(merged);
+    }
+  }
+  const fmt = detectAudioFormat(merged, initBuf ? 'audio/mp4' : 'audio/mpeg');
+  return {
+    buffer: merged,
+    mimeType: fmt.mimeType,
+    ext: fmt.ext,
+    isHls: true,
+    isFmp4: Boolean(initBuf),
+    segmentCount: segBuffers.length
+  };
 }
 
 // ── Anti-DPI Local Bridge & Transparent Tunnel for Render Backend ───────────
@@ -875,6 +1096,28 @@ function startAntiDpiBridge() {
     const reqPathOnly = String(req.url || '').split('?')[0];
     if (reqPathOnly.startsWith('/__gp_ai_models/')) {
       const requestedName = path.basename(decodeURIComponent(reqPathOnly.slice('/__gp_ai_models/'.length)));
+      if (requestedName === 'ai-asr-worker.js') {
+        const workerPath = path.join(global.__GP_HOT_DIR || __dirname, 'js', 'lyrics', 'ai-asr-worker.js');
+        if (!fs.existsSync(workerPath)) {
+          res.writeHead(404, { 'Content-Type': 'text/plain', ...corsHeaders });
+          res.end('Worker not found');
+          return;
+        }
+        try {
+          const stat = fs.statSync(workerPath);
+          res.writeHead(200, {
+            'Content-Type': 'text/javascript; charset=utf-8',
+            'Content-Length': stat.size,
+            'Cache-Control': 'no-cache',
+            ...corsHeaders
+          });
+          fs.createReadStream(workerPath).pipe(res);
+        } catch (fsErr) {
+          res.writeHead(500, { 'Content-Type': 'text/plain', ...corsHeaders });
+          res.end(fsErr.message);
+        }
+        return;
+      }
       const meta = AI_ASR_WHITELIST.get(requestedName);
       if (!meta || requestedName.includes('..') || requestedName.includes('/') || requestedName.includes('\\')) {
         res.writeHead(404, { 'Content-Type': 'text/plain', ...corsHeaders });
@@ -1596,21 +1839,47 @@ function registerIpcHandlers() {
       return { ok: false, error: 'Некорректный URL аудиопотока' };
     }
     try {
-      if (targetUrl.includes('.m3u8')) {
-        const playlistText = await fetchExternalText(targetUrl, {}, 10000);
-        const lines = playlistText.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
-        if (!lines.length) throw new Error('Пустой HLS-плейлист');
-        const segBuffers = [];
-        for (const seg of lines) {
-          const segUrl = new URL(seg, targetUrl).toString();
-          const buf = await fetchBinaryBuffer(segUrl, 15000);
-          segBuffers.push(buf);
-        }
-        const merged = Buffer.concat(segBuffers);
-        return { ok: true, data: new Uint8Array(merged), isHls: true };
+      if (targetUrl.includes('.m3u8') || targetUrl.includes('/hls')) {
+        const hls = await fetchHlsAudioBuffer(targetUrl, 0);
+        return {
+          ok: true,
+          data: new Uint8Array(hls.buffer),
+          mimeType: hls.mimeType,
+          ext: hls.ext,
+          isHls: true,
+          isFmp4: hls.isFmp4,
+          segmentCount: hls.segmentCount
+        };
       }
-      const buf = await fetchBinaryBuffer(targetUrl, 25000);
-      return { ok: true, data: new Uint8Array(buf), isHls: false };
+      const { buffer, contentType } = await fetchBinaryBufferWithMeta(targetUrl, 25000);
+      if (
+        String(contentType).toLowerCase().includes('mpegurl') ||
+        (buffer.length >= 7 && buffer.subarray(0, 7).toString('ascii') === '#EXTM3U')
+      ) {
+        const hls = await fetchHlsAudioBuffer(targetUrl, 0);
+        return {
+          ok: true,
+          data: new Uint8Array(hls.buffer),
+          mimeType: hls.mimeType,
+          ext: hls.ext,
+          isHls: true,
+          isFmp4: hls.isFmp4,
+          segmentCount: hls.segmentCount
+        };
+      }
+      const demuxed = (buffer.length >= 376 && buffer[0] === 0x47 && buffer[188] === 0x47)
+        ? demuxMpegTsAudio(buffer)
+        : buffer;
+      const fmt = detectAudioFormat(demuxed, contentType);
+      return {
+        ok: true,
+        data: new Uint8Array(demuxed),
+        mimeType: fmt.mimeType,
+        ext: fmt.ext,
+        isHls: false,
+        isFmp4: fmt.mimeType === 'audio/mp4',
+        segmentCount: 0
+      };
     } catch (err) {
       return { ok: false, error: err.message };
     }

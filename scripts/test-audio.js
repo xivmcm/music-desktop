@@ -212,6 +212,36 @@ test('Visualizer data collection: getByteFrequencyData populates dataArray', () 
   assert.strictEqual(data[10], 20);
 });
 
+test('STUDIO_PRESETS contains valid slowed_reverb, nightcore, bass_808, lofi, spatial_8d', () => {
+  const required = ['original', 'slowed_reverb', 'nightcore', 'bass_808', 'lofi', 'spatial_8d'];
+  for (const key of required) {
+    const p = Audio.STUDIO_PRESETS[key];
+    assert.ok(p, `Missing preset: ${key}`);
+    assert.ok(Array.isArray(p.eq) && p.eq.length === 5, `Preset ${key} must have 5 EQ bands`);
+    assert.strictEqual(typeof p.speed, 'number');
+  }
+});
+
+test('encodeAudioBufferToWav produces valid RIFF/WAVE PCM blob', () => {
+  const sampleRate = 44100;
+  const length = 1024;
+  const left = new Float32Array(length);
+  const right = new Float32Array(length);
+  for (let i = 0; i < length; i++) {
+    left[i] = Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 0.5;
+    right[i] = left[i];
+  }
+  const fakeBuffer = {
+    numberOfChannels: 2,
+    sampleRate,
+    length,
+    getChannelData: (ch) => (ch === 0 ? left : right)
+  };
+  const blob = Audio.encodeAudioBufferToWav(fakeBuffer);
+  assert.strictEqual(blob.type, 'audio/wav');
+  assert.strictEqual(blob.size, 44 + length * 4);
+});
+
 console.log('\n----------------------------------------------------');
 console.log(`TEST RESULTS: ${passed} / ${total} PASSED`);
 if (passed === total) {

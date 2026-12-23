@@ -1,5 +1,5 @@
 const isElectron = Boolean(window.electronAPI);
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.22.1';
 window.APP_VERSION = APP_VERSION;
 if (typeof document !== 'undefined') {
   const syncVersionBadges = () => {
@@ -378,14 +378,21 @@ const DirectSoundCloudEngine = {
         }
 
         if (transcodings && transcodings.length > 0) {
-          const candidates = [...transcodings];
-          candidates.sort((a, b) => {
-            const aProg = a.format && a.format.protocol === 'progressive';
-            const bProg = b.format && b.format.protocol === 'progressive';
-            if (aProg && !bProg) return -1;
-            if (!aProg && bProg) return 1;
-            return 0;
-          });
+          const scoreTranscoding = (t) => {
+            if (!t || !t.format) return 0;
+            const proto = String(t.format.protocol || '').toLowerCase();
+            const mime = String(t.format.mime_type || '').toLowerCase();
+            const preset = String(t.preset || '').toLowerCase();
+            if (proto === 'progressive' && mime.includes('mpeg')) return 100;
+            if (proto === 'progressive') return 90;
+            if (proto === 'hls' && mime.includes('mpeg') && !mime.includes('mpegurl')) return 85;
+            if (proto === 'hls' && mime.includes('mp4') && preset.includes('160')) return 75;
+            if (proto === 'hls' && mime.includes('mp4')) return 70;
+            if (proto === 'hls' && mime.includes('ogg')) return 50;
+            if (preset.includes('abr') || mime.includes('mpegurl')) return 20;
+            return 30;
+          };
+          const candidates = [...transcodings].sort((a, b) => scoreTranscoding(b) - scoreTranscoding(a));
 
           for (const chosen of candidates) {
             if (!chosen?.url) continue;
@@ -1391,7 +1398,209 @@ window.updateActiveTab = updateActiveTab;
 
 // ── RELEASE 1.16.5: Hotfix Engine Additions ───────────────────────────────
 
-// 1. Direct & Studio Remix Track Download Engine
+// 1. Shared HLS/fMP4-aware Audio Fetcher & Studio Remix Track Download Engine
+function parseHlsPlaylistClient(playlistText, baseUrl) {
+  const lines = String(playlistText || '').split(/\r?\n/).map(l => l.trim());
+  const isMaster = lines.some(l => l.startsWith('#EXT-X-STREAM-INF'));
+  if (isMaster) {
+    const variants = [];
+    let pendingBandwidth = 0;
+    for (const line of lines) {
+      if (line.startsWith('#EXT-X-STREAM-INF')) {
+        const bwMatch = line.match(/BANDWIDTH=(\d+)/i);
+        pendingBandwidth = bwMatch ? parseInt(bwMatch[1], 10) : 0;
+      } else if (line && !line.startsWith('#')) {
+        variants.push({ url: new URL(line, baseUrl).toString(), bandwidth: pendingBandwidth });
+        pendingBandwidth = 0;
+      }
+    }
+    variants.sort((a, b) => b.bandwidth - a.bandwidth);
+    return { isMaster: true, variants, initUrl: null, segmentUrls: [] };
+  }
+
+  let initUrl = null;
+  const segmentUrls = [];
+  for (const line of lines) {
+    if (line.startsWith('#EXT-X-MAP:')) {
+      const m = line.match(/URI=(?:"([^"]+)"|([^,\s]+))/i);
+      const rawUri = m ? (m[1] || m[2] || '').trim() : '';
+      if (rawUri) initUrl = new URL(rawUri, baseUrl).toString();
+    } else if (line && !line.startsWith('#')) {
+      segmentUrls.push(new URL(line, baseUrl).toString());
+    }
+  }
+  return { isMaster: false, variants: [], initUrl, segmentUrls };
+}
+
+function detectClientAudioFormat(bytes, fallbackContentType = '') {
+  if (bytes && bytes.length >= 12) {
+    const b0 = bytes[0], b1 = bytes[1], b2 = bytes[2], b3 = bytes[3];
+    const f4 = String.fromCharCode(bytes[4], bytes[5], bytes[6], bytes[7]);
+    if (f4 === 'ftyp' || f4 === 'moov' || f4 === 'moof' || f4 === 'styp') {
+      return { mimeType: 'audio/mp4', ext: 'm4a' };
+    }
+    if (b0 === 0x52 && b1 === 0x49 && b2 === 0x46 && b3 === 0x46) {
+      return { mimeType: 'audio/wav', ext: 'wav' };
+    }
+    if (b0 === 0x4F && b1 === 0x67 && b2 === 0x67 && b3 === 0x53) {
+      return { mimeType: 'audio/ogg', ext: 'ogg' };
+    }
+    if (b0 === 0x66 && b1 === 0x4C && b2 === 0x61 && b3 === 0x43) {
+      return { mimeType: 'audio/flac', ext: 'flac' };
+    }
+    if (b0 === 0x49 && b1 === 0x44 && b2 === 0x33) {
+      return { mimeType: 'audio/mpeg', ext: 'mp3' };
+    }
+    if (b0 === 0xFF && (b1 & 0xE0) === 0xE0) {
+      return (b1 & 0x06) === 0x00
+        ? { mimeType: 'audio/aac', ext: 'aac' }
+        : { mimeType: 'audio/mpeg', ext: 'mp3' };
+    }
+  }
+  const ct = String(fallbackContentType || '').toLowerCase();
+  if (ct.includes('mp4') || ct.includes('m4a')) return { mimeType: 'audio/mp4', ext: 'm4a' };
+  if (ct.includes('aac')) return { mimeType: 'audio/aac', ext: 'aac' };
+  if (ct.includes('ogg')) return { mimeType: 'audio/ogg', ext: 'ogg' };
+  if (ct.includes('wav')) return { mimeType: 'audio/wav', ext: 'wav' };
+  if (ct.includes('flac')) return { mimeType: 'audio/flac', ext: 'flac' };
+  return { mimeType: 'audio/mpeg', ext: 'mp3' };
+}
+
+async function fetchHlsAudioClient(url, depth = 0) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const text = await res.text();
+  const parsed = parseHlsPlaylistClient(text, url);
+  if (parsed.isMaster) {
+    if (!parsed.variants.length || depth >= 2) throw new Error('Пустой HLS master-плейлист');
+    return fetchHlsAudioClient(parsed.variants[0].url, depth + 1);
+  }
+  if (!parsed.segmentUrls.length) throw new Error('Пустой HLS-плейлист');
+
+  const chunks = [];
+  if (parsed.initUrl) {
+    const initRes = await fetch(parsed.initUrl);
+    if (!initRes.ok) throw new Error(`Ошибка загрузки init-сегмента (HTTP ${initRes.status})`);
+    chunks.push(new Uint8Array(await initRes.arrayBuffer()));
+  }
+
+  const segResults = new Array(parsed.segmentUrls.length);
+  const concurrency = 6;
+  let nextIdx = 0;
+  const worker = async () => {
+    while (nextIdx < parsed.segmentUrls.length) {
+      const idx = nextIdx++;
+      const sRes = await fetch(parsed.segmentUrls[idx]);
+      if (!sRes.ok) throw new Error(`Ошибка загрузки сегмента ${idx + 1} (HTTP ${sRes.status})`);
+      segResults[idx] = new Uint8Array(await sRes.arrayBuffer());
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, parsed.segmentUrls.length) }, worker));
+  chunks.push(...segResults);
+
+  const totalLen = chunks.reduce((s, c) => s + c.byteLength, 0);
+  const merged = new Uint8Array(totalLen);
+  let off = 0;
+  for (const c of chunks) {
+    merged.set(c, off);
+    off += c.byteLength;
+  }
+  const fmt = detectClientAudioFormat(merged, parsed.initUrl ? 'audio/mp4' : 'audio/mpeg');
+  return {
+    arrayBuffer: merged.buffer,
+    mimeType: fmt.mimeType,
+    ext: fmt.ext,
+    isHls: true,
+    segmentCount: segResults.length
+  };
+}
+
+async function fetchTrackAudioBuffer(track, onStage) {
+  if (!track) throw new Error('Трек не выбран');
+  if (typeof onStage === 'function') onStage('Загрузка аудиопотока...');
+
+  if (track.blobUrl || track.source === 'local') {
+    const localUrl = track.blobUrl || track.streamUrl;
+    const res = await fetch(localUrl);
+    if (!res.ok) throw new Error(`Ошибка чтения локального файла (HTTP ${res.status})`);
+    const ab = await res.arrayBuffer();
+    const fmt = detectClientAudioFormat(new Uint8Array(ab.slice(0, 16)), res.headers.get('content-type') || '');
+    return { arrayBuffer: ab, mimeType: fmt.mimeType, ext: fmt.ext, isHls: false };
+  }
+
+  const proxyUrl = typeof getAudioStreamUrl === 'function' ? getAudioStreamUrl(track) : '';
+  let targetUrl = '';
+
+  const scEngine = window.DirectSoundCloudEngine || window.GP?.DirectSoundCloudEngine;
+  if (track.source === 'soundcloud' && scEngine && typeof scEngine.resolveStreamUrl === 'function') {
+    try {
+      targetUrl = await scEngine.resolveStreamUrl(track);
+    } catch (_) {}
+  }
+
+  if (!targetUrl && proxyUrl) {
+    try {
+      const directRes = await fetchWithTimeout(`${proxyUrl}&direct=true`, {}, 8000);
+      if (directRes.ok) {
+        const directData = await directRes.json();
+        if (directData && directData.status === 'success' && directData.directUrl) {
+          targetUrl = directData.directUrl;
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (!targetUrl) targetUrl = proxyUrl;
+  if (!targetUrl) throw new Error('Не удалось получить URL аудиопотока');
+
+  const fetchOne = async (url) => {
+    if (window.electronAPI && typeof window.electronAPI.aiAsrFetchAudio === 'function') {
+      const res = await window.electronAPI.aiAsrFetchAudio({ url });
+      if (!res || !res.ok || !res.data) {
+        throw new Error(res?.error || 'Не удалось скачать аудиопоток');
+      }
+      const bytes = res.data instanceof Uint8Array ? res.data : new Uint8Array(res.data);
+      const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      const fmt = detectClientAudioFormat(bytes.subarray(0, 16), res.mimeType || '');
+      return {
+        arrayBuffer: ab,
+        mimeType: res.mimeType || fmt.mimeType,
+        ext: res.ext || fmt.ext,
+        isHls: Boolean(res.isHls),
+        segmentCount: res.segmentCount || 0
+      };
+    }
+
+    if (url.includes('.m3u8') || url.includes('/hls')) {
+      return await fetchHlsAudioClient(url);
+    }
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const ct = res.headers.get('content-type') || '';
+    const ab = await res.arrayBuffer();
+    const bytes = new Uint8Array(ab);
+    if (ct.includes('mpegurl') || (bytes.length > 7 && String.fromCharCode(...bytes.subarray(0, 7)) === '#EXTM3U')) {
+      const text = new TextDecoder().decode(bytes);
+      const parsed = parseHlsPlaylistClient(text, url);
+      if (parsed.isMaster && parsed.variants.length) return await fetchHlsAudioClient(parsed.variants[0].url);
+      if (parsed.segmentUrls.length) return await fetchHlsAudioClient(url);
+    }
+    const fmt = detectClientAudioFormat(bytes.subarray(0, 16), ct);
+    return { arrayBuffer: ab, mimeType: fmt.mimeType, ext: fmt.ext, isHls: false };
+  };
+
+  try {
+    return await fetchOne(targetUrl);
+  } catch (primaryErr) {
+    if (proxyUrl && targetUrl !== proxyUrl) {
+      return await fetchOne(proxyUrl);
+    }
+    throw primaryErr;
+  }
+}
+
+window.fetchTrackAudioBuffer = fetchTrackAudioBuffer;
+
 async function executeTrackDownload(track, mode = 'original', presetOverride = null) {
   if (!track) {
     showToastNotification('Нет активного трека для скачивания', 'warning');
@@ -1406,18 +1615,14 @@ async function executeTrackDownload(track, mode = 'original', presetOverride = n
   );
 
   try {
-    const streamUrl = getAudioStreamUrl(track);
-    const response = await fetch(streamUrl);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const rawBlob = await response.blob();
-
-    let finalBlob = rawBlob;
-    let fileExt = 'mp3';
-    let mimeType = 'audio/mpeg';
+    const audioData = await fetchTrackAudioBuffer(track);
+    const rawBuffer = audioData.arrayBuffer;
+    let fileExt = audioData.ext || 'mp3';
+    let mimeType = audioData.mimeType || 'audio/mpeg';
+    let finalBlob = new Blob([rawBuffer], { type: mimeType });
     let suffix = '';
 
     if (isRemix && window.GP && window.GP.Audio && typeof window.GP.Audio.renderTrackWithEffects === 'function') {
-      const rawBuffer = await rawBlob.arrayBuffer();
       const rendered = await window.GP.Audio.renderTrackWithEffects(rawBuffer, presetOverride);
       finalBlob = rendered.blob;
       fileExt = rendered.extension || 'wav';
@@ -1432,18 +1637,17 @@ async function executeTrackDownload(track, mode = 'original', presetOverride = n
     const file = new File([finalBlob], safeFileName, { type: mimeType });
     await saveLocalTrack(file);
 
-    // Save to user PC disk if in Electron or browser download
-    if (window.electronAPI && window.electronAPI.saveFile) {
-      const arrayBuffer = await finalBlob.arrayBuffer();
-      await window.electronAPI.saveFile(safeFileName, Buffer.from(arrayBuffer));
-    } else {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(finalBlob);
-      a.download = safeFileName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    }
+    // Save to user PC disk via browser/Electron download link (safe under contextIsolation)
+    const downloadUrl = URL.createObjectURL(finalBlob);
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    a.download = safeFileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => {
+      try { URL.revokeObjectURL(downloadUrl); } catch (_) {}
+    }, 10000);
 
     showToastNotification(
       isRemix
@@ -1457,7 +1661,8 @@ async function executeTrackDownload(track, mode = 'original', presetOverride = n
     }
   } catch (err) {
     console.error('[Download Error]:', err);
-    showToastNotification('Ошибка при скачивании или обработке трека', 'error');
+    const detail = err && err.message ? `: ${err.message}` : '';
+    showToastNotification(`Ошибка при скачивании или обработке трека${detail}`, 'error');
   }
 }
 
@@ -1568,9 +1773,14 @@ if (downloadBtn) {
 // 2. Mini-Player Options Popover Toggle (Animated & Always Syncs Like State)
 const miniMoreBtn = document.getElementById('mini-more-button');
 const miniMorePopover = document.getElementById('mini-more-popover');
+const miniPlayerContentEl = document.querySelector('.mini-player-content');
 if (miniMoreBtn && miniMorePopover) {
+  miniMoreBtn.setAttribute('aria-expanded', 'false');
   const closeMiniPopover = () => {
     miniMorePopover.classList.remove('is-open');
+    miniMoreBtn.classList.remove('active');
+    miniMoreBtn.setAttribute('aria-expanded', 'false');
+    if (miniPlayerContentEl) miniPlayerContentEl.classList.remove('more-open');
     setTimeout(() => {
       if (!miniMorePopover.classList.contains('is-open')) {
         miniMorePopover.classList.add('hidden');
@@ -1587,6 +1797,9 @@ if (miniMoreBtn && miniMorePopover) {
         window.GP.Views.Library.updateLikeUI();
       }
       miniMorePopover.classList.remove('hidden');
+      miniMoreBtn.classList.add('active');
+      miniMoreBtn.setAttribute('aria-expanded', 'true');
+      if (miniPlayerContentEl) miniPlayerContentEl.classList.add('more-open');
       requestAnimationFrame(() => miniMorePopover.classList.add('is-open'));
     } else {
       closeMiniPopover();

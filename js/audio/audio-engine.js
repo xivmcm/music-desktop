@@ -789,15 +789,21 @@
     }
 
     const state = overrideState ? { ...getActiveEffectsState(), ...overrideState } : getActiveEffectsState();
-    const decodeCtx = audioCtx || new AudioCtxClass();
-    const clonedBuffer = inputArrayBuffer.slice(0);
-    const decoded = await decodeCtx.decodeAudioData(clonedBuffer);
+    const eqValues = Array.isArray(state.eq) ? state.eq : [0, 0, 0, 0, 0];
+    const decodeCtx = new AudioCtxClass();
+    let decoded;
+    try {
+      const clonedBuffer = inputArrayBuffer.slice(0);
+      decoded = await decodeCtx.decodeAudioData(clonedBuffer);
+    } finally {
+      try { await decodeCtx.close(); } catch (_) {}
+    }
 
     const speed = Math.max(0.5, Math.min(2.0, state.speed || 1.0));
     const sampleRate = decoded.sampleRate || 44100;
     const reverbTailFrames = state.reverb > 0 ? Math.ceil(sampleRate * 1.6) : 0;
     const totalFrames = Math.ceil(decoded.length / speed) + reverbTailFrames;
-    const numChannels = Math.max(2, Math.min(2, decoded.numberOfChannels || 2));
+    const numChannels = Math.max(1, Math.min(2, decoded.numberOfChannels || 2));
 
     const offlineCtx = new OfflineCtxClass(numChannels, totalFrames, sampleRate);
 
@@ -828,7 +834,7 @@
       f.type = 'peaking';
       f.frequency.value = freq;
       f.Q.value = 1;
-      f.gain.value = state.eq[idx] || 0;
+      f.gain.value = eqValues[idx] || 0;
       return f;
     });
 
@@ -912,14 +918,21 @@
     source.start(0);
     const renderedBuffer = await offlineCtx.startRendering();
     const wavBlob = encodeAudioBufferToWav(renderedBuffer);
-    const summary = getActiveEffectsSummary();
+    const activeSummary = getActiveEffectsSummary();
+    let exportTag = overrideState?.label || activeSummary.tag;
+    if (!overrideState?.label && overrideState) {
+      if (state.speed < 0.95 && state.reverb >= 15) exportTag = 'Slowed + Reverb';
+      else if (state.speed > 1.1 && state.pitchLinked) exportTag = 'Nightcore';
+      else if (state.bassBoost && state.bassGain >= 8) exportTag = 'Bass Boosted';
+      else if (state.spatial8D) exportTag = '8D Audio';
+    }
 
     return {
       blob: wavBlob,
       extension: 'wav',
       mimeType: 'audio/wav',
-      tag: summary.tag,
-      description: summary.description
+      tag: exportTag,
+      description: overrideState?.subtitle || activeSummary.description
     };
   }
 

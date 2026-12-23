@@ -1,18 +1,18 @@
 {
-  "version": "1.22.2",
-  "pub_date": "2026-12-23T14:17:00Z",
-  "changelog": "GlassPlayer v1.22.2:\n- Полное исправление decodeAudioData для GigaAM v3 AI и Studio Export даже без перезапуска после горячего обновления с v1.22.0\n- Клиентский fallback-загрузчик HLS fMP4 (init.mp4 + сегменты + бэкенд /api/stream) при обнаружении старого IPC-ответа\n- Встроенный inline Blob Worker для GigaAM v3 на случай 404 от старого локального моста\n- Автоматический перезапуск приложения (app.relaunch) при обновлении main.js или preload.js в hot-update",
+  "version": "1.23.0",
+  "pub_date": "2026-12-23T16:33:00Z",
+  "changelog": "GlassPlayer v1.23.0:\n- Развёрнутый плеер 2026: вкладки Далее (управление очередью), Похожие (граф SoundCloud), Текст\n- Умная бесконечная Моя волна 2.0 с живой аудио-реактивной волной, настройкой вайба и доли новинок\n- Плавный двухфазный переход мини-плеера и полное устранение чёрной полосы внизу\n- Полная синхронизация всех новых элементов с Visual Studio 2.0 (тёмные и светлые темы)",
   "platforms": {
     "win64": {
-      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.22.2.exe",
-      "filename": "GlassPlayer-Setup-1.22.2.exe"
+      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.23.0.exe",
+      "filename": "GlassPlayer-Setup-1.23.0.exe"
     }
   },
   "releaseDate": "2026-12-23",
   "hotUpdate": {
     "url": "https://raw.githubusercontent.com/xivmcm/music-desktop/main/docs/hot-update.gz",
     "fallbackUrl": "https://xivmcm.github.io/music-desktop/hot-update.gz",
-    "sha256": "2a1cf3a965a2f3d991e19348ef0c645155fc6dfbac090f743bfc66ae7558c71c",
-    "size": 823518
+    "sha256": "14ec2b545137e7ee912a9c3e0ca1be110338843bfddcca88471b319b80e73124",
+    "size": 870364
   }
 }

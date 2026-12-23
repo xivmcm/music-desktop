@@ -244,6 +244,10 @@
 
     saveLikedTracks(likes);
 
+    if (!isLiked && typeof window !== 'undefined' && window.GP?.Wave?.onTrackLiked) {
+      try { window.GP.Wave.onTrackLiked(track); } catch (_) {}
+    }
+
     if (typeof window.invalidateHomeRecommendations === 'function') {
       window.invalidateHomeRecommendations();
     }

@@ -921,106 +921,49 @@
 
   function appendMyWaveCard(parent) {
     if (!parent) return;
+    const isWaveRunning = Boolean(root.GP?.Wave?.isActive?.());
     const waveCard = document.createElement('div');
-    waveCard.className = 'my-wave-card';
+    waveCard.className = `my-wave-card${isWaveRunning ? ' is-live' : ''}`;
+    const vibeLabel = root.GP?.Wave?.getVibeDef?.(root.GP?.Wave?.getSettings?.().vibe)?.label || 'Мой микс';
     waveCard.innerHTML = `
       <div class="my-wave-info">
         <div class="my-wave-icon-wrap">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <path d="M2 12h2a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v10a2 2 0 0 0 4 0V9a2 2 0 0 1 4 0v3a2 2 0 0 0 2 2h2"/>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/>
+            <path d="M2 16.5c2-3 4-3 6 0s4 3 6 0 4-3 6 0" opacity="0.55"/>
           </svg>
         </div>
         <div class="my-wave-text">
-          <h3>Моя волна</h3>
-          <p>Персональный бесконечный поток музыки на основе ваших предпочтений</p>
+          <h3>Моя волна${isWaveRunning ? `<span class="my-wave-live-pill">${escapeHTML(vibeLabel)}</span>` : ''}</h3>
+          <p>${isWaveRunning ? 'Поток активен — откройте плеер волны, чтобы менять вайб и очередь' : 'Бесконечный персональный поток на основе графа похожих треков и ваших вкусов'}</p>
         </div>
       </div>
       <button class="my-wave-play-btn" type="button">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-          <polygon points="5 3 19 12 5 21 5 3"/>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          ${isWaveRunning ? '<rect x="5" y="6" width="3.2" height="12" rx="1.4"/><rect x="10.4" y="3" width="3.2" height="18" rx="1.4"/><rect x="15.8" y="8" width="3.2" height="10" rx="1.4"/>' : '<polygon points="5 3 19 12 5 21 5 3"/>'}
         </svg>
-        <span>Запустить волну</span>
+        <span>${isWaveRunning ? 'Открыть волну' : 'Запустить волну'}</span>
       </button>
     `;
     parent.appendChild(waveCard);
 
     waveCard.querySelector('.my-wave-play-btn')?.addEventListener('click', () => {
-      startMyWave();
+      if (root.GP?.Wave?.isActive?.() && root.GP?.ExpandedPlayer?.open) {
+        root.GP.ExpandedPlayer.open({ mode: 'wave' });
+      } else {
+        startMyWave();
+      }
     });
   }
 
-  async function startMyWave() {
-    const playHistory = getPlayHistory();
-    const likedTracks = typeof root.getLikedTracks === 'function' ? root.getLikedTracks() : (root.GP?.Views?.Library?.getLikedTracks ? root.GP.Views.Library.getLikedTracks() : []);
-    const followed = typeof root.getFollowedArtists === 'function' ? root.getFollowedArtists() : (root.GP?.Views?.Artist?.getFollowedArtists ? root.GP.Views.Artist.getFollowedArtists() : []);
-
-    let waveTracks = [];
-    const usedIds = new Set();
-
-    [...likedTracks, ...playHistory].forEach(t => {
-      if (t && t.id && !usedIds.has(String(t.id))) {
-        usedIds.add(String(t.id));
-        waveTracks.push(t);
-      }
-    });
-
-    if (followed.length > 0) {
-      const directSCEngine = getDirectSCEngine();
-      if (directSCEngine && typeof directSCEngine.getFollowedArtistsTracks === 'function') {
-        try {
-          const followedTracks = await directSCEngine.getFollowedArtistsTracks(followed.slice(0, 4), 3);
-          followedTracks.forEach(t => {
-            if (t && t.id && !usedIds.has(String(t.id))) {
-              usedIds.add(String(t.id));
-              waveTracks.push(t);
-            }
-          });
-        } catch (e) {}
-      }
+  async function startMyWave(options = {}) {
+    if (root.GP?.Wave?.startWave) {
+      return root.GP.Wave.startWave({ openOverlay: true, ...options });
     }
-
-    if (waveTracks.length < 15 && _originalHomeData?.trending) {
-      _originalHomeData.trending.forEach(t => {
-        if (t && t.id && !usedIds.has(String(t.id))) {
-          usedIds.add(String(t.id));
-          waveTracks.push(t);
-        }
-      });
-    }
-
-    if (waveTracks.length === 0) {
-      if (typeof root.showToastNotification === 'function') {
-        root.showToastNotification('Не удалось собрать волну. Проверьте соединение.', 'warning');
-      }
-      return;
-    }
-
-    const shuffled = [...waveTracks].sort(() => Math.random() - 0.5);
-    const flow = [];
-    let lastArtist = '';
-    for (let i = 0; i < shuffled.length; i++) {
-      const cur = shuffled[i];
-      if (cur.artist && cur.artist === lastArtist && i + 1 < shuffled.length) {
-        const next = shuffled[i + 1];
-        shuffled[i + 1] = cur;
-        flow.push(next);
-        lastArtist = next.artist || '';
-      } else {
-        flow.push(cur);
-        lastArtist = cur.artist || '';
-      }
-    }
-
-    root.playlist = flow;
-    if (typeof root.playTrack === 'function') {
-      root.playTrack(0);
-    } else if (root.GP?.Player?.playTrack) {
-      root.GP.Player.playTrack(0);
-    }
-
     if (typeof root.showToastNotification === 'function') {
-      root.showToastNotification('«Моя волна» запущена', 'info');
+      root.showToastNotification('Модуль «Моя волна» не загружен', 'warning');
     }
+    return [];
   }
 
   async function appendNewReleasesRail(parent) {

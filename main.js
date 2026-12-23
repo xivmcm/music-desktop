@@ -1390,104 +1390,206 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.on('toggle-mini-player', (event) => {
+  ipcMain.on('mini-player-phase-ack', (event, token) => {
+    const window = getEventWindow(event);
+    const state = window && windowStates.get(window);
+    if (!state || !state.pendingPhaseAck) return;
+    if (token === undefined || token === state.pendingPhaseAck.token) {
+      const resolve = state.pendingPhaseAck.resolve;
+      state.pendingPhaseAck = null;
+      resolve();
+    }
+  });
+
+  function animateWindowOpacity(window, from, to, durationMs) {
+    return new Promise((resolve) => {
+      if (!window || window.isDestroyed() || typeof window.setOpacity !== 'function' || durationMs <= 0) {
+        try { if (window && !window.isDestroyed() && typeof window.setOpacity === 'function') window.setOpacity(to); } catch (_) {}
+        return resolve();
+      }
+      const startTime = Date.now();
+      const stepMs = 12;
+      const tick = () => {
+        if (!window || window.isDestroyed()) return resolve();
+        const progress = Math.min(1, (Date.now() - startTime) / durationMs);
+        // easeOutCubic for silky settle
+        const t = progress - 1;
+        const ease = to < from ? progress * progress : (t * t * t + 1);
+        const value = Math.max(0, Math.min(1, from + (to - from) * ease));
+        try { window.setOpacity(value); } catch (_) {}
+        if (progress < 1) {
+          setTimeout(tick, stepMs);
+        } else {
+          try { window.setOpacity(to); } catch (_) {}
+          resolve();
+        }
+      };
+      tick();
+    });
+  }
+
+  function waitForRendererPhaseAck(window, state, token, timeoutMs = 110) {
+    return new Promise((resolve) => {
+      if (!window || window.isDestroyed()) return resolve();
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (state.pendingPhaseAck && state.pendingPhaseAck.token === token) {
+          state.pendingPhaseAck = null;
+        }
+        clearTimeout(timer);
+        resolve();
+      };
+      state.pendingPhaseAck = { token, resolve: finish };
+      const timer = setTimeout(finish, timeoutMs);
+    });
+  }
+
+  ipcMain.on('toggle-mini-player', async (event) => {
     const window = getEventWindow(event);
     const state = window && windowStates.get(window);
     if (!window || !state) return;
 
-    // Debounce toggle requests to prevent rapid duplicate calls
+    // Guard against duplicate rapid toggles during active transition
     if (state.isTogglingMini) return;
     state.isTogglingMini = true;
-    setTimeout(() => {
-      if (state) state.isTogglingMini = false;
-    }, 250);
+    const token = (state.transitionToken = (state.transitionToken || 0) + 1);
+
+    // Hard failsafe: window can never remain invisible or locked
+    const failsafeTimer = setTimeout(() => {
+      if (!window.isDestroyed() && state.transitionToken === token) {
+        try { if (typeof window.setOpacity === 'function') window.setOpacity(1); } catch (_) {}
+        state.isTogglingMini = false;
+      }
+    }, 600);
 
     if (state.resizeLockTimer) {
       clearTimeout(state.resizeLockTimer);
       state.resizeLockTimer = null;
     }
 
-    state.isMiniPlayer = !state.isMiniPlayer;
-    if (state.isMiniPlayer) {
-      state.wasMaximized = window.isMaximized();
-      state.normalBounds = state.wasMaximized
-        ? window.getNormalBounds()
-        : window.getBounds();
-      if (state.wasMaximized) window.unmaximize();
-
-      window.setResizable(true);
-      window.setMinimumSize(370, 110);
-      enforceMiniPlayerOnTop(window);
-
-      const newWidth = 370;
-      const newHeight = 110;
-      let targetBounds = null;
-      if (state.miniBounds && typeof state.miniBounds.x === 'number' && typeof state.miniBounds.y === 'number') {
-        try {
-          const display = screen.getDisplayMatching({ x: state.miniBounds.x, y: state.miniBounds.y, width: newWidth, height: newHeight });
-          const wa = display.workArea;
-          const clampedX = Math.max(wa.x, Math.min(state.miniBounds.x, wa.x + wa.width - newWidth));
-          const clampedY = Math.max(wa.y, Math.min(state.miniBounds.y, wa.y + wa.height - newHeight));
-          targetBounds = { x: Math.round(clampedX), y: Math.round(clampedY), width: newWidth, height: newHeight };
-        } catch (_) {}
-      }
-      if (!targetBounds) {
-        const currentBounds = window.getBounds();
-        try {
-          const display = screen.getDisplayMatching(currentBounds);
-          const wa = display.workArea;
-          targetBounds = {
-            x: Math.round(wa.x + wa.width - newWidth - 28),
-            y: Math.round(wa.y + wa.height - newHeight - 28),
-            width: newWidth,
-            height: newHeight
-          };
-        } catch (_) {
-          targetBounds = {
-            x: Math.round(currentBounds.x + (currentBounds.width - newWidth) / 2),
-            y: Math.round(currentBounds.y + (currentBounds.height - newHeight) / 2),
-            width: newWidth,
-            height: newHeight
-          };
-        }
-      }
-
-      window.setBounds(targetBounds);
-
-      state.resizeLockTimer = setTimeout(() => {
-        state.resizeLockTimer = null;
-        if (!window.isDestroyed() && state.isMiniPlayer) {
-          window.setResizable(false);
-        }
-      }, 100);
-
-      sendToWindow(window, 'mini-player-toggled', true);
-      return;
-    }
-
-    // Remember user's preferred mini-player position before returning to full window
+    const nextMini = !state.isMiniPlayer;
     try {
-      state.miniBounds = window.getBounds();
-    } catch (_) {}
+      // Save bounds BEFORE changing mode
+      if (nextMini) {
+        state.wasMaximized = window.isMaximized();
+        state.normalBounds = state.wasMaximized
+          ? window.getNormalBounds()
+          : window.getBounds();
+      } else {
+        try { state.miniBounds = window.getBounds(); } catch (_) {}
+      }
 
-    window.setResizable(true);
-    window.setMinimumSize(...NORMAL_MINIMUM_SIZE);
-    releaseMiniPlayerOnTop(window);
+      // Phase 1: Quick graceful fade-out so resize/swap never exposes stretched frames
+      sendToWindow(window, 'mini-player-phase', { phase: 'exiting', targetMini: nextMini, token });
+      await animateWindowOpacity(window, 1, 0, 75);
+      if (window.isDestroyed() || state.transitionToken !== token) return;
 
-    if (state.normalBounds) {
-      window.setBounds(state.normalBounds);
-    } else {
-      window.setSize(1100, 750);
-      window.center();
+      state.isMiniPlayer = nextMini;
+
+      if (nextMini) {
+        if (state.wasMaximized) window.unmaximize();
+
+        const newWidth = 370;
+        const newHeight = 110;
+        let targetBounds = null;
+        if (state.miniBounds && typeof state.miniBounds.x === 'number' && typeof state.miniBounds.y === 'number') {
+          try {
+            const display = screen.getDisplayMatching({ x: state.miniBounds.x, y: state.miniBounds.y, width: newWidth, height: newHeight });
+            const wa = display.workArea;
+            const clampedX = Math.max(wa.x, Math.min(state.miniBounds.x, wa.x + wa.width - newWidth));
+            const clampedY = Math.max(wa.y, Math.min(state.miniBounds.y, wa.y + wa.height - newHeight));
+            targetBounds = { x: Math.round(clampedX), y: Math.round(clampedY), width: newWidth, height: newHeight };
+          } catch (_) {}
+        }
+        if (!targetBounds) {
+          const currentBounds = window.getBounds();
+          try {
+            const display = screen.getDisplayMatching(currentBounds);
+            const wa = display.workArea;
+            targetBounds = {
+              x: Math.round(wa.x + wa.width - newWidth - 28),
+              y: Math.round(wa.y + wa.height - newHeight - 28),
+              width: newWidth,
+              height: newHeight
+            };
+          } catch (_) {
+            targetBounds = {
+              x: Math.round(currentBounds.x + (currentBounds.width - newWidth) / 2),
+              y: Math.round(currentBounds.y + (currentBounds.height - newHeight) / 2),
+              width: newWidth,
+              height: newHeight
+            };
+          }
+        }
+
+        // BUG FIX: Never call window.setResizable(false) on a timer after resize!
+        // Toggling WS_THICKFRAME on Windows shifts the client rect and leaves a black GPU strip.
+        // Instead lock exact size with min/max size BEFORE setting bounds while resizable stays true.
+        window.setResizable(true);
+        window.setMinimumSize(newWidth, newHeight);
+        window.setMaximumSize(newWidth, newHeight);
+        enforceMiniPlayerOnTop(window);
+
+        // Swap DOM first, then resize cleanly while opacity is 0
+        sendToWindow(window, 'mini-player-toggled', true);
+        sendToWindow(window, 'mini-player-phase', { phase: 'swap', targetMini: true, token });
+        window.setBounds(targetBounds);
+        try { window.setContentSize(newWidth, newHeight); } catch (_) {}
+      } else {
+        // Restore normal window constraints BEFORE applying bounds so maximize & drag-resize work cleanly
+        releaseMiniPlayerOnTop(window);
+        window.setResizable(true);
+        window.setMaximumSize(0, 0);
+        try {
+          // Electron on Windows sometimes caches max size with (0,0); ensure wide ceiling if still restricted
+          const maxCheck = window.getMaximumSize();
+          if (Array.isArray(maxCheck) && maxCheck[0] > 0 && maxCheck[0] < 1000) {
+            window.setMaximumSize(16384, 16384);
+          }
+        } catch (_) {}
+        window.setMinimumSize(...NORMAL_MINIMUM_SIZE);
+
+        // Swap DOM first while invisible so mini-player NEVER stretches across 1100x750
+        sendToWindow(window, 'mini-player-toggled', false);
+        sendToWindow(window, 'mini-player-phase', { phase: 'swap', targetMini: false, token });
+
+        if (state.normalBounds) {
+          window.setBounds(state.normalBounds);
+        } else {
+          window.setSize(1100, 750);
+          window.center();
+        }
+
+        if (state.wasMaximized) {
+          window.maximize();
+        }
+        state.wasMaximized = false;
+      }
+
+      // Wait for Chromium double-rAF so new layout is 100% composited before fade-in
+      await waitForRendererPhaseAck(window, state, token, 120);
+      if (window.isDestroyed() || state.transitionToken !== token) return;
+
+      try {
+        if (window.webContents && typeof window.webContents.invalidate === 'function') {
+          window.webContents.invalidate();
+        }
+      } catch (_) {}
+
+      // Phase 3: Smooth reveal with inner settle animation
+      sendToWindow(window, 'mini-player-phase', { phase: 'entering', targetMini: state.isMiniPlayer, token });
+      await animateWindowOpacity(window, 0, 1, 145);
+    } catch (err) {
+      console.warn('[Mini-player] Transition error:', err?.message || err);
+    } finally {
+      clearTimeout(failsafeTimer);
+      try { if (!window.isDestroyed() && typeof window.setOpacity === 'function') window.setOpacity(1); } catch (_) {}
+      if (state.transitionToken === token) {
+        state.isTogglingMini = false;
+      }
     }
-    sendToWindow(window, 'mini-player-toggled', false);
-
-    if (state.wasMaximized) {
-      setImmediate(() => {
-        if (!window.isDestroyed() && !state.isMiniPlayer) window.maximize();
-      });
-    }
-    state.wasMaximized = false;
   });
 
   async function searchLrclibCandidates(terms, lrclibHeaders) {
@@ -2501,7 +2603,9 @@ function createWindow() {
     normalBounds: null,
     wasMaximized: false,
     resizeLockTimer: null,
-    updateCheckTimer: null
+    updateCheckTimer: null,
+    transitionToken: 0,
+    pendingPhaseAck: null
   };
   windowStates.set(window, state);
 

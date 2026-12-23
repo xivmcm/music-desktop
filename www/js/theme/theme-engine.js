@@ -669,6 +669,11 @@
         localStorage.setItem('gp_theme', themeName);
       } catch (e) {}
     }
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      try {
+        window.dispatchEvent(new CustomEvent('gp:theme-applied', { detail: { themeName } }));
+      } catch (_) {}
+    }
   }
 
   function applyMiniBackgroundImage(mediaRef) {
@@ -944,9 +949,11 @@
     // Card & Header styles on body
     if (document.body) {
       document.body.classList.remove(
+        'theme-dark-glass', 'theme-pink-white', 'theme-silver-matrix',
         'glass-style-glass', 'glass-style-frosted', 'glass-style-solid', 'glass-style-material', 'glass-style-flat',
         'header-style-glass', 'header-style-blend', 'header-style-solid'
       );
+      document.body.classList.add('theme-custom');
       document.body.classList.add(`glass-style-${theme.cardStyle}`);
       document.body.classList.add(`header-style-${theme.headerStyle || 'glass'}`);
     }
@@ -955,6 +962,12 @@
     const bgEffectFn = (window.GP && window.GP.Ambient && window.GP.Ambient.applyBgEffect) || window.applyBgEffect;
     if (typeof bgEffectFn === 'function') {
       bgEffectFn(theme.bgEffect);
+    }
+
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      try {
+        window.dispatchEvent(new CustomEvent('gp:theme-applied', { detail: { themeName: 'custom', theme } }));
+      } catch (_) {}
     }
   }
 

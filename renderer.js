@@ -1,5 +1,5 @@
 const isElectron = Boolean(window.electronAPI);
-const APP_VERSION = '1.22.2';
+const APP_VERSION = '1.23.0';
 window.APP_VERSION = APP_VERSION;
 if (typeof document !== 'undefined') {
   const syncVersionBadges = () => {
@@ -333,6 +333,8 @@ const DirectSoundCloudEngine = {
             thumbnail: track.artwork_url || track.user?.avatar_url || '',
             playbackCount: track.playback_count,
             playback_count: track.playback_count,
+            genre: track.genre || '',
+            tagList: track.tag_list || '',
             track_authorization: track.track_authorization || '',
             media: track.media
           };
@@ -749,6 +751,154 @@ const DirectSoundCloudEngine = {
     });
 
     return tracks;
+  },
+
+  _artistTracksCache: new Map(),
+
+  async getRelatedTracks(trackId, limit = 16) {
+    const cleanId = String(trackId || '').trim();
+    if (!cleanId || !/^\d+$/.test(cleanId)) return [];
+
+    const mapTrack = (track) => {
+      const durSec = Math.floor((track.duration || 0) / 1000);
+      const min = Math.floor(durSec / 60);
+      const sec = durSec % 60;
+      return {
+        id: String(track.id),
+        title: track.title || track.display_title || 'Unknown Track',
+        artist: track.user?.username || track.user?.name || track.label_name || 'Unknown Artist',
+        artistId: String(track.user?.id || ''),
+        duration: `${min}:${String(sec).padStart(2, '0')}`,
+        source: 'soundcloud',
+        thumbnail: track.artwork_url || track.user?.avatar_url || '',
+        playbackCount: track.playback_count,
+        playback_count: track.playback_count,
+        genre: track.genre || '',
+        tagList: track.tag_list || '',
+        track_authorization: track.track_authorization || '',
+        media: track.media
+      };
+    };
+
+    let attempts = 0;
+    while (attempts < SC_CLIENT_IDS.length) {
+      const clientId = this.getClientId();
+      const url = `https://api-v2.soundcloud.com/tracks/${encodeURIComponent(cleanId)}/related?client_id=${clientId}&limit=${limit}`;
+      try {
+        const res = await fetchWithTimeout(url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+          }
+        }, 5500);
+        if (res.status === 401 || res.status === 429) {
+          if (attempts === 0 && res.status === 401) {
+            const freshId = await this.fetchBackendClientId();
+            if (freshId) {
+              this.clientId = freshId;
+              attempts++;
+              continue;
+            }
+          }
+          this.rotateClientId();
+          attempts++;
+          continue;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.collection) && data.collection.length > 0) {
+            return data.collection.filter(t => t && t.id && t.title).map(mapTrack);
+          }
+          return [];
+        }
+      } catch (err) {
+        attempts++;
+        this.rotateClientId();
+      }
+    }
+
+    // Fallback to backend proxy if direct API is unreachable
+    try {
+      const bUrl = (typeof window !== 'undefined' && window.BACKEND_URL) || (typeof BACKEND_URL !== 'undefined' ? BACKEND_URL : null);
+      if (bUrl) {
+        const res = await fetchWithTimeout(`${bUrl}/search/related?trackId=${encodeURIComponent(cleanId)}`, {}, 5000);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.status === 'success' && Array.isArray(data.results)) {
+            return data.results;
+          }
+        }
+      }
+    } catch (_) {}
+
+    return [];
+  },
+
+  async getArtistTracks(artistIdOrName, limit = 15) {
+    if (!artistIdOrName) return [];
+    const cacheKey = `${String(artistIdOrName).trim().toLowerCase()}:${limit}`;
+    const cached = this._artistTracksCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < 10 * 60 * 1000) {
+      return cached.tracks;
+    }
+
+    const clientId = this.getClientId();
+    try {
+      let numericId = /^\d+$/.test(String(artistIdOrName).trim()) ? String(artistIdOrName).trim() : null;
+      if (!numericId) {
+        const uRes = await fetchWithTimeout(`https://api-v2.soundcloud.com/search/users?q=${encodeURIComponent(artistIdOrName)}&client_id=${clientId}&limit=1`, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
+        }, 4500);
+        if (uRes.ok) {
+          const uData = await uRes.json();
+          if (uData?.collection?.[0]?.id) numericId = String(uData.collection[0].id);
+        }
+      }
+      if (!numericId) return [];
+
+      const res = await fetchWithTimeout(`https://api-v2.soundcloud.com/users/${numericId}/toptracks?client_id=${clientId}&limit=${limit}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
+      }, 4500);
+      let items = [];
+      if (res.ok) {
+        const data = await res.json();
+        items = Array.isArray(data?.collection) ? data.collection : [];
+      }
+      if (items.length === 0) {
+        const fallbackRes = await fetchWithTimeout(`https://api-v2.soundcloud.com/users/${numericId}/tracks?client_id=${clientId}&limit=${limit}`, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
+        }, 4500);
+        if (fallbackRes.ok) {
+          const d = await fallbackRes.json();
+          items = Array.isArray(d?.collection) ? d.collection : [];
+        }
+      }
+
+      const mapped = items.filter(t => t && t.id && t.title).map(track => {
+        const durSec = Math.floor((track.duration || 0) / 1000);
+        const min = Math.floor(durSec / 60);
+        const sec = durSec % 60;
+        return {
+          id: String(track.id),
+          title: track.title || 'Unknown Track',
+          artist: track.user?.username || track.user?.name || String(artistIdOrName),
+          artistId: String(track.user?.id || numericId),
+          duration: `${min}:${String(sec).padStart(2, '0')}`,
+          source: 'soundcloud',
+          thumbnail: track.artwork_url || track.user?.avatar_url || '',
+          playbackCount: track.playback_count,
+          playback_count: track.playback_count,
+          genre: track.genre || '',
+          tagList: track.tag_list || '',
+          track_authorization: track.track_authorization || '',
+          media: track.media
+        };
+      });
+
+      this._artistTracksCache.set(cacheKey, { at: Date.now(), tracks: mapped });
+      return mapped;
+    } catch (_) {
+      return [];
+    }
   }
 };
 window.DirectSoundCloudEngine = DirectSoundCloudEngine;
@@ -1252,12 +1402,48 @@ function startPresenceInterval() {
   }, 3000);
 }
 
-// --- Mini-Player Window Mode listener ---
+// --- Mini-Player Window Mode listener (2-phase zero-flash transition) ---
+let windowModeEnterTimer = null;
+function applyMiniPlayerClassState(active) {
+  const isMini = Boolean(active);
+  document.body.classList.toggle('mini-player-active', isMini);
+  document.documentElement.classList.toggle('mini-player-active', isMini);
+  if (isMini && window.GP?.ExpandedPlayer?.close) {
+    window.GP.ExpandedPlayer.close({ silent: true });
+  }
+  if (typeof resizeCanvas === 'function') resizeCanvas();
+}
+
 if (isElectron && window.electronAPI && window.electronAPI.onMiniPlayerToggled) {
   window.electronAPI.onMiniPlayerToggled((active) => {
-    document.body.classList.toggle('mini-player-active', Boolean(active));
-    document.documentElement.classList.toggle('mini-player-active', Boolean(active));
-    if (typeof resizeCanvas === 'function') resizeCanvas();
+    applyMiniPlayerClassState(active);
+  });
+}
+
+if (isElectron && window.electronAPI && window.electronAPI.onMiniPlayerPhase) {
+  window.electronAPI.onMiniPlayerPhase((payload) => {
+    const { phase, targetMini, token } = payload || {};
+    if (phase === 'swap') {
+      document.body.classList.remove('window-mode-entering');
+      applyMiniPlayerClassState(targetMini);
+      void document.body.offsetHeight;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (window.electronAPI?.notifyMiniPlayerPhaseAck) {
+            window.electronAPI.notifyMiniPlayerPhaseAck(token);
+          }
+        });
+      });
+    } else if (phase === 'entering') {
+      if (windowModeEnterTimer) clearTimeout(windowModeEnterTimer);
+      document.body.classList.remove('window-mode-entering');
+      void document.body.offsetHeight;
+      document.body.classList.add('window-mode-entering');
+      windowModeEnterTimer = setTimeout(() => {
+        document.body.classList.remove('window-mode-entering');
+        windowModeEnterTimer = null;
+      }, 280);
+    }
   });
 }
 

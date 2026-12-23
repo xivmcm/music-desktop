@@ -491,6 +491,9 @@
     if (listenedEnough || passedHalf) {
       incrementPlayCount(track);
       playCountSession.counted = true;
+      if (typeof window !== 'undefined' && window.GP?.Wave?.onTrackCompleted) {
+        try { window.GP.Wave.onTrackCompleted(track); } catch (_) {}
+      }
     }
   }
 
@@ -572,6 +575,14 @@
   }
 
   // --- UI Updates ---
+  function emitPlayerEvent(name, detail) {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      try {
+        window.dispatchEvent(new CustomEvent(name, { detail }));
+      } catch (_) {}
+    }
+  }
+
   function setPlayState(isPlaying) {
     if (typeof document === 'undefined') return;
 
@@ -614,6 +625,7 @@
     updateMediaSessionPlaybackState(isPlaying);
     updateNativeMediaControls(activePlayingTrack || playlist[currentTrackIndex], isPlaying);
     updateCoverPlayButtons();
+    emitPlayerEvent('gp:playstate-changed', { isPlaying: Boolean(isPlaying), track: activePlayingTrack || playlist[currentTrackIndex] || null });
   }
 
   function updateCoverPlayButtons() {
@@ -789,6 +801,11 @@
 
     setupMediaSession(track);
     setupNativeMediaControlsListener();
+    emitPlayerEvent('gp:track-changed', { track, index, playlist });
+
+    if (typeof window !== 'undefined' && window.GP?.Wave?.isActive?.() && typeof window.GP.Wave.ensureBuffer === 'function') {
+      try { window.GP.Wave.ensureBuffer(); } catch (_) {}
+    }
 
     // Trigger lyrics load if Lyrics module exists
     if (window.GP && window.GP.Lyrics && typeof window.GP.Lyrics.loadLyrics === 'function') {
@@ -1029,11 +1046,21 @@
     }
   }
 
-  function playNext() {
+  function playNext(options = {}) {
     if (playlist.length === 0) return;
 
+    const prevTrack = activePlayingTrack || playlist[currentTrackIndex] || null;
+    const isAutoEnded = Boolean(options && options.fromEnded);
+    const waveApi = typeof window !== 'undefined' ? window.GP?.Wave : null;
+    if (waveApi && typeof waveApi.isActive === 'function' && waveApi.isActive() && prevTrack && !isAutoEnded) {
+      const listenedSec = playCountSession.trackId === prevTrack.id ? playCountSession.continuousSeconds : 0;
+      if (listenedSec < 15 && typeof waveApi.onTrackSkipped === 'function') {
+        try { waveApi.onTrackSkipped(prevTrack, listenedSec); } catch (_) {}
+      }
+    }
+
     let nextIndex;
-    if (isShuffle) {
+    if (isShuffle && !(waveApi && waveApi.isActive && waveApi.isActive())) {
       if (playlist.length === 1) {
         nextIndex = 0;
       } else {
@@ -1044,6 +1071,16 @@
     } else {
       nextIndex = currentTrackIndex + 1;
       if (nextIndex >= playlist.length) {
+        if (waveApi && typeof waveApi.isActive === 'function' && waveApi.isActive() && typeof waveApi.ensureBuffer === 'function') {
+          waveApi.ensureBuffer({ force: true }).then(() => {
+            if (currentTrackIndex + 1 < playlist.length) {
+              playTrack(currentTrackIndex + 1);
+            } else {
+              playTrack(0);
+            }
+          }).catch(() => playTrack(0));
+          return;
+        }
         nextIndex = 0; // Loop back
       }
     }
@@ -1383,9 +1420,16 @@
         } else if (typeof window.syncLyricsToTime === 'function') {
           window.syncLyricsToTime(current);
         }
+
+        const pctNow = duration > 0 ? Math.max(0, Math.min(100, (current / duration) * 100)) : 0;
+        emitPlayerEvent('gp:time-updated', { current, duration, pct: pctNow });
       });
 
       player.addEventListener('ended', () => {
+        const curTrackEnded = activePlayingTrack || playlist[currentTrackIndex];
+        if (curTrackEnded && typeof window !== 'undefined' && window.GP?.Wave?.onTrackCompleted) {
+          try { window.GP.Wave.onTrackCompleted(curTrackEnded); } catch (_) {}
+        }
         if (isRepeat) {
           currentSeekOffset = 0;
           player.currentTime = 0;
@@ -1412,7 +1456,7 @@
               });
           }
         } else {
-          playNext();
+          playNext({ fromEnded: true });
         }
       });
 
@@ -1656,7 +1700,14 @@
     initPlayerEventListeners,
     getAudioPlayer,
     getPlaylist: () => playlist,
-    setPlaylist: (pl) => { playlist = Array.isArray(pl) ? pl : []; },
+    setPlaylist: (pl) => {
+      const next = Array.isArray(pl) ? pl : [];
+      if (typeof window !== 'undefined' && window.GP?.Wave?.onExternalPlaylistChange) {
+        try { window.GP.Wave.onExternalPlaylistChange(next); } catch (_) {}
+      }
+      playlist = next;
+      emitPlayerEvent('gp:queue-changed', { playlist, index: currentTrackIndex });
+    },
     getCurrentTrackIndex: () => currentTrackIndex,
     setCurrentTrackIndex: (idx) => { currentTrackIndex = idx; },
     getActivePlayingTrack: () => activePlayingTrack,
@@ -1699,7 +1750,14 @@
 
   Object.defineProperty(window, 'playlist', {
     get: () => playlist,
-    set: (val) => { playlist = Array.isArray(val) ? val : []; },
+    set: (val) => {
+      const next = Array.isArray(val) ? val : [];
+      if (typeof window !== 'undefined' && window.GP?.Wave?.onExternalPlaylistChange) {
+        try { window.GP.Wave.onExternalPlaylistChange(next); } catch (_) {}
+      }
+      playlist = next;
+      emitPlayerEvent('gp:queue-changed', { playlist, index: currentTrackIndex });
+    },
     configurable: true
   });
 

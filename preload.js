@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveThemeBackground: (payload) => ipcRenderer.invoke('save-theme-background', payload),
   toggleMiniPlayer: () => ipcRenderer.send('toggle-mini-player'),
   onMiniPlayerToggled: (callback) => ipcRenderer.on('mini-player-toggled', (event, active) => callback(active)),
+  onMiniPlayerPhase: (callback) => ipcRenderer.on('mini-player-phase', (event, payload) => callback(payload)),
+  notifyMiniPlayerPhaseAck: (token) => ipcRenderer.send('mini-player-phase-ack', token),
   onWindowMaximizedStatus: (callback) => ipcRenderer.on('window-maximized-status', (event, maximized) => callback(maximized)),
   fetchLyrics: (payload) => ipcRenderer.invoke('fetch-lyrics', payload),
   searchLyricsCandidates: (payload) => ipcRenderer.invoke('search-lyrics-candidates', payload),

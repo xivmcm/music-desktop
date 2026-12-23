@@ -65,7 +65,7 @@
   <!-- Sliding Left Sidebar -->
   <aside id="sidebar" class="sidebar">
     <div class="sidebar-header">
-      <div class="sidebar-logo">GLASSPLAYER <span class="app-version-badge">v1.22.2</span></div>
+      <div class="sidebar-logo">GLASSPLAYER <span class="app-version-badge">v1.23.0</span></div>
     </div>
     <nav class="sidebar-menu">
       <button id="home-button" class="sidebar-btn active" title="Home">
@@ -214,9 +214,12 @@
         </button>
       </div>
       <!-- Track Meta Info -->
-      <div class="player-track-info" id="player-track-info">
+      <div class="player-track-info" id="player-track-info" title="Открыть плеер и очередь">
         <div class="track-cover-container">
           <img id="current-cover" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23222'/><path d='M30 30 L70 50 L30 70 Z' fill='%23444'/></svg>" alt="Cover">
+          <span class="track-cover-expand-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+          </span>
         </div>
         <div class="track-details">
           <div class="track-title" id="current-title">Not Playing</div>
@@ -261,6 +264,13 @@
         <button id="download-button" class="download-track-btn" title="Скачать трек на ПК">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         </button>
+        <button id="expand-player-btn" class="player-btn expand-player-btn" title="Очередь и развёрнутый плеер" aria-label="Развернуть плеер и очередь">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="17 11 12 6 7 11"></polyline>
+            <line x1="5" y1="18" x2="19" y2="18"></line>
+            <line x1="5" y1="14" x2="15" y2="14"></line>
+          </svg>
+        </button>
         <button id="lyrics-btn" class="player-btn lyrics-btn" title="Текст песни" aria-label="Текст песни">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="4" width="18" height="16" rx="4"></rect>
@@ -301,6 +311,134 @@
 
   <!-- Audio Player Core Element -->
   <audio id="audio-player" crossorigin="anonymous"></audio>
+
+  <!-- Expanded 2026 Now Playing & My Wave Fullscreen Stage -->
+  <div id="expanded-player-overlay" class="expanded-player-overlay hidden" role="dialog" aria-modal="true" aria-label="Развёрнутый плеер" data-mode="player">
+    <div id="expanded-ambient-bg" class="expanded-ambient-layer" aria-hidden="true"></div>
+    <div class="expanded-surface-scrim" aria-hidden="true"></div>
+
+    <div class="expanded-header">
+      <div class="expanded-mode-switcher" role="group" aria-label="Режим плеера">
+        <button type="button" class="expanded-mode-btn active" data-expanded-mode="player" aria-pressed="true">Сейчас играет</button>
+        <button type="button" class="expanded-mode-btn" data-expanded-mode="wave" aria-pressed="false">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/></svg>
+          <span>Моя волна</span>
+        </button>
+      </div>
+      <div class="expanded-header-actions">
+        <button type="button" id="expanded-lyrics-btn" class="expanded-action-btn" title="Текст песни">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><line x1="7.5" y1="9.5" x2="16.5" y2="9.5"/><line x1="7.5" y1="13" x2="14" y2="13"/></svg>
+          <span>Текст</span>
+        </button>
+        <button type="button" id="expanded-studio-btn" class="expanded-action-btn" title="Аудиоэффекты Studio FX">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 21V9M12 21V3M20 21v-8M2 9h4M10 3h4M18 13h4"/></svg>
+          <span>Studio</span>
+        </button>
+        <button type="button" id="expanded-download-btn" class="expanded-action-btn" title="Скачать трек">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Скачать</span>
+        </button>
+        <button type="button" id="expanded-collapse-btn" class="expanded-collapse-btn" title="Свернуть (Esc)" aria-label="Свернуть плеер">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="expanded-body">
+      <section class="expanded-stage" aria-label="Текущий трек">
+        <canvas id="expanded-wave-canvas" aria-hidden="true"></canvas>
+
+        <div id="expanded-cover-wrap" class="expanded-cover-wrap">
+          <img id="expanded-cover-img" class="expanded-cover-img" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 100 100'><rect width='100' height='100' fill='%23222'/><path d='M32 28 L72 50 L32 72 Z' fill='%23555'/></svg>" alt="Обложка трека">
+        </div>
+
+        <div class="expanded-meta">
+          <h2 id="expanded-title" class="expanded-title">Ничего не играет</h2>
+          <button type="button" id="expanded-artist-btn" class="expanded-artist-btn">Выберите трек</button>
+          <div class="expanded-reason-pill">
+            <span class="expanded-reason-dot" aria-hidden="true"></span>
+            <span id="expanded-reason-text">Готов к воспроизведению</span>
+          </div>
+        </div>
+
+        <div class="expanded-progress-wrap">
+          <input type="range" id="expanded-progress-slider" class="expanded-progress-slider" min="0" max="100" value="0" step="0.1" aria-label="Позиция воспроизведения">
+          <div class="expanded-time-row">
+            <span id="expanded-current-time">0:00</span>
+            <span id="expanded-total-time">0:00</span>
+          </div>
+        </div>
+
+        <div class="expanded-controls">
+          <button type="button" id="expanded-shuffle-btn" class="expanded-ctrl-btn player-only-ctrl" title="Перемешивание" aria-label="Перемешать очередь">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          </button>
+          <button type="button" id="expanded-dislike-btn" class="expanded-ctrl-btn dislike-btn wave-only-ctrl" title="Не в тему — больше не ставить" aria-label="Не нравится">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3z"/><path d="M17 2h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>
+          </button>
+          <button type="button" id="expanded-prev-btn" class="expanded-ctrl-btn" title="Предыдущий" aria-label="Предыдущий трек">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+          </button>
+          <button type="button" id="expanded-play-btn" class="expanded-ctrl-btn play-primary" title="Воспроизведение / Пауза" aria-label="Воспроизвести или приостановить">
+            <svg id="expanded-play-icon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px;"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <svg id="expanded-pause-icon" class="hidden" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+          </button>
+          <button type="button" id="expanded-next-btn" class="expanded-ctrl-btn" title="Следующий" aria-label="Следующий трек">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+          </button>
+          <button type="button" id="expanded-repeat-btn" class="expanded-ctrl-btn player-only-ctrl" title="Повтор" aria-label="Повторять трек">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          </button>
+          <button type="button" id="expanded-like-btn" class="expanded-ctrl-btn wave-only-ctrl" title="Нравится — усилить направление волны" aria-label="Добавить в избранное" aria-pressed="false">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </button>
+        </div>
+
+        <div class="wave-tuner-wrap wave-only-ctrl" aria-label="Настройка настроения волны">
+          <div class="wave-tuner-row">
+            <button type="button" class="wave-tune-pill wave-vibe-pill active" data-vibe="mix" aria-pressed="true">Мой микс</button>
+            <button type="button" class="wave-tune-pill wave-vibe-pill" data-vibe="energy" aria-pressed="false">Энергия</button>
+            <button type="button" class="wave-tune-pill wave-vibe-pill" data-vibe="chill" aria-pressed="false">Спокойно</button>
+            <button type="button" class="wave-tune-pill wave-vibe-pill" data-vibe="dark" aria-pressed="false">Тёмный</button>
+            <button type="button" class="wave-tune-pill wave-vibe-pill" data-vibe="discovery" aria-pressed="false">Открытия</button>
+          </div>
+          <div class="wave-tuner-row familiarity-row">
+            <button type="button" class="wave-tune-pill wave-fam-pill" data-fam="new" aria-pressed="false">Новое</button>
+            <button type="button" class="wave-tune-pill wave-fam-pill active" data-fam="balanced" aria-pressed="true">Баланс</button>
+            <button type="button" class="wave-tune-pill wave-fam-pill" data-fam="familiar" aria-pressed="false">Знакомое</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="expanded-side-panel" aria-label="Очередь и рекомендации">
+        <div class="expanded-panel-head">
+          <div id="expanded-wave-head" class="expanded-wave-heading hidden" style="width:100%;justify-content:space-between;">
+            <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+              <span class="expanded-live-dot" aria-hidden="true"></span>
+              <div style="min-width:0;">
+                <h3 class="expanded-wave-heading-title">В волне</h3>
+                <div id="expanded-wave-heading-sub" class="expanded-wave-heading-sub">Подстраивается под ваш вкус</div>
+              </div>
+            </div>
+            <button type="button" id="expanded-wave-refresh-btn" class="expanded-panel-refresh-btn" title="Обновить поток" aria-label="Обновить поток">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L21 8"/></svg>
+            </button>
+          </div>
+          <div id="expanded-player-tabs" class="expanded-panel-tabs" role="tablist">
+            <button type="button" class="expanded-tab-btn active" role="tab" data-tab="queue" aria-selected="true">Далее</button>
+            <button type="button" class="expanded-tab-btn" role="tab" data-tab="related" aria-selected="false">Похожие</button>
+            <button type="button" class="expanded-tab-btn" role="tab" data-tab="lyrics" aria-selected="false">Текст</button>
+          </div>
+        </div>
+
+        <div id="expanded-panel-list" class="expanded-panel-list"></div>
+
+        <div id="expanded-panel-footer" class="expanded-panel-footer hidden">
+          <span id="expanded-wave-status">Бесконечный поток • автообновление</span>
+        </div>
+      </aside>
+    </div>
+  </div>
 
   <!-- Lyrics Overlay (Redesigned Glassmorphic Studio Lyrics) -->
   <div id="lyrics-overlay" class="lyrics-overlay hidden" role="dialog" aria-modal="true" aria-label="Текст песни">
@@ -614,6 +752,8 @@
   <script src="js/social/socket.js"></script>
   <script src="js/social/friends.js"></script>
   <script src="js/player/player-controller.js"></script>
+  <script src="js/player/wave-engine.js"></script>
+  <script src="js/player/expanded-player.js"></script>
   <script src="js/components/notifications.js"></script>
   <script src="js/components/track-card.js"></script>
   <script src="js/views/settings-view.js"></script>

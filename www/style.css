@@ -7,6 +7,7 @@
 @import './css/base.css';
 @import './css/components/track-cards.css';
 @import './css/components/player-bar.css';
+@import './css/components/expanded-player.css';
 @import './css/components/header.css';
 @import './css/components/modals.css';
 @import './css/components/popovers-banners.css';

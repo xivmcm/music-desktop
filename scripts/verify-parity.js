@@ -12,7 +12,14 @@ const pairs = [
   ['js/social/friends.js', 'www/js/social/friends.js'],
   ['js/views/playlists-view.js', 'www/js/views/playlists-view.js'],
   ['js/views/settings-view.js', 'www/js/views/settings-view.js'],
-  ['js/components/changelog.js', 'www/js/components/changelog.js']
+  ['js/components/changelog.js', 'www/js/components/changelog.js'],
+  ['js/player/player-controller.js', 'www/js/player/player-controller.js'],
+  ['js/player/wave-engine.js', 'www/js/player/wave-engine.js'],
+  ['js/player/expanded-player.js', 'www/js/player/expanded-player.js'],
+  ['css/components/expanded-player.css', 'www/css/components/expanded-player.css'],
+  ['css/components/mini-player.css', 'www/css/components/mini-player.css'],
+  ['js/views/home-view.js', 'www/js/views/home-view.js'],
+  ['js/theme/theme-engine.js', 'www/js/theme/theme-engine.js']
 ];
 
 let allMatched = true;

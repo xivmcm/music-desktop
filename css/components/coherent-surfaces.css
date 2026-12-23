@@ -49,14 +49,15 @@ body.mini-player-active::after {
 body.mini-player-active .mini-player-block {
   width: 100% !important;
   height: 100% !important;
-  position: absolute !important;
+  position: fixed !important;
+  inset: 0 !important;
   background: var(--mini-bg, var(--player-bg)) !important;
   color: var(--player-text-color) !important;
   border: var(--border-width, 1px) solid var(--player-border) !important;
   border-radius: var(--window-radius, 16px) !important;
   clip-path: inset(0 round var(--window-radius, 16px)) !important;
   -webkit-clip-path: inset(0 round var(--window-radius, 16px)) !important;
-  box-shadow: var(--glass-shadow) !important;
+  box-shadow: var(--glass-glow, none) !important;
   backdrop-filter: var(--mini-glass-filter, var(--glass-filter, var(--blur-value))) !important;
   -webkit-backdrop-filter: var(--mini-glass-filter, var(--glass-filter, var(--blur-value))) !important;
 }

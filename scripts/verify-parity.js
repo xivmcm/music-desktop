@@ -24,7 +24,17 @@ const pairs = [
   ['css/views/home-recommendations.css', 'www/css/views/home-recommendations.css'],
   ['js/views/home-view.js', 'www/js/views/home-view.js'],
   ['js/theme/theme-engine.js', 'www/js/theme/theme-engine.js'],
-  ['js/theme/background-gallery.js', 'www/js/theme/background-gallery.js']
+  ['js/theme/background-gallery.js', 'www/js/theme/background-gallery.js'],
+  ['capsule.html', 'www/capsule.html'],
+  ['js/capsule/capsule.js', 'www/js/capsule/capsule.js'],
+  ['css/components/capsule.css', 'www/css/components/capsule.css'],
+  ['js/core/shortcuts-and-essentials.js', 'www/js/core/shortcuts-and-essentials.js'],
+  ['css/components/essentials.css', 'www/css/components/essentials.css'],
+  ['js/components/track-card.js', 'www/js/components/track-card.js'],
+  ['css/views/studio-redesign.css', 'www/css/views/studio-redesign.css'],
+  ['css/base.css', 'www/css/base.css'],
+  ['css/components/ui-polish.css', 'www/css/components/ui-polish.css'],
+  ['js/audio/audio-engine.js', 'www/js/audio/audio-engine.js']
 ];
 
 let allMatched = true;

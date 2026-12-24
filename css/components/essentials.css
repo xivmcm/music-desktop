@@ -1,0 +1,312 @@
+/* ==========================================================================
+   GlassPlayer Everyday Essentials (v1.25.0)
+   Mute button, 3-state repeat badge, Sleep Timer popover,
+   Track Context Menu, Hotkeys Cheat-Sheet Modal, Gaming Eco mode
+   ========================================================================== */
+
+/* Gaming Eco Mode: silence animations & GPU blurs when minimized to Capsule */
+body.gp-gaming-eco #ambient-canvas,
+body.gp-gaming-eco #bg-video-element,
+body.gp-gaming-eco #expanded-wave-canvas {
+  display: none !important;
+}
+
+body.gp-gaming-eco * {
+  animation-play-state: paused !important;
+}
+
+/* Volume Mute Button */
+.volume-mute-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--player-text-dim, var(--text-dim));
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.volume-mute-btn:hover {
+  color: var(--player-text-color, var(--text-color));
+  background: rgba(128, 134, 154, 0.16);
+}
+
+.volume-mute-btn.is-muted {
+  color: var(--like-color, #e11d48);
+}
+
+/* 3-State Repeat '1' micro-badge */
+#repeat-button,
+#mini-repeat-button,
+#expanded-repeat-btn {
+  position: relative;
+}
+
+#repeat-button[data-repeat-mode="one"]::after,
+#mini-repeat-button[data-repeat-mode="one"]::after,
+#expanded-repeat-btn[data-repeat-mode="one"]::after {
+  content: '1';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 11px;
+  text-align: center;
+  background: var(--accent-color, #ffffff);
+  color: var(--on-accent, #0a0a0c);
+  pointer-events: none;
+}
+
+/* Sleep Timer Header Button & Popover */
+#expanded-sleep-btn.is-active {
+  background: color-mix(in srgb, var(--accent-color, #fff) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent-color, #fff) 44%, transparent);
+  color: var(--accent-color, #fff);
+}
+
+.gp-sleep-popover {
+  position: fixed;
+  z-index: 99990;
+  min-width: 176px;
+  padding: 6px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel-bg, #151622) 96%, transparent);
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gp-sleep-popover-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--surface-text-dim, var(--text-dim));
+  padding: 6px 10px 4px;
+}
+
+.gp-sleep-opt {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--surface-text-color, var(--text-color));
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.gp-sleep-opt:hover {
+  background: var(--card-hover-bg, rgba(255, 255, 255, 0.08));
+}
+
+.gp-sleep-opt.active {
+  background: var(--primary-btn-bg, var(--accent-color));
+  color: var(--primary-btn-color, var(--on-accent, #0a0a0c));
+  font-weight: 600;
+}
+
+/* Queue Clear Inline Button in Expanded Player */
+.expanded-queue-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.expanded-clear-queue-btn {
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.14));
+  background: transparent;
+  color: var(--surface-text-dim, var(--text-dim));
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.expanded-clear-queue-btn:hover {
+  color: var(--surface-text-color, var(--text-color));
+  border-color: var(--accent-color);
+}
+
+/* Track Right-Click Context Menu */
+.gp-ctx-menu {
+  position: fixed;
+  z-index: 100020;
+  min-width: 214px;
+  padding: 6px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel-bg, #151622) 96%, transparent);
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gp-ctx-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--surface-text-color, var(--text-color));
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 8px 10px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+
+.gp-ctx-item:hover {
+  background: color-mix(in srgb, var(--accent-color) 16%, transparent);
+  color: var(--accent-color);
+}
+
+.gp-ctx-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--card-border, rgba(255, 255, 255, 0.1));
+}
+
+/* Hotkeys Cheat-Sheet Modal */
+.gp-shortcuts-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100010;
+  background: rgba(6, 8, 14, 0.68);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.gp-shortcuts-overlay.is-open {
+  opacity: 1;
+}
+
+.gp-shortcuts-card {
+  width: min(680px, 100%);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--panel-bg, #151622) 96%, transparent);
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.5);
+  color: var(--surface-text-color, var(--text-color));
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.gp-shortcuts-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gp-shortcuts-head h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.gp-shortcuts-head p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--surface-text-dim, var(--text-dim));
+}
+
+.gp-shortcuts-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--card-border);
+  background: var(--control-bg, rgba(255, 255, 255, 0.06));
+  color: var(--surface-text-color, var(--text-color));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.gp-shortcuts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.gp-shortcuts-col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.gp-shortcuts-col-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-color);
+  margin-bottom: 4px;
+}
+
+.gp-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--control-bg, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.07));
+}
+
+.gp-shortcut-desc {
+  font-size: 12px;
+}
+
+.gp-kbd {
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface-text-color, #fff) 10%, transparent);
+  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.16));
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .gp-shortcuts-grid {
+    grid-template-columns: 1fr;
+  }
+}

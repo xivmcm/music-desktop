@@ -301,6 +301,12 @@
         });
       }
 
+      card.addEventListener('contextmenu', (e) => {
+        if (root.GP?.Essentials?.openTrackContextMenu) {
+          root.GP.Essentials.openTrackContextMenu(e, track);
+        }
+      });
+
       gridContainer.appendChild(card);
     });
   }

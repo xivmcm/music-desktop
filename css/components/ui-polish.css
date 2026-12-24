@@ -64,8 +64,11 @@ body::before {
 }
 
 .bg-video {
+  object-fit: cover;
+  object-position: var(--bg-pos-x, 50%) var(--bg-pos-y, 50%);
   filter: blur(var(--wallpaper-blur, 0px)) brightness(0.92) contrast(1.04);
-  transform: scale(1.04);
+  transform: scale(calc(var(--bg-zoom, 100) / 100 * 1.04));
+  transform-origin: var(--bg-pos-x, 50%) var(--bg-pos-y, 50%);
 }
 
 /* 2. Unified Adaptive Titlebar, Header & Sidebar */

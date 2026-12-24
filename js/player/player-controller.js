@@ -26,6 +26,7 @@
   let activePlayingTrack = null;
   let isSeeking = false;
   let isRepeat = false;
+  let repeatMode = 'off'; // 'off' | 'all' | 'one'
   let isShuffle = false;
   let currentPlayPromise = null;
   let currentSeekOffset = 0;
@@ -879,6 +880,13 @@
           hls.attachMedia(player);
 
           hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+            const pendingSeek = typeof window !== 'undefined' ? window._gpPendingResumeSeek : null;
+            if (pendingSeek && String(pendingSeek.trackId) === String(track.id) && pendingSeek.currentTime > 1) {
+              window._gpPendingResumeSeek = null;
+              try {
+                player.currentTime = Math.min(pendingSeek.currentTime, Number.isFinite(player.duration) && player.duration > 0 ? Math.max(0, player.duration - 1) : pendingSeek.currentTime);
+              } catch (_) {}
+            }
             const playPromise = player.play();
             onPlaybackSuccess(playPromise);
           });
@@ -902,6 +910,21 @@
       }
 
       player.src = targetUrl;
+      const pendingSeek = typeof window !== 'undefined' ? window._gpPendingResumeSeek : null;
+      if (pendingSeek && String(pendingSeek.trackId) === String(track.id) && pendingSeek.currentTime > 1 && typeof player.addEventListener === 'function') {
+        const resumeSec = Number(pendingSeek.currentTime) || 0;
+        const applyResumeOnce = () => {
+          const curPending = typeof window !== 'undefined' ? window._gpPendingResumeSeek : null;
+          if (!curPending || String(curPending.trackId) !== String(track.id)) return;
+          window._gpPendingResumeSeek = null;
+          try {
+            const maxDur = Number.isFinite(player.duration) && player.duration > 0 ? Math.max(0, player.duration - 1) : resumeSec;
+            player.currentTime = Math.min(resumeSec, maxDur);
+          } catch (_) {}
+        };
+        player.addEventListener('loadedmetadata', applyResumeOnce, { once: true });
+        player.addEventListener('playing', applyResumeOnce, { once: true });
+      }
       const playPromise = player.play();
       onPlaybackSuccess(playPromise);
     };
@@ -1177,21 +1200,76 @@
     return isShuffle;
   }
 
+  function syncRepeatButtonsUI() {
+    if (typeof document === 'undefined') return;
+    const title = repeatMode === 'one' ? 'Повтор трека' : (repeatMode === 'all' ? 'Повтор очереди' : 'Повтор выключен');
+    ['repeat-button', 'mini-repeat-button', 'expanded-repeat-btn'].forEach((id) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.classList.toggle('active', repeatMode !== 'off');
+      if (btn.dataset) btn.dataset.repeatMode = repeatMode;
+      btn.setAttribute('aria-pressed', String(repeatMode !== 'off'));
+      btn.title = title;
+    });
+  }
+
   function toggleRepeat(force) {
-    isRepeat = typeof force === 'boolean' ? force : !isRepeat;
-    if (typeof document !== 'undefined') {
-      const repeatBtn = document.getElementById('repeat-button');
-      const miniRepeatBtn = document.getElementById('mini-repeat-button');
-      if (repeatBtn) {
-        repeatBtn.classList.toggle('active', isRepeat);
-        repeatBtn.setAttribute('aria-pressed', String(isRepeat));
-      }
-      if (miniRepeatBtn) {
-        miniRepeatBtn.classList.toggle('active', isRepeat);
-        miniRepeatBtn.setAttribute('aria-pressed', String(isRepeat));
-      }
+    if (force === false || force === 'off') {
+      repeatMode = 'off';
+    } else if (force === true || force === 'one') {
+      repeatMode = 'one';
+    } else if (force === 'all') {
+      repeatMode = 'all';
+    } else {
+      repeatMode = repeatMode === 'off' ? 'all' : (repeatMode === 'all' ? 'one' : 'off');
     }
+    isRepeat = repeatMode !== 'off';
+    syncRepeatButtonsUI();
+    emitPlayerEvent('gp:repeat-changed', { mode: repeatMode, isRepeat });
     return isRepeat;
+  }
+
+  function playNextInQueue(track) {
+    if (!track || !track.id) return false;
+    const copy = { ...track };
+    const existingAfterIdx = playlist.findIndex((t, i) => i > currentTrackIndex && t && String(t.id) === String(copy.id));
+    if (existingAfterIdx >= 0) {
+      playlist.splice(existingAfterIdx, 1);
+    }
+    const insertIdx = currentTrackIndex >= 0 ? Math.min(playlist.length, currentTrackIndex + 1) : playlist.length;
+    playlist.splice(insertIdx, 0, copy);
+    emitPlayerEvent('gp:queue-changed', { playlist, index: currentTrackIndex });
+    showToast(`«${copy.title || 'Трек'}» прозвучит следующим`, 'success', 'Очередь');
+    return true;
+  }
+
+  function addToQueue(track) {
+    if (!track || !track.id) return false;
+    playlist.push({ ...track });
+    emitPlayerEvent('gp:queue-changed', { playlist, index: currentTrackIndex });
+    showToast(`«${track.title || 'Трек'}» добавлен в очередь`, 'success', 'Очередь');
+    return true;
+  }
+
+  function removeFromQueue(index) {
+    const idx = Number(index);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= playlist.length) return false;
+    playlist.splice(idx, 1);
+    if (idx < currentTrackIndex) currentTrackIndex -= 1;
+    else if (idx === currentTrackIndex && currentTrackIndex >= playlist.length) currentTrackIndex = playlist.length - 1;
+    emitPlayerEvent('gp:queue-changed', { playlist, index: currentTrackIndex });
+    return true;
+  }
+
+  function clearUpcomingQueue() {
+    if (currentTrackIndex >= 0) {
+      playlist = playlist.slice(0, currentTrackIndex + 1);
+    } else {
+      playlist = [];
+    }
+    emitPlayerEvent('gp:queue-changed', { playlist, index: currentTrackIndex });
+    showToast('Очередь очищена', 'info', 'Очередь');
+    return true;
   }
 
   // --- Event Bindings ---
@@ -1430,7 +1508,7 @@
         if (curTrackEnded && typeof window !== 'undefined' && window.GP?.Wave?.onTrackCompleted) {
           try { window.GP.Wave.onTrackCompleted(curTrackEnded); } catch (_) {}
         }
-        if (isRepeat) {
+        if (repeatMode === 'one') {
           currentSeekOffset = 0;
           player.currentTime = 0;
           const curTrack = activePlayingTrack || playlist[currentTrackIndex];
@@ -1455,6 +1533,10 @@
                 }
               });
           }
+        } else if (typeof window !== 'undefined' && window.GP?.Essentials?.consumeEndOfTrackSleep?.()) {
+          setPlayState(false);
+        } else if (repeatMode === 'off' && !isShuffle && currentTrackIndex >= playlist.length - 1 && !(typeof window !== 'undefined' && window.GP?.Wave?.isActive?.())) {
+          setPlayState(false);
         } else {
           playNext({ fromEnded: true });
         }
@@ -1713,6 +1795,11 @@
     getActivePlayingTrack: () => activePlayingTrack,
     getIsShuffle: () => isShuffle,
     getIsRepeat: () => isRepeat,
+    getRepeatMode: () => repeatMode,
+    playNextInQueue,
+    addToQueue,
+    removeFromQueue,
+    clearUpcomingQueue,
     getIsSeeking: () => isSeeking
   };
 
@@ -1781,7 +1868,11 @@
 
   Object.defineProperty(window, 'isRepeat', {
     get: () => isRepeat,
-    set: (val) => { isRepeat = Boolean(val); },
+    set: (val) => {
+      repeatMode = val ? 'one' : 'off';
+      isRepeat = Boolean(val);
+      syncRepeatButtonsUI();
+    },
     configurable: true
   });
 

@@ -32,7 +32,7 @@
   }
 
   function getAppVersion() {
-    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.24.1';
+    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.25.0';
   }
 
   function getApiUrl() {
@@ -87,6 +87,11 @@
     } catch {
       return {};
     }
+  }
+
+  function isVideoMediaUrl(url) {
+    const s = String(url || '').trim();
+    return /\.(mp4|webm|mov)(\?|$)/i.test(s) || s.startsWith('data:video/');
   }
 
   function getOptimalCover(url) {
@@ -428,6 +433,21 @@
     const savedBgOpacity = Number((typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_image_opacity')) || 0);
     const savedMiniBgImage = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_mini_bg_image')) || '';
     const miniBgModeVal = customTheme.miniBgMode || 'sync';
+    const savedCapsuleBgImage = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_capsule_bg_image')) || '';
+    const capShapeVal = customTheme.capsuleShape || 'drop';
+    const capAnchorVal = customTheme.capsuleAnchor || 'top-center';
+    const capSurfaceVal = customTheme.capsuleSurface || 'sync';
+    const capLockedVal = customTheme.capsuleLocked !== false;
+    const capPeekVal = customTheme.capsulePeekOnTrack !== false;
+    const capLyricsVal = customTheme.capsuleShowLyrics !== false;
+    const capSlimVal = Boolean(customTheme.capsuleSlimIdle);
+    const capEcoVal = customTheme.capsuleGamingEco !== false;
+    const capIdleOpacityVal = customTheme.capsuleIdleOpacity ?? 96;
+    const prefMinToCap = typeof localStorage !== 'undefined' && localStorage.getItem('gp_minimize_to_capsule') === 'true';
+    const prefCloseToTray = typeof localStorage !== 'undefined' && localStorage.getItem('gp_close_to_tray') === 'true';
+    const prefStartWin = typeof localStorage !== 'undefined' && localStorage.getItem('gp_start_with_windows') === 'true';
+    const prefGlobalMedia = typeof localStorage === 'undefined' || localStorage.getItem('gp_global_media_keys') !== 'false';
+    const prefGamingHotkeys = typeof localStorage === 'undefined' || localStorage.getItem('gp_gaming_hotkeys') !== 'false';
     const contrastDiag = (window.GP && window.GP.Theme && typeof window.GP.Theme.getContrastDiagnostics === 'function')
       ? window.GP.Theme.getContrastDiagnostics(customTheme)
       : { grade: 'AAA', minRatio: 12.0 };
@@ -894,8 +914,8 @@
             </div>
 
             <div class="studio-wallpaper-card">
-              <div class="studio-wallpaper-thumb ${savedBgImage ? 'has-media' : ''}" id="studio-wallpaper-thumb" style="${savedBgImage && !savedBgIsVideo ? `background-image: url('${savedBgImage.replace(/'/g, '%27')}');` : ''}">
-                ${savedBgImage ? (savedBgIsVideo ? '<span class="studio-wallpaper-badge">VIDEO</span>' : '') : `
+              <div class="studio-wallpaper-thumb ${savedBgImage ? 'has-media' : ''}" id="studio-wallpaper-thumb" style="${savedBgImage && !savedBgIsVideo ? `background-image: url('${savedBgImage.replace(/'/g, '%27')}'); background-position: ${customTheme.bgPosX ?? 50}% ${customTheme.bgPosY ?? 50}%;` : ''}">
+                ${savedBgImage ? (savedBgIsVideo ? `<video class="studio-wallpaper-video-thumb" src="${escapeHTML(savedBgImage)}" autoplay loop muted playsinline style="object-position: ${customTheme.bgPosX ?? 50}% ${customTheme.bgPosY ?? 50}%;"></video><span class="studio-wallpaper-badge">LIVE</span>` : '') : `
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
                   <span>Нет обоев</span>
                 `}
@@ -912,7 +932,7 @@
                   </button>
                 </div>
                 <div class="studio-wallpaper-btn-row">
-                  <button type="button" id="bg-crop-btn" class="studio-secondary-btn ${savedBgImage && !savedBgIsVideo ? '' : 'hidden'}">
+                  <button type="button" id="bg-crop-btn" class="studio-secondary-btn ${savedBgImage ? '' : 'hidden'}">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"></path><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"></path></svg>
                     <span>Кадрировать</span>
                   </button>
@@ -1082,6 +1102,264 @@
                 max: 48,
                 value: customTheme.miniBlur !== null && customTheme.miniBlur !== undefined ? customTheme.miniBlur : (customTheme.blur ?? 24)
               })}
+            </div>
+          </div>
+
+          <div class="settings-section studio-card" data-section="capsule-studio" id="capsule-studio-section">
+            <div class="studio-section-head">
+              <div>
+                <h3>Динамическая капсула (Dynamic Drop)</h3>
+                <p class="studio-section-desc">Компактный виджет поверх окон и игр с нулевой просадкой FPS и синхронизацией с вашей темой</p>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="studio-mode-chip is-custom">0% FPS DROP</span>
+                <button type="button" id="studio-open-capsule-btn" class="studio-primary-btn">Открыть Капсулу</button>
+              </div>
+            </div>
+
+            <div class="studio-capsule-preview-stage" id="studio-capsule-preview"
+              data-shape="${escapeHTML(capAnchorVal === 'top-center' ? capShapeVal : 'pill')}"
+              data-anchor="${escapeHTML(capAnchorVal)}"
+              data-surface="${escapeHTML(capSurfaceVal)}"
+              data-slim="${String(capSlimVal)}"
+              data-preview-state="expanded">
+              <div class="scp-toolbar">
+                <span class="scp-label">Предпросмотр капсулы</span>
+                <div class="scp-state-toggle" role="group" aria-label="Состояние предпросмотра">
+                  <button type="button" class="scp-state-btn" data-cap-preview="idle">Покой</button>
+                  <button type="button" class="scp-state-btn active" data-cap-preview="expanded">Раскрыта</button>
+                </div>
+              </div>
+              <div class="scp-viewport">
+                <div class="scp-widget-wrap">
+                  <svg class="scp-ear scp-ear-l" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M16 0 L0 0 C8.837 0 16 7.163 16 16 Z" fill="currentColor"/></svg>
+                  <div class="scp-widget">
+                    <div class="scp-bg-img" id="scp-bg-img" style="${savedCapsuleBgImage ? `background-image:url('${savedCapsuleBgImage.replace(/'/g, '%27')}');` : ''}"></div>
+                    <div class="scp-idle-row">
+                      <span class="scp-mini-dot"></span>
+                      <span class="scp-idle-title">Midnight Reflections</span>
+                      <span class="scp-eq"><i></i><i></i><i></i></span>
+                    </div>
+                    <div class="scp-exp-row">
+                      <div class="scp-cover"></div>
+                      <div class="scp-meta">
+                        <div class="scp-title">Midnight Reflections</div>
+                        <div class="scp-artist">Glass Collective</div>
+                        <div class="scp-lyric ${capLyricsVal ? '' : 'hidden'}">Огни ночного города плывут</div>
+                      </div>
+                      <span class="scp-play-dot"></span>
+                    </div>
+                    <div class="scp-progress"><span style="width: 44%;"></span></div>
+                  </div>
+                  <svg class="scp-ear scp-ear-r" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0 L16 0 C7.163 0 0 7.163 0 16 Z" fill="currentColor"/></svg>
+                </div>
+              </div>
+            </div>
+
+            <div class="studio-controls-stack">
+              <div>
+                <div class="studio-control-label" style="margin-bottom: 8px;">Форма виджета</div>
+                <div class="studio-segmented-row" style="grid-template-columns: repeat(2, minmax(0, 1fr));" role="group" aria-label="Форма капсулы">
+                  <button type="button" class="studio-cap-shape-btn studio-seg-btn ${capShapeVal === 'drop' ? 'active' : ''}" data-cap-shape="drop">Капля (Drop)</button>
+                  <button type="button" class="studio-cap-shape-btn studio-seg-btn ${capShapeVal === 'pill' ? 'active' : ''}" data-cap-shape="pill">Таблетка (Pill)</button>
+                </div>
+              </div>
+
+              <div>
+                <div class="studio-control-label" style="margin-bottom: 8px;">Стиль поверхности</div>
+                <div class="studio-segmented-row five" role="group" aria-label="Поверхность капсулы">
+                  ${[
+                    { val: 'sync', label: 'Тема' },
+                    { val: 'cover', label: 'Обложка' },
+                    { val: 'oled', label: 'OLED' },
+                    { val: 'glass', label: 'Стекло' },
+                    { val: 'custom', label: 'Свой фон' }
+                  ].map(opt => `<button type="button" class="studio-cap-surface-btn studio-seg-btn ${capSurfaceVal === opt.val ? 'active' : ''}" data-cap-surface="${opt.val}">${opt.label}</button>`).join('')}
+                </div>
+              </div>
+
+              <div class="studio-wallpaper-card ${capSurfaceVal === 'custom' ? '' : 'hidden'}" id="capsule-bg-upload-card">
+                <div class="studio-wallpaper-thumb mini-thumb ${savedCapsuleBgImage ? 'has-media' : ''}" id="studio-capsule-bg-thumb" style="${savedCapsuleBgImage ? `background-image: url('${savedCapsuleBgImage.replace(/'/g, '%27')}');` : ''}">
+                  ${savedCapsuleBgImage ? '' : '<span>Нет фото</span>'}
+                </div>
+                <div class="studio-wallpaper-actions">
+                  <div class="studio-wallpaper-btn-row" style="width:100%;">
+                    <button type="button" id="capsule-bg-open-gallery-btn" class="studio-primary-btn" style="flex:1;">Галерея / GIF</button>
+                    <button type="button" id="capsule-bg-upload-btn" class="studio-secondary-btn">С файла</button>
+                    <button type="button" id="capsule-bg-clear-btn" class="studio-danger-btn ${savedCapsuleBgImage ? '' : 'hidden'}">Удалить</button>
+                  </div>
+                  <input type="file" id="capsule-bg-file-input" accept="image/*,.gif,.webp,.png,.jpg,.jpeg" style="display:none;">
+                </div>
+              </div>
+
+              <div>
+                <div class="studio-control-label" style="margin-bottom: 8px;">Позиция на экране</div>
+                <div class="studio-segmented-row four" role="group" aria-label="Позиция капсулы">
+                  ${[
+                    { val: 'top-center', label: 'Сверху центр' },
+                    { val: 'top-left', label: 'Слева сверху' },
+                    { val: 'top-right', label: 'Справа сверху' },
+                    { val: 'bottom-center', label: 'Снизу центр' }
+                  ].map(opt => `<button type="button" class="studio-cap-anchor-btn studio-seg-btn ${capAnchorVal === opt.val ? 'active' : ''}" data-cap-anchor="${opt.val}">${opt.label}</button>`).join('')}
+                </div>
+                <div class="studio-control-hint" style="margin-top:6px;">При выборе боковой или нижней позиции форма автоматически адаптируется в аккуратную таблетку без обрезки углов.</div>
+              </div>
+
+              ${renderSliderRow({
+                id: 'theme-cap-idle-opacity-slider',
+                valId: 'cap-idle-opacity-val-text',
+                label: 'Прозрачность в режиме покоя',
+                valueText: `${capIdleOpacityVal}%`,
+                min: 55,
+                max: 100,
+                value: capIdleOpacityVal
+              })}
+
+              <div class="studio-switch-row">
+                <div>
+                  <div class="studio-control-label">Закрепить позицию (Lock)</div>
+                  <div class="studio-control-hint">Отключите, чтобы перетаскивать капсулу мышью по экрану с автоприлипанием</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="cap-locked-checkbox" ${capLockedVal ? 'checked' : ''}>
+                  <span class="slider round"></span>
+                </label>
+              </div>
+
+              <div class="studio-switch-row">
+                <div>
+                  <div class="studio-control-label">Игровой Эко-режим (0% FPS Drop)</div>
+                  <div class="studio-control-hint">При сворачивании в капсулу останавливает видеофоны, визуализатор и ограничивает FPS главного окна до 1</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="cap-eco-checkbox" ${capEcoVal ? 'checked' : ''}>
+                  <span class="slider round"></span>
+                </label>
+              </div>
+
+              <div class="studio-switch-row">
+                <div>
+                  <div class="studio-control-label">Всплывающее превью при смене трека</div>
+                  <div class="studio-control-hint">На 2.5 сек показывает название нового трека и снова сворачивается</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="cap-peek-checkbox" ${capPeekVal ? 'checked' : ''}>
+                  <span class="slider round"></span>
+                </label>
+              </div>
+
+              <div class="studio-switch-row">
+                <div>
+                  <div class="studio-control-label">Показывать строку текста песни (Lyrics)</div>
+                  <div class="studio-control-hint">Текущая синхронизированная строка прямо внутри раскрытой капсулы</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="cap-lyrics-checkbox" ${capLyricsVal ? 'checked' : ''}>
+                  <span class="slider round"></span>
+                </label>
+              </div>
+
+              <div class="studio-switch-row">
+                <div>
+                  <div class="studio-control-label">Ультра-тонкий режим (Whisper-Slim)</div>
+                  <div class="studio-control-hint">В покое сворачивается в полоску 120×6 px и раскрывается при касании курсором</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="cap-slim-checkbox" ${capSlimVal ? 'checked' : ''}>
+                  <span class="slider round"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-section" data-section="desktop-essentials" id="desktop-essentials-section">
+            <div class="studio-section-head">
+              <div>
+                <h3>Система, трей и горячие клавиши</h3>
+                <p class="studio-section-desc">Поведение окна, аудиовыход, таймер сна и управление музыкой поверх игр</p>
+              </div>
+              <button type="button" id="settings-open-hotkeys-btn" class="studio-secondary-btn">Горячие клавиши (?)</button>
+            </div>
+
+            ${isElectron ? `
+            <div class="studio-switch-row">
+              <div>
+                <div class="studio-control-label">Сворачивать окно в Капсулу</div>
+                <div class="studio-control-hint">Кнопка сворачивания переводит плеер в динамическую капсулу вместо панели задач</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="pref-minimize-capsule" ${prefMinToCap ? 'checked' : ''}>
+                <span class="slider round"></span>
+              </label>
+            </div>
+
+            <div class="studio-switch-row">
+              <div>
+                <div class="studio-control-label">Сворачивать в системный трей при закрытии</div>
+                <div class="studio-control-hint">Музыка продолжит играть в фоне рядом с часами Windows</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="pref-close-tray" ${prefCloseToTray ? 'checked' : ''}>
+                <span class="slider round"></span>
+              </label>
+            </div>
+
+            <div class="studio-switch-row">
+              <div>
+                <div class="studio-control-label">Запускать вместе с Windows</div>
+                <div class="studio-control-hint">Автоматический старт GlassPlayer при входе в систему</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="pref-start-windows" ${prefStartWin ? 'checked' : ''}>
+                <span class="slider round"></span>
+              </label>
+            </div>
+
+            <div class="studio-switch-row">
+              <div>
+                <div class="studio-control-label">Глобальные медиа-клавиши клавиатуры</div>
+                <div class="studio-control-hint">Play/Pause, Следующий, Предыдущий и Стоп работают в любых программах</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="pref-global-media" ${prefGlobalMedia ? 'checked' : ''}>
+                <span class="slider round"></span>
+              </label>
+            </div>
+
+            <div class="studio-switch-row">
+              <div>
+                <div class="studio-control-label">Игровые хоткеи (Alt+Shift+...)</div>
+                <div class="studio-control-hint">Alt+Shift+P (пауза), Left/Right (трек), L (лайк), C (капсула), G (Ghost Mode)</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="pref-gaming-hotkeys" ${prefGamingHotkeys ? 'checked' : ''}>
+                <span class="slider round"></span>
+              </label>
+            </div>
+            ` : ''}
+
+            <div class="settings-info-row" style="flex-direction: column; align-items: stretch; gap: 8px; margin-top: 8px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 12px;">
+              <label for="settings-audio-device-select" class="studio-control-label">Устройство вывода звука</label>
+              <select id="settings-audio-device-select" class="studio-text-input" style="cursor:pointer;">
+                <option value="default">По умолчанию (система)</option>
+              </select>
+            </div>
+
+            <div class="settings-info-row" style="flex-direction: column; align-items: stretch; gap: 8px; margin-top: 8px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 12px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span class="studio-control-label">Таймер сна (плавное затухание)</span>
+                <span id="settings-sleep-status" class="studio-value-pill">Выключен</span>
+              </div>
+              <div class="studio-sleep-pills" id="settings-sleep-pills">
+                ${[
+                  { v: '0', label: 'Выкл' },
+                  { v: '15', label: '15 мин' },
+                  { v: '30', label: '30 мин' },
+                  { v: '45', label: '45 мин' },
+                  { v: '60', label: '60 мин' },
+                  { v: 'track', label: 'До конца трека' }
+                ].map(p => `<button type="button" class="studio-sleep-pill" data-sleep-mode="${p.v}">${p.label}</button>`).join('')}
+              </div>
             </div>
           </div>
 
@@ -1511,10 +1789,10 @@
     tracksContainer.appendChild(panel);
 
     const visibleSectionsByScope = {
-      settings: ['interface-effects', 'mobile-player-style', 'privacy-integrations', 'user-info'],
+      settings: ['desktop-essentials', 'interface-effects', 'mobile-player-style', 'privacy-integrations', 'user-info'],
       studio: studioTab === 'audio'
         ? ['audio-effects']
-        : ['theme-presets', 'theme-constructor', 'background-image', 'mini-player-studio', 'mobile-player-style'],
+        : ['theme-presets', 'theme-constructor', 'background-image', 'mini-player-studio', 'capsule-studio', 'mobile-player-style'],
       stats: ['listening-stats']
     };
     const visibleSections = visibleSectionsByScope[scope] || visibleSectionsByScope.settings;
@@ -1752,7 +2030,7 @@
       panel.querySelectorAll('.studio-material-card').forEach(card => {
         card.classList.toggle('active', card.dataset.cardStyle === theme.cardStyle);
       });
-      panel.querySelectorAll('.studio-seg-btn').forEach(seg => {
+      panel.querySelectorAll('.studio-seg-btn[data-header-style]').forEach(seg => {
         seg.classList.toggle('active', seg.dataset.headerStyle === (theme.headerStyle || 'glass'));
       });
       panel.querySelectorAll('.studio-effect-pill').forEach(pill => {
@@ -1965,7 +2243,18 @@
         miniBgOpacity: miniBgOpacityVal,
         miniBgPosX: stored.miniBgPosX ?? 50,
         miniBgPosY: stored.miniBgPosY ?? 50,
-        miniBgZoom: stored.miniBgZoom ?? 100
+        miniBgZoom: stored.miniBgZoom ?? 100,
+        capsuleShape: stored.capsuleShape || 'drop',
+        capsuleAnchor: stored.capsuleAnchor || 'top-center',
+        capsuleSurface: stored.capsuleSurface || 'sync',
+        capsuleLocked: checked('#cap-locked-checkbox', stored.capsuleLocked !== false),
+        capsulePeekOnTrack: checked('#cap-peek-checkbox', stored.capsulePeekOnTrack !== false),
+        capsuleShowLyrics: checked('#cap-lyrics-checkbox', stored.capsuleShowLyrics !== false),
+        capsuleSlimIdle: checked('#cap-slim-checkbox', Boolean(stored.capsuleSlimIdle)),
+        capsuleGamingEco: checked('#cap-eco-checkbox', stored.capsuleGamingEco !== false),
+        capsuleIdleOpacity: panel.querySelector('#theme-cap-idle-opacity-slider')
+          ? parseInt(panel.querySelector('#theme-cap-idle-opacity-slider').value, 10)
+          : (stored.capsuleIdleOpacity ?? 96)
       };
 
       if (window.GP && window.GP.Theme && typeof window.GP.Theme.normalizeCustomTheme === 'function') {
@@ -2011,8 +2300,8 @@
       }
     });
 
-    // Interactive Background Crop / Focal Point / Zoom Modal
-    function openBackgroundCropModal({ target = 'main', imageUrl, posX = 50, posY = 50, zoom = 100, onApply }) {
+    // Interactive Background Crop / Focal Point / Zoom Modal (supports Image, GIF & LIVE Video)
+    function openBackgroundCropModal({ target = 'main', imageUrl, isVideo, posX = 50, posY = 50, zoom = 100, onApply }) {
       if (!imageUrl) return;
       const existing = document.querySelector('.gp-crop-overlay');
       if (existing) existing.remove();
@@ -2021,6 +2310,7 @@
       let curY = Math.max(0, Math.min(100, Number(posY) || 50));
       let curZoom = Math.max(100, Math.min(250, Number(zoom) || 100));
       const isMini = target === 'mini';
+      const videoMode = isVideo !== undefined ? Boolean(isVideo) : isVideoMediaUrl(imageUrl);
 
       const overlay = document.createElement('div');
       overlay.className = 'gp-confirm-overlay gp-crop-overlay';
@@ -2028,8 +2318,8 @@
         <div class="gp-crop-modal" role="dialog" aria-modal="true" aria-label="Кадрирование фона">
           <div class="gp-crop-head">
             <div>
-              <div class="gp-crop-title">${isMini ? 'Кадрирование фона мини-плеера (370×110)' : 'Кадрирование фона плеера'}</div>
-              <div class="gp-crop-sub">Перетащите изображение мышкой или используйте колесо для масштаба</div>
+              <div class="gp-crop-title">${isMini ? 'Кадрирование фона мини-плеера (370×110)' : (videoMode ? 'Кадрирование живого фона (LIVE)' : 'Кадрирование фона плеера')}</div>
+              <div class="gp-crop-sub">Перетащите ${videoMode ? 'видео' : 'изображение'} мышкой или используйте колесо для масштаба</div>
             </div>
             <button type="button" class="toast-close-btn" id="gp-crop-close" aria-label="Закрыть">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
@@ -2038,7 +2328,9 @@
 
           <div class="gp-crop-stage-wrap">
             <div class="gp-crop-stage ${isMini ? 'is-mini' : 'is-main'}" id="gp-crop-stage">
-              <div class="gp-crop-img-layer" id="gp-crop-img-layer" style="background-image: url('${imageUrl.replace(/'/g, '%27')}');"></div>
+              ${videoMode
+                ? `<video class="gp-crop-video-layer" id="gp-crop-img-layer" src="${escapeHTML(imageUrl)}" autoplay loop muted playsinline></video>`
+                : `<div class="gp-crop-img-layer" id="gp-crop-img-layer" style="background-image: url('${imageUrl.replace(/'/g, '%27')}');"></div>`}
               <div class="gp-crop-grid" aria-hidden="true"></div>
               ${isMini ? `
                 <div class="gp-crop-mockup-mini" aria-hidden="true">
@@ -2095,7 +2387,11 @@
       const yInput = overlay.querySelector('#gp-crop-y');
 
       const syncCrop = () => {
-        imgLayer.style.backgroundPosition = `${curX}% ${curY}%`;
+        if (videoMode) {
+          imgLayer.style.objectPosition = `${curX}% ${curY}%`;
+        } else {
+          imgLayer.style.backgroundPosition = `${curX}% ${curY}%`;
+        }
         imgLayer.style.transform = `scale(${(curZoom / 100).toFixed(3)})`;
         imgLayer.style.transformOrigin = `${curX}% ${curY}%`;
         overlay.querySelector('#gp-crop-zoom-val').textContent = `${Math.round(curZoom)}%`;
@@ -2149,6 +2445,13 @@
       yInput.addEventListener('input', () => { curY = Number(yInput.value); syncCrop(); });
 
       const close = () => {
+        if (videoMode && imgLayer && typeof imgLayer.pause === 'function') {
+          try {
+            imgLayer.pause();
+            imgLayer.removeAttribute('src');
+            imgLayer.load();
+          } catch (_) {}
+        }
         overlay.classList.remove('is-visible');
         setTimeout(() => overlay.remove(), 180);
       };
@@ -2270,10 +2573,12 @@
       bgCropBtn.addEventListener('click', () => {
         const imgUrl = localStorage.getItem('gp_bg_image');
         if (!imgUrl) return;
+        const isVideoBg = localStorage.getItem('gp_bg_is_video') === 'true' || isVideoMediaUrl(imgUrl);
         const stored = window.GP?.Theme?.getStoredCustomTheme?.() || readThemeFromControls();
         openBackgroundCropModal({
           target: 'main',
           imageUrl: imgUrl,
+          isVideo: isVideoBg,
           posX: stored.bgPosX ?? 50,
           posY: stored.bgPosY ?? 50,
           zoom: stored.bgZoom ?? 100,
@@ -2281,9 +2586,13 @@
             const next = { ...stored, bgPosX: posX, bgPosY: posY, bgZoom: zoom };
             activateCustomMode();
             window.GP?.Theme?.commitCustomTheme?.(next, { persist: true });
-            if (bgWallpaperThumb) bgWallpaperThumb.style.backgroundPosition = `${posX}% ${posY}%`;
+            if (bgWallpaperThumb) {
+              const thumbVid = bgWallpaperThumb.querySelector('video.studio-wallpaper-video-thumb');
+              if (thumbVid) thumbVid.style.objectPosition = `${posX}% ${posY}%`;
+              else bgWallpaperThumb.style.backgroundPosition = `${posX}% ${posY}%`;
+            }
             updateStudioLiveDisplays(next);
-            showToast('Кадрирование обоев сохранено', 'success', 'Visual Studio');
+            showToast(isVideoBg ? 'Кадрирование живого фона сохранено' : 'Кадрирование обоев сохранено', 'success', 'Visual Studio');
           }
         });
       });
@@ -2341,7 +2650,23 @@
     window._gpStudioBgChangedHandler = (evt) => {
       const d = evt?.detail || {};
       const stored = window.GP?.Theme?.getStoredCustomTheme?.() || readThemeFromControls();
-      if (d.target === 'mini') {
+      if (d.target === 'capsule') {
+        const capThumb = panel.querySelector('#studio-capsule-bg-thumb');
+        const capImg = panel.querySelector('#scp-bg-img');
+        const capClear = panel.querySelector('#capsule-bg-clear-btn');
+        const capCard = panel.querySelector('#capsule-bg-upload-card');
+        if (capThumb && d.bgRef) {
+          capThumb.classList.add('has-media');
+          capThumb.style.backgroundImage = `url("${d.bgRef}")`;
+          capThumb.innerHTML = '';
+        }
+        if (capImg && d.bgRef) capImg.style.backgroundImage = `url("${d.bgRef}")`;
+        if (capClear) capClear.classList.remove('hidden');
+        if (capCard) capCard.classList.remove('hidden');
+        panel.querySelectorAll('.studio-cap-surface-btn').forEach(b => b.classList.toggle('active', b.dataset.capSurface === 'custom'));
+        const capPreview = panel.querySelector('#studio-capsule-preview');
+        if (capPreview) capPreview.dataset.surface = 'custom';
+      } else if (d.target === 'mini') {
         if (miniBgThumb && d.bgRef) {
           miniBgThumb.classList.add('has-media');
           miniBgThumb.style.backgroundImage = `url("${d.bgRef}")`;
@@ -2357,14 +2682,15 @@
           bgWallpaperThumb.classList.add('has-media');
           if (d.isVideo) {
             bgWallpaperThumb.style.backgroundImage = '';
-            bgWallpaperThumb.innerHTML = '<span class="studio-wallpaper-badge">VIDEO</span>';
+            bgWallpaperThumb.innerHTML = `<video class="studio-wallpaper-video-thumb" src="${escapeHTML(d.bgRef)}" autoplay loop muted playsinline style="object-position: ${stored.bgPosX ?? 50}% ${stored.bgPosY ?? 50}%;"></video><span class="studio-wallpaper-badge">LIVE</span>`;
           } else {
             bgWallpaperThumb.style.backgroundImage = `url("${d.bgRef}")`;
+            bgWallpaperThumb.style.backgroundPosition = `${stored.bgPosX ?? 50}% ${stored.bgPosY ?? 50}%`;
             bgWallpaperThumb.innerHTML = '';
           }
         }
         if (bgImageClearBtn) bgImageClearBtn.classList.remove('hidden');
-        if (bgCropBtn) bgCropBtn.classList.toggle('hidden', Boolean(d.isVideo));
+        if (bgCropBtn) bgCropBtn.classList.remove('hidden');
         if (bgExtractPaletteBtn) bgExtractPaletteBtn.classList.toggle('hidden', Boolean(d.isVideo));
         const opVal = localStorage.getItem('gp_bg_image_opacity') || '68';
         if (bgOpacitySlider) {
@@ -2393,10 +2719,14 @@
         const target = d.target === 'mini' ? 'mini' : 'main';
         const imgUrl = d.imageUrl || (target === 'mini' ? localStorage.getItem('gp_mini_bg_image') : localStorage.getItem('gp_bg_image'));
         if (!imgUrl) return;
+        const isVideoBg = d.isVideo !== undefined
+          ? Boolean(d.isVideo)
+          : (target === 'main' && (localStorage.getItem('gp_bg_is_video') === 'true' || isVideoMediaUrl(imgUrl)));
         const stored = window.GP?.Theme?.getStoredCustomTheme?.() || readThemeFromControls();
         openBackgroundCropModal({
           target,
           imageUrl: imgUrl,
+          isVideo: isVideoBg,
           posX: target === 'mini' ? (stored.miniBgPosX ?? 50) : (stored.bgPosX ?? 50),
           posY: target === 'mini' ? (stored.miniBgPosY ?? 50) : (stored.bgPosY ?? 50),
           zoom: target === 'mini' ? (stored.miniBgZoom ?? 100) : (stored.bgZoom ?? 100),
@@ -2406,8 +2736,13 @@
               : { ...stored, bgPosX: posX, bgPosY: posY, bgZoom: zoom };
             activateCustomMode();
             window.GP?.Theme?.commitCustomTheme?.(next, { persist: true });
+            if (target === 'main' && bgWallpaperThumb) {
+              const thumbVid = bgWallpaperThumb.querySelector('video.studio-wallpaper-video-thumb');
+              if (thumbVid) thumbVid.style.objectPosition = `${posX}% ${posY}%`;
+              else bgWallpaperThumb.style.backgroundPosition = `${posX}% ${posY}%`;
+            }
             updateStudioLiveDisplays(next);
-            showToast(target === 'mini' ? 'Кадрирование мини-плеера сохранено' : 'Кадрирование обоев сохранено', 'success', 'Visual Studio');
+            showToast(target === 'mini' ? 'Кадрирование мини-плеера сохранено' : (isVideoBg ? 'Кадрирование живого фона сохранено' : 'Кадрирование обоев сохранено'), 'success', 'Visual Studio');
           }
         });
       };
@@ -2437,12 +2772,12 @@
     });
 
     // Visual Header Style Segmented Buttons -> synced with #theme-header-style
-    panel.querySelectorAll('.studio-seg-btn').forEach(seg => {
+    panel.querySelectorAll('.studio-seg-btn[data-header-style]').forEach(seg => {
       seg.addEventListener('click', () => {
         const style = seg.dataset.headerStyle;
         const select = panel.querySelector('#theme-header-style');
         if (select) select.value = style;
-        panel.querySelectorAll('.studio-seg-btn').forEach(s => s.classList.toggle('active', s.dataset.headerStyle === style));
+        panel.querySelectorAll('.studio-seg-btn[data-header-style]').forEach(s => s.classList.toggle('active', s.dataset.headerStyle === style));
         updateCustomThemeFromUI();
       });
     });
@@ -2567,13 +2902,14 @@
           }
 
           if (bgImageClearBtn) bgImageClearBtn.classList.remove('hidden');
-          if (bgCropBtn) bgCropBtn.classList.toggle('hidden', isVideoSaved);
+          if (bgCropBtn) bgCropBtn.classList.remove('hidden');
           if (bgExtractPaletteBtn) bgExtractPaletteBtn.classList.toggle('hidden', isVideoSaved);
           if (bgWallpaperThumb) {
             bgWallpaperThumb.classList.add('has-media');
             if (isVideoSaved) {
+              const storedCur = window.GP?.Theme?.getStoredCustomTheme?.() || {};
               bgWallpaperThumb.style.backgroundImage = '';
-              bgWallpaperThumb.innerHTML = '<span class="studio-wallpaper-badge">VIDEO</span>';
+              bgWallpaperThumb.innerHTML = `<video class="studio-wallpaper-video-thumb" src="${escapeHTML(bgRef)}" autoplay loop muted playsinline style="object-position: ${storedCur.bgPosX ?? 50}% ${storedCur.bgPosY ?? 50}%;"></video><span class="studio-wallpaper-badge">LIVE</span>`;
             } else {
               bgWallpaperThumb.style.backgroundImage = `url("${bgRef}")`;
               bgWallpaperThumb.innerHTML = '';
@@ -2878,6 +3214,211 @@
         }
       });
     }
+
+    // ── Dynamic Capsule Studio Controls (v1.25.0) ──
+    const capPreviewEl = panel.querySelector('#studio-capsule-preview');
+    const commitCapsulePatch = (patch) => {
+      const stored = window.GP?.Theme?.getStoredCustomTheme?.() || {};
+      const merged = { ...stored, ...patch };
+      if (window.GP?.Theme?.commitCustomTheme) {
+        window.GP.Theme.commitCustomTheme(merged, { persist: true });
+      }
+      if (capPreviewEl) {
+        const effAnchor = merged.capsuleAnchor || 'top-center';
+        const effShape = effAnchor === 'top-center' ? (merged.capsuleShape || 'drop') : 'pill';
+        capPreviewEl.dataset.anchor = effAnchor;
+        capPreviewEl.dataset.shape = effShape;
+        capPreviewEl.dataset.surface = merged.capsuleSurface || 'sync';
+        capPreviewEl.dataset.slim = String(Boolean(merged.capsuleSlimIdle));
+        const lyricPreview = capPreviewEl.querySelector('.scp-lyric');
+        if (lyricPreview) lyricPreview.classList.toggle('hidden', merged.capsuleShowLyrics === false);
+      }
+      if (typeof window.syncCapsuleTheme === 'function') {
+        window.syncCapsuleTheme();
+      }
+    };
+
+    panel.querySelector('#studio-open-capsule-btn')?.addEventListener('click', () => {
+      if (isElectron && window.electronAPI?.toggleCapsule) {
+        window.electronAPI.toggleCapsule();
+      } else {
+        window.open?.('capsule.html?shape=' + encodeURIComponent(capShapeVal) + '&anchor=' + encodeURIComponent(capAnchorVal) + '&surface=' + encodeURIComponent(capSurfaceVal) + '&state=expanded', '_blank', 'width=480,height=240');
+      }
+    });
+
+    panel.querySelectorAll('.scp-state-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        panel.querySelectorAll('.scp-state-btn').forEach(b => b.classList.toggle('active', b === btn));
+        if (capPreviewEl) capPreviewEl.dataset.previewState = btn.dataset.capPreview || 'expanded';
+      });
+    });
+
+    panel.querySelectorAll('.studio-cap-shape-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        panel.querySelectorAll('.studio-cap-shape-btn').forEach(b => b.classList.toggle('active', b === btn));
+        commitCapsulePatch({ capsuleShape: btn.dataset.capShape || 'drop' });
+      });
+    });
+
+    panel.querySelectorAll('.studio-cap-surface-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const surf = btn.dataset.capSurface || 'sync';
+        panel.querySelectorAll('.studio-cap-surface-btn').forEach(b => b.classList.toggle('active', b === btn));
+        panel.querySelector('#capsule-bg-upload-card')?.classList.toggle('hidden', surf !== 'custom');
+        commitCapsulePatch({ capsuleSurface: surf });
+      });
+    });
+
+    panel.querySelectorAll('.studio-cap-anchor-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        panel.querySelectorAll('.studio-cap-anchor-btn').forEach(b => b.classList.toggle('active', b === btn));
+        commitCapsulePatch({ capsuleAnchor: btn.dataset.capAnchor || 'top-center' });
+      });
+    });
+
+    const capIdleOpSlider = panel.querySelector('#theme-cap-idle-opacity-slider');
+    if (capIdleOpSlider) {
+      capIdleOpSlider.addEventListener('input', () => {
+        syncSliderFill(capIdleOpSlider);
+        const v = parseInt(capIdleOpSlider.value, 10) || 96;
+        const lbl = panel.querySelector('#cap-idle-opacity-val-text');
+        if (lbl) lbl.textContent = `${v}%`;
+        commitCapsulePatch({ capsuleIdleOpacity: v });
+      });
+    }
+
+    const bindCapToggle = (sel, key) => {
+      const el = panel.querySelector(sel);
+      if (el) {
+        el.addEventListener('change', () => commitCapsulePatch({ [key]: Boolean(el.checked) }));
+      }
+    };
+    bindCapToggle('#cap-locked-checkbox', 'capsuleLocked');
+    bindCapToggle('#cap-eco-checkbox', 'capsuleGamingEco');
+    bindCapToggle('#cap-peek-checkbox', 'capsulePeekOnTrack');
+    bindCapToggle('#cap-lyrics-checkbox', 'capsuleShowLyrics');
+    bindCapToggle('#cap-slim-checkbox', 'capsuleSlimIdle');
+
+    panel.querySelector('#capsule-bg-open-gallery-btn')?.addEventListener('click', () => {
+      window.GP?.BackgroundGallery?.open?.({ target: 'capsule' });
+    });
+    const capBgFileInput = panel.querySelector('#capsule-bg-file-input');
+    panel.querySelector('#capsule-bg-upload-btn')?.addEventListener('click', () => capBgFileInput?.click());
+    capBgFileInput?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        let finalRef = reader.result;
+        if (isElectron && window.electronAPI?.saveThemeBackground) {
+          try {
+            const saved = await window.electronAPI.saveThemeBackground({ name: `cap_${file.name}`, dataUrl: reader.result });
+            if (saved?.url) finalRef = saved.url;
+          } catch (_) {}
+        }
+        try { localStorage.setItem('gp_capsule_bg_image', finalRef); } catch (_) {}
+        window.GP?.Theme?.applyCapsuleBackgroundImage?.(finalRef);
+        const thumb = panel.querySelector('#studio-capsule-bg-thumb');
+        if (thumb) { thumb.classList.add('has-media'); thumb.style.backgroundImage = `url("${finalRef}")`; thumb.innerHTML = ''; }
+        const img = panel.querySelector('#scp-bg-img');
+        if (img) img.style.backgroundImage = `url("${finalRef}")`;
+        panel.querySelector('#capsule-bg-clear-btn')?.classList.remove('hidden');
+        commitCapsulePatch({ capsuleSurface: 'custom' });
+      };
+      reader.readAsDataURL(file);
+    });
+    panel.querySelector('#capsule-bg-clear-btn')?.addEventListener('click', () => {
+      try { localStorage.removeItem('gp_capsule_bg_image'); } catch (_) {}
+      window.GP?.Theme?.applyCapsuleBackgroundImage?.('');
+      const thumb = panel.querySelector('#studio-capsule-bg-thumb');
+      if (thumb) { thumb.classList.remove('has-media'); thumb.style.backgroundImage = ''; thumb.innerHTML = '<span>Нет фото</span>'; }
+      const img = panel.querySelector('#scp-bg-img');
+      if (img) img.style.backgroundImage = '';
+      panel.querySelector('#capsule-bg-clear-btn')?.classList.add('hidden');
+      commitCapsulePatch({ capsuleSurface: 'sync' });
+      panel.querySelectorAll('.studio-cap-surface-btn').forEach(b => b.classList.toggle('active', b.dataset.capSurface === 'sync'));
+      panel.querySelector('#capsule-bg-upload-card')?.classList.add('hidden');
+    });
+
+    // ── Desktop Essentials, Tray, Hotkeys, Audio Device & Sleep Timer ──
+    const pushDesktopPrefs = () => {
+      const prefs = {
+        minimizeToCapsule: typeof localStorage !== 'undefined' && localStorage.getItem('gp_minimize_to_capsule') === 'true',
+        closeToTray: typeof localStorage !== 'undefined' && localStorage.getItem('gp_close_to_tray') === 'true',
+        startWithWindows: typeof localStorage !== 'undefined' && localStorage.getItem('gp_start_with_windows') === 'true',
+        globalMediaKeys: typeof localStorage === 'undefined' || localStorage.getItem('gp_global_media_keys') !== 'false',
+        gamingHotkeys: typeof localStorage === 'undefined' || localStorage.getItem('gp_gaming_hotkeys') !== 'false'
+      };
+      if (isElectron && window.electronAPI?.updateDesktopPrefs) {
+        window.electronAPI.updateDesktopPrefs(prefs);
+      }
+    };
+    const bindPrefToggle = (sel, storageKey) => {
+      const el = panel.querySelector(sel);
+      if (el) {
+        el.addEventListener('change', () => {
+          try { localStorage.setItem(storageKey, String(el.checked)); } catch (_) {}
+          pushDesktopPrefs();
+        });
+      }
+    };
+    bindPrefToggle('#pref-minimize-capsule', 'gp_minimize_to_capsule');
+    bindPrefToggle('#pref-close-tray', 'gp_close_to_tray');
+    bindPrefToggle('#pref-start-windows', 'gp_start_with_windows');
+    bindPrefToggle('#pref-global-media', 'gp_global_media_keys');
+    bindPrefToggle('#pref-gaming-hotkeys', 'gp_gaming_hotkeys');
+
+    panel.querySelector('#settings-open-hotkeys-btn')?.addEventListener('click', () => {
+      window.GP?.Essentials?.openShortcutsModal?.();
+    });
+
+    const audioSelect = panel.querySelector('#settings-audio-device-select');
+    if (audioSelect && window.GP?.Essentials?.listAudioOutputs) {
+      const populateAudioOutputs = () => {
+        window.GP.Essentials.listAudioOutputs().then((devices) => {
+          if (!Array.isArray(devices) || !devices.length) return;
+          const savedSink = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_audio_sink_id')) || 'default';
+          audioSelect.innerHTML = devices.map((d) => `<option value="${escapeHTML(d.deviceId)}"${d.deviceId === savedSink ? ' selected' : ''}>${escapeHTML(d.label || 'Аудиоустройство')}</option>`).join('');
+        }).catch(() => {});
+      };
+      populateAudioOutputs();
+      audioSelect.addEventListener('change', () => {
+        window.GP?.Essentials?.setAudioOutputDevice?.(audioSelect.value);
+      });
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+        if (window._gpAudioDeviceChangeHandler && typeof navigator.mediaDevices.removeEventListener === 'function') {
+          navigator.mediaDevices.removeEventListener('devicechange', window._gpAudioDeviceChangeHandler);
+        }
+        window._gpAudioDeviceChangeHandler = populateAudioOutputs;
+        navigator.mediaDevices.addEventListener('devicechange', window._gpAudioDeviceChangeHandler);
+      }
+    }
+
+    const sleepStatusEl = panel.querySelector('#settings-sleep-status');
+    const syncSleepPillsUI = () => {
+      const st = window.GP?.Essentials?.getSleepTimerState?.() || { mode: 0, remainingSec: 0 };
+      if (sleepStatusEl) {
+        if (st.mode === 'track') sleepStatusEl.textContent = 'До конца трека';
+        else if (st.remainingSec > 0) {
+          const m = Math.ceil(st.remainingSec / 60);
+          sleepStatusEl.textContent = `Осталось ~${m} мин`;
+        } else {
+          sleepStatusEl.textContent = 'Выключен';
+        }
+      }
+      panel.querySelectorAll('.studio-sleep-pill').forEach((btn) => {
+        btn.classList.toggle('active', String(st.mode || 0) === btn.dataset.sleepMode);
+      });
+    };
+    syncSleepPillsUI();
+    panel.querySelectorAll('.studio-sleep-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const raw = btn.dataset.sleepMode;
+        const mode = raw === 'track' ? 'track' : (parseInt(raw, 10) || 0);
+        window.GP?.Essentials?.setSleepTimer?.(mode);
+        syncSleepPillsUI();
+      });
+    });
 
     // Privacy & Integrations
     const discordRpcCheckbox = panel.querySelector('#discord-rpc-checkbox');

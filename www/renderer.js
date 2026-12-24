@@ -1,5 +1,5 @@
 const isElectron = Boolean(window.electronAPI);
-const APP_VERSION = '1.24.1';
+const APP_VERSION = '1.25.0';
 window.APP_VERSION = APP_VERSION;
 if (typeof document !== 'undefined') {
   const syncVersionBadges = () => {
@@ -90,7 +90,77 @@ document.addEventListener('click', (event) => {
     const nextActive = document.body.classList.toggle('mini-player-active');
     document.documentElement.classList.toggle('mini-player-active', nextActive);
   }
+  if (!isElectron && action === 'toggleCapsule') {
+    const custom = window.GP?.Theme?.getStoredCustomTheme?.() || {};
+    const url = `capsule.html?shape=${encodeURIComponent(custom.capsuleShape || 'drop')}&anchor=${encodeURIComponent(custom.capsuleAnchor || 'top-center')}&surface=${encodeURIComponent(custom.capsuleSurface || 'sync')}&state=expanded`;
+    window.open?.(url, 'GlassPlayerCapsulePreview', 'width=480,height=240');
+  }
 });
+
+// Smooth DPI-safe JS window dragging (replaces -webkit-app-region: drag to prevent Win32 transparent DWM shake)
+(function initSmoothWindowDrag() {
+  if (!isElectron || !window.electronAPI?.startWindowDrag) return;
+  const IGNORE_SEL = 'button, .window-controls, .mini-window-controls, input, select, a, [data-electron-action]';
+
+  const attachDrag = (el, { allowDoubleClickMaximize = false } = {}) => {
+    if (!el || el.dataset.smoothDragBound === '1') return;
+    el.dataset.smoothDragBound = '1';
+    let dragging = false;
+    let activePointerId = null;
+    let rafId = 0;
+
+    const finishDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (activePointerId !== null) {
+        try { el.releasePointerCapture(activePointerId); } catch (_) {}
+        activePointerId = null;
+      }
+      window.electronAPI.endWindowDrag?.();
+    };
+
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest(IGNORE_SEL)) return;
+      dragging = true;
+      activePointerId = e.pointerId;
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      window.electronAPI.startWindowDrag();
+    });
+
+    el.addEventListener('pointermove', () => {
+      if (!dragging || rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        if (dragging) window.electronAPI.moveWindowDrag?.();
+      });
+    });
+
+    el.addEventListener('pointerup', finishDrag);
+    el.addEventListener('pointercancel', finishDrag);
+    window.addEventListener('blur', finishDrag);
+
+    if (allowDoubleClickMaximize) {
+      el.addEventListener('dblclick', (e) => {
+        if (e.target.closest(IGNORE_SEL)) return;
+        window.electronAPI.maximize?.();
+      });
+    }
+  };
+
+  const bindAll = () => {
+    attachDrag(document.querySelector('.titlebar'), { allowDoubleClickMaximize: true });
+    attachDrag(document.querySelector('.mini-player-titlebar'), { allowDoubleClickMaximize: false });
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindAll);
+  } else {
+    bindAll();
+  }
+})();
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((registrations) => {
@@ -1234,6 +1304,12 @@ if (savedMiniBgImage && window.GP?.Theme?.applyMiniBackgroundImage) {
   window.GP.Theme.applyMiniBackgroundImage(savedMiniBgImage);
 }
 
+// Apply Saved Capsule Background Image on Startup
+const savedCapsuleBgImage = localStorage.getItem('gp_capsule_bg_image');
+if (savedCapsuleBgImage && window.GP?.Theme?.applyCapsuleBackgroundImage) {
+  window.GP.Theme.applyCapsuleBackgroundImage(savedCapsuleBgImage);
+}
+
 // Apply Saved Volume on Startup
 const savedVolume = localStorage.getItem('gp_volume');
 if (savedVolume !== null) {
@@ -2144,3 +2220,217 @@ if (playerBarEl) {
 }
 
 // --- Track Share Links (Extracted to js/components/share.js) ---
+
+// ── Dynamic Capsule Sync, Gaming Eco Mode & Global Media Controls (v1.25.0) ──
+(function initCapsuleAndDesktopBridge() {
+  let _lastCapSyncAt = 0;
+
+  function collectCapsuleThemeTokens() {
+    const rootStyle = (typeof document !== 'undefined' && document.documentElement && typeof getComputedStyle === 'function')
+      ? getComputedStyle(document.documentElement)
+      : null;
+    const stored = (window.GP?.Theme?.getStoredCustomTheme && window.GP.Theme.getStoredCustomTheme()) || {};
+    const tone = (document.documentElement?.dataset?.themeTone === 'light') ? 'light' : 'dark';
+    const cssVar = (name, fb) => (rootStyle ? rootStyle.getPropertyValue(name).trim() : '') || fb;
+
+    return {
+      shape: stored.capsuleShape || 'drop',
+      anchor: stored.capsuleAnchor || 'top-center',
+      surface: stored.capsuleSurface || 'sync',
+      locked: stored.capsuleLocked !== false,
+      peekOnTrack: stored.capsulePeekOnTrack !== false,
+      showLyrics: stored.capsuleShowLyrics !== false,
+      slimIdle: Boolean(stored.capsuleSlimIdle),
+      gamingEco: stored.capsuleGamingEco !== false,
+      idleOpacity: stored.capsuleIdleOpacity ?? 96,
+      tone,
+      accent: cssVar('--accent-color', tone === 'light' ? '#2563eb' : '#ffffff'),
+      onAccent: cssVar('--on-accent', tone === 'light' ? '#ffffff' : '#0a0a0c'),
+      bg1: stored.playerBg || (tone === 'light' ? '#eef2fa' : '#141520'),
+      bg2: stored.bgColor2 || (tone === 'light' ? '#d7e0f0' : '#090a10'),
+      text: cssVar('--player-text-color', cssVar('--text-color', tone === 'light' ? '#141826' : '#f5f5f7')),
+      blur: stored.blur ?? 24,
+      bgImage: (typeof localStorage !== 'undefined' && localStorage.getItem('gp_capsule_bg_image')) || ''
+    };
+  }
+
+  function syncCapsuleTheme() {
+    if (!isElectron || !window.electronAPI?.syncCapsuleTheme) return;
+    try {
+      window.electronAPI.syncCapsuleTheme(collectCapsuleThemeTokens());
+    } catch (_) {}
+  }
+
+  function getActiveLyricLineText() {
+    try {
+      const snap = window.GP?.Lyrics?.getLyricsSnapshot?.();
+      if (!snap || snap.format !== 'lrc' || !Array.isArray(snap.lrcLines) || !snap.lrcLines.length) return '';
+      const idx = typeof snap.activeIndex === 'number' ? snap.activeIndex : -1;
+      if (idx >= 0 && snap.lrcLines[idx]) return String(snap.lrcLines[idx].text || '').trim();
+    } catch (_) {}
+    return '';
+  }
+
+  function syncCapsulePlaybackState(force = false) {
+    if (!isElectron || !window.electronAPI?.syncCapsuleState) return;
+    const now = Date.now();
+    if (!force && now - _lastCapSyncAt < 480) return;
+    _lastCapSyncAt = now;
+
+    const track = window.activePlayingTrack || (Array.isArray(window.playlist) ? window.playlist[window.currentTrackIndex] : null) || null;
+    const dur = (typeof window.currentTrackDuration === 'number' && window.currentTrackDuration > 0)
+      ? window.currentTrackDuration
+      : (audioPlayer && Number.isFinite(audioPlayer.duration) ? audioPlayer.duration : 0);
+    const cur = audioPlayer ? (Number(audioPlayer.currentTime) || 0) : 0;
+    const pct = dur > 0 ? Math.max(0, Math.min(100, (cur / dur) * 100)) : 0;
+    const liked = Boolean(track && window.likedTrackIds && typeof window.likedTrackIds.has === 'function' && window.likedTrackIds.has(track.id));
+    const coverRaw = track ? (typeof getOptimalCoverUrl === 'function' ? getOptimalCoverUrl(track.thumbnail, track.source) : (track.thumbnail || '')) : '';
+
+    try {
+      window.electronAPI.syncCapsuleState({
+        title: track ? (track.title || 'Unknown Track') : 'Ничего не играет',
+        artist: track ? (track.artist || 'Unknown Artist') : 'GlassPlayer',
+        isPlaying: Boolean(audioPlayer && !audioPlayer.paused),
+        progress: pct,
+        currentTime: cur,
+        duration: dur,
+        liked,
+        shuffle: Boolean(window.GP?.Player?.getIsShuffle?.() ?? window.isShuffle),
+        repeatMode: window.GP?.Player?.getRepeatMode?.() || (window.isRepeat ? 'one' : 'off'),
+        volume: Math.round(((audioPlayer ? audioPlayer.volume : 0.8) || 0) * 100),
+        coverUrl: coverRaw,
+        lyricLine: getActiveLyricLineText()
+      });
+    } catch (_) {}
+  }
+
+  window.syncCapsuleTheme = syncCapsuleTheme;
+  window.syncCapsulePlaybackState = syncCapsulePlaybackState;
+
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('gp:theme-applied', () => syncCapsuleTheme());
+    window.addEventListener('gp:background-changed', (e) => {
+      if (e?.detail?.target === 'capsule') syncCapsuleTheme();
+    });
+    window.addEventListener('gp:track-changed', () => syncCapsulePlaybackState(true));
+    window.addEventListener('gp:repeat-changed', () => syncCapsulePlaybackState(true));
+    window.addEventListener('gp:queue-changed', () => syncCapsulePlaybackState(true));
+  }
+
+  if (audioPlayer) {
+    audioPlayer.addEventListener('play', () => syncCapsulePlaybackState(true));
+    audioPlayer.addEventListener('pause', () => syncCapsulePlaybackState(true));
+    audioPlayer.addEventListener('seeked', () => syncCapsulePlaybackState(true));
+    audioPlayer.addEventListener('volumechange', () => syncCapsulePlaybackState(true));
+    audioPlayer.addEventListener('timeupdate', () => syncCapsulePlaybackState(false));
+  }
+
+  function handlePlaybackCommand(type, payload = {}) {
+    if (type === 'play-pause') {
+      if (typeof togglePlay === 'function') togglePlay();
+      else window.GP?.Player?.togglePlay?.();
+    } else if (type === 'stop') {
+      if (audioPlayer && !audioPlayer.paused) audioPlayer.pause();
+      if (typeof setPlayState === 'function') setPlayState(false);
+    } else if (type === 'next') {
+      if (typeof playNext === 'function') playNext();
+      else window.GP?.Player?.playNext?.();
+    } else if (type === 'prev') {
+      if (typeof playPrev === 'function') playPrev();
+      else window.GP?.Player?.playPrev?.();
+    } else if (type === 'seek-percent') {
+      if (typeof seekToPercent === 'function') seekToPercent(payload.percent);
+      else window.GP?.Player?.seekToPercent?.(payload.percent);
+    } else if (type === 'toggle-shuffle') {
+      if (typeof toggleShuffle === 'function') toggleShuffle();
+      else window.GP?.Player?.toggleShuffle?.();
+      syncCapsulePlaybackState(true);
+    } else if (type === 'toggle-repeat') {
+      if (typeof toggleRepeat === 'function') toggleRepeat();
+      else window.GP?.Player?.toggleRepeat?.();
+      syncCapsulePlaybackState(true);
+    } else if (type === 'toggle-like') {
+      const track = window.activePlayingTrack || (Array.isArray(window.playlist) ? window.playlist[window.currentTrackIndex] : null);
+      if (track && typeof window.toggleLike === 'function') {
+        window.toggleLike(null, track);
+      } else if (track && window.GP?.Views?.Library?.toggleLike) {
+        window.GP.Views.Library.toggleLike(null, track);
+      }
+      setTimeout(() => syncCapsulePlaybackState(true), 80);
+    } else if (type === 'volume-delta') {
+      const delta = (Number(payload.delta) || 0) / 100;
+      if (audioPlayer) {
+        const nextVol = Math.max(0, Math.min(1, (audioPlayer.volume || 0) + delta));
+        audioPlayer.volume = nextVol;
+        if (volumeSlider) {
+          volumeSlider.value = String(Math.round(nextVol * 100));
+          volumeSlider.style?.setProperty?.('--range-progress', `${volumeSlider.value}%`);
+        }
+        try { localStorage.setItem('gp_volume', String(nextVol)); } catch (_) {}
+      }
+      syncCapsulePlaybackState(true);
+    }
+  }
+
+  if (isElectron && window.electronAPI) {
+    window.electronAPI.onCapsuleAction?.((payload) => {
+      if (payload && payload.type) handlePlaybackCommand(payload.type, payload);
+    });
+
+    window.electronAPI.onGlobalMediaAction?.((action) => {
+      handlePlaybackCommand(action);
+    });
+
+    window.electronAPI.onWindowModeChanged?.((payload) => {
+      const ecoOn = Boolean(payload && payload.mode === 'capsule' && payload.gamingEco);
+      document.body.classList.toggle('gp-gaming-eco', ecoOn);
+      const bgVideo = document.getElementById('bg-video-element');
+      if (ecoOn) {
+        if (bgVideo) { try { bgVideo.pause(); } catch (_) {} }
+        try { window.GP?.Ambient?.stopAmbient?.(); } catch (_) {}
+        try { window.GP?.Visualizer?.stopVisualizer?.(); } catch (_) {}
+        try { window.GP?.ExpandedPlayer?.stopWaveCanvas?.(); } catch (_) {}
+      } else {
+        if (bgVideo && !bgVideo.classList.contains('hidden') && bgVideo.src) {
+          bgVideo.play().catch(() => {});
+        }
+        if (!document.hidden && audioPlayer && !audioPlayer.paused) {
+          try { window.GP?.Visualizer?.startVisualizer?.(); } catch (_) {}
+        }
+      }
+    });
+
+    window.electronAPI.onCapsulePrefsUpdated?.((patch) => {
+      if (!patch || typeof patch !== 'object') return;
+      if (patch.anchor || typeof patch.locked === 'boolean') {
+        const stored = window.GP?.Theme?.getStoredCustomTheme?.() || {};
+        const next = { ...stored };
+        if (patch.anchor) next.capsuleAnchor = patch.anchor;
+        if (typeof patch.locked === 'boolean') next.capsuleLocked = patch.locked;
+        window.GP?.Theme?.commitCustomTheme?.(next, { persist: true });
+      }
+      if (typeof patch.ghost === 'boolean' && typeof showToastNotification === 'function') {
+        showToastNotification(
+          patch.ghost ? 'Ghost Mode включён — клики проходят сквозь капсулу' : 'Ghost Mode выключён',
+          'info',
+          'Динамическая капсула'
+        );
+      }
+    });
+
+    // Push initial desktop preferences & capsule theme on startup
+    try {
+      window.electronAPI.updateDesktopPrefs?.({
+        minimizeToCapsule: localStorage.getItem('gp_minimize_to_capsule') === 'true',
+        closeToTray: localStorage.getItem('gp_close_to_tray') === 'true',
+        startWithWindows: localStorage.getItem('gp_start_with_windows') === 'true',
+        globalMediaKeys: localStorage.getItem('gp_global_media_keys') !== 'false',
+        gamingHotkeys: localStorage.getItem('gp_gaming_hotkeys') !== 'false'
+      });
+    } catch (_) {}
+    setTimeout(() => {
+      syncCapsuleTheme();
+      syncCapsulePlaybackState(true);
+    }, 350);
+  }
+})();

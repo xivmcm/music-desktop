@@ -338,8 +338,13 @@
 
     const shuffleBtn = document.getElementById('expanded-shuffle-btn');
     const repeatBtn = document.getElementById('expanded-repeat-btn');
+    const repeatModeVal = GP.Player?.getRepeatMode?.() || (GP.Player?.getIsRepeat?.() ? 'one' : 'off');
     if (shuffleBtn) shuffleBtn.classList.toggle('active', Boolean(GP.Player?.getIsShuffle?.()));
-    if (repeatBtn) repeatBtn.classList.toggle('active', Boolean(GP.Player?.getIsRepeat?.()));
+    if (repeatBtn) {
+      repeatBtn.classList.toggle('active', repeatModeVal !== 'off');
+      if (repeatBtn.dataset) repeatBtn.dataset.repeatMode = repeatModeVal;
+      repeatBtn.title = repeatModeVal === 'one' ? 'Повтор трека' : (repeatModeVal === 'all' ? 'Повтор очереди' : 'Повтор выключен');
+    }
 
     // Show track duration metadata immediately before audio metadata finishes buffering
     const totEl = document.getElementById('expanded-total-time');
@@ -461,7 +466,7 @@
       }
       const nextSlice = idx >= 0 ? pl.slice(idx + 1, idx + 41) : pl.slice(0, 40);
       if (nextSlice.length > 0) {
-        html += `<div class="expanded-section-label" style="margin-top:6px;">Далее в очереди (${pl.length - Math.max(0, idx + 1)})</div>`;
+        html += `<div class="expanded-section-label expanded-queue-head-row" style="margin-top:6px;"><span>Далее в очереди (${pl.length - Math.max(0, idx + 1)})</span><button type="button" class="expanded-clear-queue-btn" id="expanded-clear-queue-btn">Очистить</button></div>`;
         nextSlice.forEach((track, rel) => {
           const absIdx = (idx >= 0 ? idx + 1 : 0) + rel;
           html += renderQueueRow(track, { indexInPlaylist: absIdx });
@@ -475,6 +480,10 @@
         `;
       }
       listEl.innerHTML = html;
+      listEl.querySelector('#expanded-clear-queue-btn')?.addEventListener('click', () => {
+        GP.Player?.clearUpcomingQueue?.();
+        renderSidePanel();
+      });
       listEl.querySelector('#expanded-continue-wave-cta')?.addEventListener('click', () => {
         switchMode('wave');
         GP.Wave?.startWave?.({ openOverlay: false, seedTrack: cur || null });
@@ -1324,7 +1333,8 @@
     removeTrackFromQueue,
     insertTrackNext,
     renderSidePanel,
-    refreshThemeCache
+    refreshThemeCache,
+    stopWaveCanvas
   };
 
 })(typeof window !== 'undefined' ? window : global);

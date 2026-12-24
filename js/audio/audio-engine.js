@@ -316,7 +316,19 @@
           console.warn('[Audio Engine] Web Audio API is not supported in this environment');
           return null;
         }
-        audioCtx = new AudioCtxClass();
+        const savedSink = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_audio_sink_id')) || '';
+        if (savedSink && savedSink !== 'default') {
+          try {
+            audioCtx = new AudioCtxClass({ sinkId: savedSink });
+          } catch (_) {
+            audioCtx = new AudioCtxClass();
+          }
+        } else {
+          audioCtx = new AudioCtxClass();
+        }
+        if (savedSink && savedSink !== 'default' && typeof audioCtx.setSinkId === 'function') {
+          audioCtx.setSinkId(savedSink).catch(() => {});
+        }
       }
 
       if (!isSourceConnected) {
@@ -936,6 +948,25 @@
     };
   }
 
+  async function setAudioContextSinkId(deviceId) {
+    if (!audioCtx || typeof audioCtx.setSinkId !== 'function') return false;
+    const raw = String(deviceId || '').trim();
+    const isDefault = !raw || raw === 'default';
+    try {
+      await audioCtx.setSinkId(isDefault ? '' : raw);
+      return true;
+    } catch (firstErr) {
+      if (isDefault) {
+        try {
+          await audioCtx.setSinkId('default');
+          return true;
+        } catch (_) {}
+      }
+      console.warn('[Audio Engine] AudioContext setSinkId failed:', firstErr?.message);
+      return false;
+    }
+  }
+
   const Audio = {
     EQ_BANDS,
     STUDIO_PRESETS,
@@ -957,6 +988,7 @@
     getActiveEffectsSummary,
     renderTrackWithEffects,
     encodeAudioBufferToWav,
+    setAudioContextSinkId,
     getAudioContext: () => audioCtx,
     getAnalyser: () => analyser,
     getDataArray: () => dataArray,

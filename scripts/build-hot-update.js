@@ -34,6 +34,8 @@ function addDir(dirRel) {
   'package.json',
   'main.js',
   'preload.js',
+  'capsule-preload.js',
+  'capsule.html',
   'index.html',
   'renderer.js',
   'style.css',

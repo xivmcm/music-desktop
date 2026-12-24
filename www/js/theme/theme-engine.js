@@ -50,7 +50,16 @@
     miniBgOpacity: 85,
     miniBgPosX: 50,
     miniBgPosY: 50,
-    miniBgZoom: 100
+    miniBgZoom: 100,
+    capsuleShape: 'drop',
+    capsuleAnchor: 'top-center',
+    capsuleSurface: 'sync',
+    capsuleLocked: true,
+    capsulePeekOnTrack: true,
+    capsuleShowLyrics: true,
+    capsuleSlimIdle: false,
+    capsuleGamingEco: true,
+    capsuleIdleOpacity: 96
   });
 
   const STUDIO_PALETTE_PRESETS = Object.freeze([
@@ -256,6 +265,9 @@
   const CUSTOM_THEME_HEADER_STYLES = new Set(['glass', 'blend', 'solid']);
   const CUSTOM_THEME_BG_EFFECTS = new Set(['none', 'aurora', 'liquid', 'particles', 'static']);
   const CUSTOM_THEME_MINI_BG_MODES = new Set(['sync', 'custom', 'cover', 'solid']);
+  const CUSTOM_THEME_CAPSULE_SHAPES = new Set(['drop', 'pill']);
+  const CUSTOM_THEME_CAPSULE_ANCHORS = new Set(['top-center', 'top-left', 'top-right', 'bottom-center']);
+  const CUSTOM_THEME_CAPSULE_SURFACES = new Set(['sync', 'cover', 'oled', 'glass', 'custom']);
 
   let customThemeRecoveryNotified = false;
   let activeAccentOverride = null;
@@ -423,7 +435,16 @@
       miniBgOpacity: Math.round(_clamp(source.miniBgOpacity, DEFAULT_CUSTOM_THEME.miniBgOpacity, 0, 100)),
       miniBgPosX: Math.round(_clamp(source.miniBgPosX, DEFAULT_CUSTOM_THEME.miniBgPosX, 0, 100)),
       miniBgPosY: Math.round(_clamp(source.miniBgPosY, DEFAULT_CUSTOM_THEME.miniBgPosY, 0, 100)),
-      miniBgZoom: Math.round(_clamp(source.miniBgZoom, DEFAULT_CUSTOM_THEME.miniBgZoom, 100, 250))
+      miniBgZoom: Math.round(_clamp(source.miniBgZoom, DEFAULT_CUSTOM_THEME.miniBgZoom, 100, 250)),
+      capsuleShape: CUSTOM_THEME_CAPSULE_SHAPES.has(source.capsuleShape) ? source.capsuleShape : DEFAULT_CUSTOM_THEME.capsuleShape,
+      capsuleAnchor: CUSTOM_THEME_CAPSULE_ANCHORS.has(source.capsuleAnchor) ? source.capsuleAnchor : DEFAULT_CUSTOM_THEME.capsuleAnchor,
+      capsuleSurface: CUSTOM_THEME_CAPSULE_SURFACES.has(source.capsuleSurface) ? source.capsuleSurface : DEFAULT_CUSTOM_THEME.capsuleSurface,
+      capsuleLocked: source.capsuleLocked !== undefined ? Boolean(source.capsuleLocked) : DEFAULT_CUSTOM_THEME.capsuleLocked,
+      capsulePeekOnTrack: source.capsulePeekOnTrack !== undefined ? Boolean(source.capsulePeekOnTrack) : DEFAULT_CUSTOM_THEME.capsulePeekOnTrack,
+      capsuleShowLyrics: source.capsuleShowLyrics !== undefined ? Boolean(source.capsuleShowLyrics) : DEFAULT_CUSTOM_THEME.capsuleShowLyrics,
+      capsuleSlimIdle: source.capsuleSlimIdle !== undefined ? Boolean(source.capsuleSlimIdle) : DEFAULT_CUSTOM_THEME.capsuleSlimIdle,
+      capsuleGamingEco: source.capsuleGamingEco !== undefined ? Boolean(source.capsuleGamingEco) : DEFAULT_CUSTOM_THEME.capsuleGamingEco,
+      capsuleIdleOpacity: Math.round(_clamp(source.capsuleIdleOpacity, DEFAULT_CUSTOM_THEME.capsuleIdleOpacity, 55, 100))
     };
   }
 
@@ -684,6 +705,16 @@
       return;
     }
     root.style.setProperty('--mini-bg-image', `url("${mediaRef}")`);
+  }
+
+  function applyCapsuleBackgroundImage(mediaRef) {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    if (!mediaRef) {
+      root.style.setProperty('--capsule-bg-image', 'none');
+      return;
+    }
+    root.style.setProperty('--capsule-bg-image', `url("${mediaRef}")`);
   }
 
   function applyBackgroundImage(mediaRef, isVideoFlag) {
@@ -1295,6 +1326,7 @@
     applyCustomTheme,
     applyBackgroundImage,
     applyMiniBackgroundImage,
+    applyCapsuleBackgroundImage,
     loadGoogleFont,
     clearCustomThemeProperties,
     pauseBackgroundMedia,
@@ -1326,6 +1358,7 @@
   window.applyCustomTheme = applyCustomTheme;
   window.applyBackgroundImage = applyBackgroundImage;
   window.applyMiniBackgroundImage = applyMiniBackgroundImage;
+  window.applyCapsuleBackgroundImage = applyCapsuleBackgroundImage;
   window.loadGoogleFont = loadGoogleFont;
   window.clearCustomThemeProperties = clearCustomThemeProperties;
   window.pauseBackgroundMedia = pauseBackgroundMedia;

@@ -1,5 +1,5 @@
 const DISCORD_CLIENT_ID = "1525029080615882772";
-const { app, BrowserWindow, ipcMain, session, net: electronNet, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, session, net: electronNet, screen, Tray, Menu, nativeImage, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -39,6 +39,12 @@ if (!global.__GP_HOT_BOOTSTRAPPED) {
         if (!Module.globalPaths.includes(asarNodeModules)) {
           Module.globalPaths.push(asarNodeModules);
         }
+        const sep = process.platform === 'win32' ? ';' : ':';
+        const curNodePath = process.env.NODE_PATH || '';
+        if (!curNodePath.split(sep).includes(asarNodeModules)) {
+          process.env.NODE_PATH = curNodePath ? `${asarNodeModules}${sep}${curNodePath}` : asarNodeModules;
+          if (typeof Module._initPaths === 'function') Module._initPaths();
+        }
         console.log(`[HotUpdate] Bootstrapping v${hotPkg.version} from ${hotDir}`);
         require(hotMainPath);
         return;
@@ -47,11 +53,36 @@ if (!global.__GP_HOT_BOOTSTRAPPED) {
       }
     }
   } catch (bootErr) {
+    global.__GP_HOT_BOOTSTRAPPED = null;
+    global.__GP_HOT_DIR = null;
     console.error('[HotUpdate] Bootstrap error, falling back to built-in app.asar:', bootErr);
   }
 }
 
-const DiscordRPC = require('discord-rpc');
+function safeRequireFromAsar(moduleName) {
+  try { return require(moduleName); } catch (_) {}
+  try {
+    if (require.main && typeof require.main.require === 'function') {
+      return require.main.require(moduleName);
+    }
+  } catch (_) {}
+  try {
+    const Module = require('module');
+    const candidates = [
+      require.main && require.main.filename,
+      process.resourcesPath ? path.join(process.resourcesPath, 'app.asar', 'package.json') : null,
+      path.join(__dirname, 'package.json')
+    ].filter(Boolean);
+    for (const anchor of candidates) {
+      try {
+        return Module.createRequire(anchor)(moduleName);
+      } catch (_) {}
+    }
+  } catch (_) {}
+  return null;
+}
+
+const DiscordRPC = safeRequireFromAsar('discord-rpc');
 
 // Set Windows AppUserModelId so taskbar & notifications group properly as GlassPlayer
 if (process.platform === 'win32') {
@@ -156,6 +187,10 @@ ipcMain.handle('consume-pending-share-link', () => {
 });
 
 function initDiscordRPC() {
+  if (!DiscordRPC) {
+    console.warn('[Discord RPC] Module unavailable in current runtime, skipping.');
+    return;
+  }
   const isValidId = DISCORD_CLIENT_ID && /^\d+$/.test(DISCORD_CLIENT_ID) && DISCORD_CLIENT_ID !== "ЗАМЕНИ_МЕНЯ";
   if (!isValidId) {
     console.log('[Discord RPC] Client ID is invalid or not configured ("ЗАМЕНИ_МЕНЯ"). Skipping Rich Presence initialization.');
@@ -348,8 +383,145 @@ const BG_RU_TO_EN = Object.freeze({
   'фиолетовый': 'purple',
   'красный': 'red',
   'синий': 'blue',
-  'розовый': 'pink'
+  'розовый': 'pink',
+  'зеленый': 'green',
+  'зелёный': 'green',
+  'белый': 'white',
+  'золотой': 'gold',
+  'грустный': 'sad',
+  'дождливый': 'rainy',
+  'готический': 'gothic',
+  'готика': 'gothic',
+  'замок': 'castle',
+  'туман': 'fog',
+  'ретровейв': 'retrowave',
+  'синтвейв': 'synthwave',
+  'дрифт': 'drift',
+  'порше': 'porsche',
+  'мерседес': 'mercedes',
+  'ауди': 'audi',
+  'япония': 'japan',
+  'улица': 'street',
+  'окно': 'window',
+  'поезд': 'train',
+  'комната': 'room',
+  'вечер': 'evening',
+  'ведьмак': 'witcher',
+  'бэтмен': 'batman',
+  'джокер': 'joker',
+  'веном': 'venom',
+  'канеки': 'kaneki',
+  'макима': 'makima',
+  'сукуна': 'sukuna',
+  'итачи': 'itachi',
+  'мадара': 'madara',
+  'сатору': 'satoru',
+  'аска': 'asuka',
+  'хонкай': 'honkai',
+  'валорант': 'valorant',
+  'дота': 'dota',
+  'джоджо': 'jojo',
+  'ванпис': 'one piece',
+  'блич': 'bleach',
+  'тетрадь': 'death note',
+  'смерти': 'death',
+  'меч': 'sword',
+  'катана': 'katana',
+  'маска': 'mask',
+  'череп': 'skull',
+  'ангел': 'angel',
+  'демон': 'demon',
+  'кофе': 'coffee',
+  'музыка': 'music',
+  'наушники': 'headphones',
+  'виниловый': 'vinyl',
+  'винил': 'vinyl',
+  'кассета': 'cassette',
+  'галактика': 'galaxy',
+  'планета': 'planet',
+  'молния': 'lightning',
+  'дождик': 'rain',
+  'тучи': 'clouds',
+  'осень': 'autumn',
+  'весна': 'spring',
+  'лето': 'summer',
+  'пляж': 'beach',
+  'картина': 'painting',
+  'арт': 'art',
+  'иллюстрация': 'illustration',
+  'парень': 'boy',
+  'глаза': 'eyes',
+  'роза': 'rose',
+  'кровь': 'crimson',
+  'пустыня': 'desert',
+  'водопад': 'waterfall',
+  'пещера': 'cave',
+  'маяк': 'lighthouse',
+  'мост': 'bridge',
+  'крыша': 'rooftop',
+  'лифт': 'elevator',
+  'метро': 'subway',
+  'самолет': 'airplane',
+  'самолёт': 'airplane',
+  'ракета': 'rocket',
+  'робот': 'robot',
+  'меха': 'mecha',
+  'рыцарь': 'knight',
+  'хакер': 'hacker',
+  'код': 'matrix code'
 });
+
+const BG_RU_PHRASES = Object.freeze([
+  ['человек паук', 'spider-man'],
+  ['человек-паук', 'spider-man'],
+  ['токийский гуль', 'tokyo ghoul'],
+  ['годжо сатору', 'gojo satoru'],
+  ['клинок рассекающий демонов', 'demon slayer'],
+  ['магическая битва', 'jujutsu kaisen'],
+  ['атака титанов', 'attack on titan'],
+  ['человек бензопила', 'chainsaw man'],
+  ['наруто шипуден', 'naruto shippuden'],
+  ['призрак в доспехах', 'ghost in the shell'],
+  ['темный рыцарь', 'dark knight batman'],
+  ['тёмный рыцарь', 'dark knight batman'],
+  ['красная луна', 'red moon'],
+  ['аянами рей', 'rei ayanami'],
+  ['кибер панк', 'cyberpunk'],
+  ['геншин импакт', 'genshin impact'],
+  ['контр страйк', 'counter strike'],
+  ['тетрадь смерти', 'death note'],
+  ['ван пис', 'one piece'],
+  ['звездные войны', 'star wars'],
+  ['звёздные войны', 'star wars'],
+  ['бегущий по лезвию', 'blade runner'],
+  ['унесенные призраками', 'spirited away'],
+  ['унесённые призраками', 'spirited away'],
+  ['ходячий замок', 'howls moving castle'],
+  ['твое имя', 'your name anime'],
+  ['твоё имя', 'your name anime'],
+  ['ночной город', 'night city'],
+  ['ночной дождь', 'night rain'],
+  ['аниме девушка', 'anime girl'],
+  ['аниме пейзаж', 'anime landscape'],
+  ['темная эстетика', 'dark aesthetic'],
+  ['тёмная эстетика', 'dark aesthetic'],
+  ['черно белый', 'black and white'],
+  ['чёрно белый', 'black and white'],
+  ['черно-белый', 'black and white'],
+  ['чёрно-белый', 'black and white'],
+  ['северное сияние', 'aurora borealis'],
+  ['звездное небо', 'starry night sky'],
+  ['звёздное небо', 'starry night sky'],
+  ['пиксель арт', 'pixel art'],
+  ['железный человек', 'iron man'],
+  ['черная дыра', 'black hole'],
+  ['чёрная дыра', 'black hole'],
+  ['солнечный закат', 'sunset sky']
+]);
+
+const _bgTranslateCache = new Map(); // normalizedRu -> { at, en }
+const BG_TRANSLATE_TTL_MS = 24 * 60 * 60 * 1000;
+const BG_TRANSLATE_MAX_ENTRIES = 500;
 
 const BG_SFW_TITLE_DENY_RE = /\b(nsfw|hentai|nude|naked|ecchi|bikini|swimsuit|lingerie|underwear|panties|cleavage|boobs|breasts|ass|butt|pantyhose|erotic|sexy|porn|xxx|эччи|хентай|обнажен|эротик|сексуальн|бель[её]|купальник)\b/i;
 const _booruTagCache = new Map(); // word -> { at, tag }
@@ -364,26 +536,89 @@ const BG_SFW_DENYLIST = new Set([
 ]);
 
 const BG_CATEGORY_PRESETS = Object.freeze({
-  trending: { goodfon: 'эстетика неон ночь', konachan: 'scenic', yandere: 'landscape', moewalls: 'aesthetic', giphy: 'aesthetic anime night', wallpapers: 'dark-aesthetic', sakuga: 'effects' },
-  anime: { goodfon: 'аниме пейзаж', konachan: 'scenic no_humans', yandere: 'landscape', moewalls: 'anime', giphy: 'anime scenery aesthetic', wallpapers: 'anime-landscape', sakuga: 'background_animation' },
-  cyberpunk: { goodfon: 'киберпанк город неон', konachan: 'cyberpunk_2077', yandere: 'cyberpunk', moewalls: 'cyberpunk', giphy: 'cyberpunk neon city', wallpapers: 'cyberpunk', sakuga: 'cyberpunk' },
-  dark: { goodfon: 'темный минимализм ночь', konachan: 'night dark stars', yandere: 'dark', moewalls: 'dark', giphy: 'dark aesthetic loop', wallpapers: 'dark-minimalist', sakuga: 'smoke' },
-  lofi: { goodfon: 'дождь окно ночь', konachan: 'rain window night', yandere: 'rain', moewalls: 'lofi', giphy: 'lofi rain aesthetic', wallpapers: 'lofi', sakuga: 'rain' },
-  neon: { goodfon: 'неон космос synthwave', konachan: 'cityscape night lights', yandere: 'night', moewalls: 'neon', giphy: 'neon synthwave loop', wallpapers: 'neon', sakuga: 'lightning' },
-  nature: { goodfon: 'сакура природа закат', konachan: 'cherry_blossoms sky clouds', yandere: 'cherry_blossoms', moewalls: 'nature', giphy: 'cherry blossom anime rain', wallpapers: 'cherry-blossom', sakuga: 'water' },
-  minimal: { goodfon: 'минимализм 3d абстракция', konachan: 'minimal sky clouds', yandere: 'sky', moewalls: 'minimal', giphy: 'minimal abstract loop', wallpapers: 'minimalist-abstract', sakuga: 'liquid' },
-  pixel: { goodfon: 'пиксель арт', konachan: 'sunset landscape', yandere: 'sunset', moewalls: 'pixel', giphy: 'pixel art night aesthetic', wallpapers: 'pixel-art', sakuga: 'fire' }
+  trending: { goodfon: 'эстетика неон ночь', fonwall: 'эстетика неон', konachan: 'scenic', yandere: 'landscape', moewalls: 'aesthetic', giphy: 'aesthetic anime night', wallpapers: 'dark-aesthetic', sakuga: 'effects' },
+  anime: { goodfon: 'аниме пейзаж', fonwall: 'аниме пейзаж', konachan: 'scenic no_humans', yandere: 'landscape', moewalls: 'anime', giphy: 'anime scenery aesthetic', wallpapers: 'anime-landscape', sakuga: 'background_animation' },
+  cyberpunk: { goodfon: 'киберпанк город неон', fonwall: 'киберпанк неон', konachan: 'cyberpunk_2077', yandere: 'cyberpunk', moewalls: 'cyberpunk', giphy: 'cyberpunk neon city', wallpapers: 'cyberpunk', sakuga: 'cyberpunk' },
+  dark: { goodfon: 'темный минимализм ночь', fonwall: 'темная эстетика', konachan: 'night dark stars', yandere: 'dark', moewalls: 'dark', giphy: 'dark aesthetic loop', wallpapers: 'dark-minimalist', sakuga: 'smoke' },
+  lofi: { goodfon: 'дождь окно ночь', fonwall: 'дождь ночь', konachan: 'rain window night', yandere: 'rain', moewalls: 'lofi', giphy: 'lofi rain aesthetic', wallpapers: 'lofi', sakuga: 'rain' },
+  neon: { goodfon: 'неон космос synthwave', fonwall: 'неон космос', konachan: 'cityscape night lights', yandere: 'night', moewalls: 'neon', giphy: 'neon synthwave loop', wallpapers: 'neon', sakuga: 'lightning' },
+  nature: { goodfon: 'сакура природа закат', fonwall: 'сакура природа', konachan: 'cherry_blossoms sky clouds', yandere: 'cherry_blossoms', moewalls: 'nature', giphy: 'cherry blossom anime rain', wallpapers: 'cherry-blossom', sakuga: 'water' },
+  minimal: { goodfon: 'минимализм 3d абстракция', fonwall: 'минимализм абстракция', konachan: 'minimal sky clouds', yandere: 'sky', moewalls: 'minimal', giphy: 'minimal abstract loop', wallpapers: 'minimalist-abstract', sakuga: 'liquid' },
+  pixel: { goodfon: 'пиксель арт', fonwall: 'пиксель арт', konachan: 'sunset landscape', yandere: 'sunset', moewalls: 'pixel', giphy: 'pixel art night aesthetic', wallpapers: 'pixel-art', sakuga: 'fire' }
 });
 
 function translateBgQuery(rawQuery) {
-  const cleaned = String(rawQuery || '').trim().toLowerCase();
+  let cleaned = String(rawQuery || '').trim().toLowerCase();
   if (!cleaned) return '';
+  for (const [phrase, en] of BG_RU_PHRASES) {
+    if (cleaned.includes(phrase)) {
+      cleaned = cleaned.split(phrase).join(` ${en} `);
+    }
+  }
   return cleaned
     .split(/\s+/)
     .map((word) => BG_RU_TO_EN[word.replace(/[^a-zа-яё0-9_-]/gi, '')] || word)
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function setBgTranslateCache(key, en) {
+  if (!key || !en) return;
+  if (_bgTranslateCache.size >= BG_TRANSLATE_MAX_ENTRIES) {
+    const oldestKey = _bgTranslateCache.keys().next().value;
+    if (oldestKey) _bgTranslateCache.delete(oldestKey);
+  }
+  _bgTranslateCache.set(key, { at: Date.now(), en });
+}
+
+async function translateBgQuerySmart(rawQuery) {
+  const raw = String(rawQuery || '').trim();
+  if (!raw) return { en: '', wasTranslated: false };
+  const hasCyrillic = /[а-яё]/i.test(raw);
+  const localMapped = translateBgQuery(raw);
+  if (!hasCyrillic) {
+    return { en: raw, wasTranslated: false };
+  }
+  if (!/[а-яё]/i.test(localMapped)) {
+    return { en: localMapped, wasTranslated: localMapped.toLowerCase() !== raw.toLowerCase() };
+  }
+
+  const cacheKey = raw.toLowerCase();
+  const cached = _bgTranslateCache.get(cacheKey);
+  if (cached && (Date.now() - cached.at) < BG_TRANSLATE_TTL_MS) {
+    return { en: cached.en, wasTranslated: true };
+  }
+
+  // Primary online translator: Google Translate GTX (verified fast HTTP 200)
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&tl=en&dt=t&q=${encodeURIComponent(raw)}`;
+    const text = await fetchExternalText(url, { 'Accept': 'application/json' }, 2800);
+    const json = JSON.parse(text);
+    const translated = Array.isArray(json?.[0])
+      ? json[0].map((part) => (Array.isArray(part) ? part[0] : '')).join('').trim()
+      : '';
+    if (translated && !/[а-яё]/i.test(translated)) {
+      const cleaned = translated.toLowerCase().replace(/[.!?,;:"'()]+$/g, '').trim();
+      setBgTranslateCache(cacheKey, cleaned);
+      return { en: cleaned, wasTranslated: true };
+    }
+  } catch (_) {}
+
+  // Fallback online translator: MyMemory
+  try {
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(raw)}&langpair=ru|en`;
+    const text = await fetchExternalText(url, { 'Accept': 'application/json' }, 2800);
+    const json = JSON.parse(text);
+    const translated = String(json?.responseData?.translatedText || '').trim();
+    if (translated && !/[а-яё]/i.test(translated) && !/MYMEMORY WARNING/i.test(translated)) {
+      const cleaned = translated.toLowerCase().replace(/[.!?,;:"'()]+$/g, '').trim();
+      setBgTranslateCache(cacheKey, cleaned);
+      return { en: cleaned, wasTranslated: true };
+    }
+  } catch (_) {}
+
+  return { en: localMapped, wasTranslated: localMapped.toLowerCase() !== raw.toLowerCase() };
 }
 
 function isSafeBooruTags(tagsStr) {
@@ -457,43 +692,141 @@ function pickMediaExtension(url, contentType = '', fallback = '.jpg') {
   return fallback;
 }
 
-async function fetchGiphyBgItems(query, page = 1, limit = 16) {
-  const offset = Math.max(0, (page - 1) * limit);
-  const url = `https://giphy.com/api/v1/proxy-gif/search/?q=${encodeURIComponent(query)}&limit=${limit}&offset=${offset}&rating=pg`;
-  const text = await fetchExternalText(url, { 'Accept': 'application/json' }, 7000);
-  const json = JSON.parse(text);
-  const rows = Array.isArray(json.data) ? json.data : [];
-  return rows.map((g) => {
-    const orig = g.images?.original || {};
-    const fixed = g.images?.fixed_width || {};
-    const still = g.images?.fixed_width_still || g.images?.['480w_still'] || {};
-    const w = parseInt(orig.width, 10) || parseInt(fixed.width, 10) || 400;
-    const h = parseInt(orig.height, 10) || parseInt(fixed.height, 10) || 240;
-    const thumbUrl = still.url || fixed.url || orig.url;
-    if (!thumbUrl || !(orig.mp4 || orig.url)) return null;
-    return {
-      id: `giphy_${g.id}`,
+async function fetchGiphyHtmlBgItems(query, limit = 18) {
+  const slug = String(query || 'anime aesthetic').trim().toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-');
+  const url = `https://giphy.com/search/${encodeURIComponent(slug || 'aesthetic')}`;
+  const html = await fetchExternalText(url, {}, 4500);
+  const re = /https:\/\/media(\d*)\.giphy\.com\/media\/(?:v1\.[^/"'\s\\]+\/)?([a-zA-Z0-9]{6,26})\/giphy\.(?:gif|mp4|webp)/gi;
+  const seen = new Set();
+  const out = [];
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const sub = m[1] || '';
+    const gid = m[2];
+    if (!gid || seen.has(gid)) continue;
+    seen.add(gid);
+    const base = `https://media${sub}.giphy.com/media/${gid}`;
+    out.push({
+      id: `giphy_${gid}`,
       provider: 'Giphy',
       mediaType: 'gif',
-      title: (g.title || 'Animated GIF').replace(/\s+GIF\s+by.*$/i, '').trim() || 'Animated GIF',
-      width: w,
-      height: h,
+      title: `${query || 'Animated'} GIF`,
+      width: 480,
+      height: 270,
+      thumbUrl: `${base}/giphy_s.gif`,
+      hoverUrl: `${base}/200w.gif`,
+      previewUrl: `${base}/giphy.gif`,
+      previewVideoUrl: `${base}/giphy.mp4`,
+      downloadUrl: `${base}/giphy.mp4`,
+      fallbackDownloadUrl: `${base}/giphy.gif`,
+      miniDownloadUrl: `${base}/giphy.gif`,
+      isVideoMain: true,
+      badges: ['GIF', 'MP4']
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+async function fetchGiphyBgItems(query, page = 1, limit = 18) {
+  try {
+    const offset = Math.max(0, (page - 1) * limit);
+    const url = `https://giphy.com/api/v1/proxy-gif/search/?q=${encodeURIComponent(query)}&limit=${limit}&offset=${offset}&rating=pg`;
+    const text = await fetchExternalText(url, { 'Accept': 'application/json' }, 3200);
+    const json = JSON.parse(text);
+    const rows = Array.isArray(json.data) ? json.data : [];
+    const parsed = rows.map((g) => {
+      const orig = g.images?.original || {};
+      const fixed = g.images?.fixed_width || {};
+      const still = g.images?.fixed_width_still || g.images?.['480w_still'] || {};
+      const w = parseInt(orig.width, 10) || parseInt(fixed.width, 10) || 400;
+      const h = parseInt(orig.height, 10) || parseInt(fixed.height, 10) || 240;
+      const thumbUrl = still.url || fixed.url || orig.url;
+      if (!thumbUrl || !(orig.mp4 || orig.url)) return null;
+      return {
+        id: `giphy_${g.id}`,
+        provider: 'Giphy',
+        mediaType: 'gif',
+        title: (g.title || 'Animated GIF').replace(/\s+GIF\s+by.*$/i, '').trim() || 'Animated GIF',
+        width: w,
+        height: h,
+        thumbUrl,
+        hoverUrl: fixed.url || orig.url || thumbUrl,
+        previewUrl: orig.url || fixed.url || thumbUrl,
+        previewVideoUrl: orig.mp4 || null,
+        downloadUrl: orig.mp4 || orig.url,
+        fallbackDownloadUrl: orig.url || fixed.url,
+        miniDownloadUrl: orig.url || fixed.url,
+        isVideoMain: Boolean(orig.mp4),
+        badges: orig.mp4 ? ['GIF', 'MP4'] : ['GIF']
+      };
+    }).filter(Boolean);
+    if (parsed.length >= 4) return parsed;
+  } catch (_) {}
+
+  if (page <= 2) {
+    try {
+      return await fetchGiphyHtmlBgItems(query, limit);
+    } catch (_) {}
+  }
+  return [];
+}
+
+async function fetchFonwallBgItems(rawQuery, page = 1, limit = 24) {
+  const q = String(rawQuery || 'эстетика').trim();
+  const url = `https://fonwall.ru/search/${encodeURIComponent(q)}/${page > 1 ? `?page=${page}` : ''}`;
+  const html = await fetchExternalText(url, {
+    'Accept': 'text/html',
+    'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8'
+  }, 4500);
+  const re = /https:\/\/image\.fonwall\.ru\/o\/([a-z0-9]{1,4}\/[a-z0-9._-]+\.(?:jpeg|jpg|png|webp))(?:\?([^"'\s<>]+))?/gi;
+  const seen = new Set();
+  const out = [];
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const rel = m[1];
+    if (!rel || seen.has(rel) || /noavatar|logo|icon/i.test(rel)) continue;
+    const rawQs = String(m[2] || '').replace(/&amp;/g, '&');
+    const domMatch = rawQs.match(/(?:^|&)domain=([a-z0-9.-]+\.fonwall\.ru)/i);
+    const domain = domMatch ? domMatch[1] : 'img3.fonwall.ru';
+    const baseName = path.basename(rel, path.extname(rel));
+    const title = baseName
+      .replace(/-[a-z0-9]{4}$/i, '')
+      .replace(/[-_]+/g, ' ')
+      .trim();
+    if (BG_SFW_TITLE_DENY_RE.test(title) || BG_SFW_TITLE_DENY_RE.test(rel)) continue;
+    seen.add(rel);
+    const idHash = crypto.createHash('md5').update(rel).digest('hex').slice(0, 12);
+    const thumbUrl = `https://image.fonwall.ru/o/${rel}?auto=compress&fit=resize&w=480&h=300&domain=${domain}`;
+    const previewUrl = `https://image.fonwall.ru/o/${rel}?auto=compress&fit=resize&w=1280&h=720&domain=${domain}`;
+    const downloadUrl = `https://image.fonwall.ru/o/${rel}?auto=compress&fit=resize&w=1920&h=1080&domain=${domain}`;
+    const miniDownloadUrl = `https://image.fonwall.ru/o/${rel}?auto=compress&fit=resize&w=740&h=240&domain=${domain}`;
+    out.push({
+      id: `fonwall_${idHash}`,
+      provider: 'Fonwall',
+      mediaType: 'wallpaper',
+      title: title ? (title.charAt(0).toUpperCase() + title.slice(1)) : 'HD Wallpaper',
+      width: 1920,
+      height: 1080,
       thumbUrl,
-      hoverUrl: fixed.url || orig.url || thumbUrl,
-      previewUrl: orig.url || fixed.url || thumbUrl,
-      previewVideoUrl: orig.mp4 || null,
-      downloadUrl: orig.mp4 || orig.url,
-      miniDownloadUrl: orig.url || fixed.url,
-      isVideoMain: Boolean(orig.mp4),
-      badges: orig.mp4 ? ['GIF', 'MP4'] : ['GIF']
-    };
-  }).filter(Boolean);
+      hoverUrl: null,
+      previewUrl,
+      previewVideoUrl: null,
+      downloadUrl,
+      fallbackDownloadUrl: previewUrl,
+      miniDownloadUrl,
+      isVideoMain: false,
+      badges: ['HD']
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 async function fetchTenorFallbackBgItems(query, limit = 12) {
   const slug = encodeURIComponent(String(query || 'anime aesthetic').trim().replace(/\s+/g, '-'));
   const url = `https://tenor.com/search/${slug}-gifs`;
-  const html = await fetchExternalText(url, {}, 7000);
+  const html = await fetchExternalText(url, {}, 4500);
   const mp4Matches = [...new Set([...html.matchAll(/https:\/\/media\.tenor\.com\/([a-zA-Z0-9_-]+)\/([^"'\s\\]+)\.mp4/g)].map(m => m[0]))];
   const out = [];
   for (let i = 0; i < Math.min(limit, mp4Matches.length); i++) {
@@ -526,7 +859,7 @@ async function fetchKonachanBgItems(tags, page = 1, limit = 24, sort = 'popular'
   const sortToken = sort === 'new' ? '' : '+order:score';
   const safeTags = String(tags || 'scenic').trim().replace(/\s+/g, '+');
   const url = `https://konachan.net/post.json?tags=rating:safe${sortToken}+${encodeURIComponent(safeTags).replace(/%2B/g, '+')}&limit=${Math.min(40, limit * 2)}&page=${page}`;
-  const text = await fetchExternalText(url, { 'Accept': 'application/json' }, 7000);
+  const text = await fetchExternalText(url, { 'Accept': 'application/json' }, 4500);
   const rows = JSON.parse(text);
   if (!Array.isArray(rows)) return [];
   const out = [];
@@ -684,7 +1017,7 @@ async function resolveBooruTag(rawWord) {
 async function fetchGoodFonBgItems(rawQuery, page = 1, limit = 24) {
   const q = String(rawQuery || 'эстетика').trim();
   const url = `https://www.goodfon.ru/search/?q=${encodeURIComponent(q)}${page > 1 ? `&page=${page}` : ''}`;
-  const html = await fetchExternalText(url, { 'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8' }, 7500);
+  const html = await fetchExternalText(url, { 'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8' }, 4500);
   const re = /<a\s+title="([^"]{2,140})"\s+data-wallpaper-link=(\d+)\s+href=[^>]+>\s*<picture>[\s\S]*?(https:\/\/img\.goodfon\.ru\/wallpaper\/(?:thumb|big|nbig)\/([a-z0-9]{1,4}\/[a-z0-9]{1,4}\/[a-z0-9._-]+\.(?:webp|jpg|avif)))/gi;
   const seen = new Set();
   const out = [];
@@ -727,7 +1060,7 @@ async function fetchMoeWallsBgItems(query, page = 1, limit = 14) {
   const url = page > 1
     ? `https://moewalls.com/page/${page}/?s=${encodeURIComponent(q)}`
     : `https://moewalls.com/?s=${encodeURIComponent(q)}`;
-  const html = await fetchExternalText(url, {}, 7500);
+  const html = await fetchExternalText(url, {}, 4500);
   const articleRe = /<article\b[\s\S]*?<a\s+title="([^"]{2,140})"[^>]*href="(https:\/\/moewalls\.com\/[^"]+)"[\s\S]*?src="(https:\/\/moewalls\.com\/wp-content\/uploads\/[^"]+)"/gi;
   const seen = new Set();
   const out = [];
@@ -768,7 +1101,7 @@ async function fetchYandereBgItems(tags, page = 1, limit = 16, sort = 'popular')
   const sortToken = sort === 'new' ? '' : '+order:score';
   const safeTags = String(tags || 'landscape').trim().replace(/\s+/g, '+');
   const url = `https://yande.re/post.json?tags=rating:safe${sortToken}+${encodeURIComponent(safeTags).replace(/%2B/g, '+')}&limit=${Math.min(40, limit * 2)}&page=${page}`;
-  const text = await fetchExternalText(url, { 'Accept': 'application/json' }, 7000);
+  const text = await fetchExternalText(url, { 'Accept': 'application/json' }, 3800);
   const rows = JSON.parse(text);
   if (!Array.isArray(rows)) return [];
   const out = [];
@@ -801,28 +1134,49 @@ async function fetchYandereBgItems(tags, page = 1, limit = 16, sort = 'popular')
   return out;
 }
 
+function filterByOrientation(items, orientation = 'all') {
+  if (!orientation || orientation === 'all') return items;
+  return items.filter((item) => {
+    const w = Number(item?.width) || 16;
+    const h = Number(item?.height) || 10;
+    const ratio = w / Math.max(1, h);
+    if (orientation === 'landscape') return ratio >= 1.15;
+    if (orientation === 'portrait') return ratio < 1.15;
+    return true;
+  });
+}
+
 ipcMain.handle('bg-gallery-search', async (event, payload = {}) => {
   const rawQuery = String(payload.query || '').trim();
   const category = BG_CATEGORY_PRESETS[payload.category] ? payload.category : 'trending';
   const type = ['all', 'gif', 'wallpaper', 'video'].includes(payload.type) ? payload.type : 'all';
   const sort = payload.sort === 'new' ? 'new' : 'popular';
+  const orientation = ['all', 'landscape', 'portrait'].includes(payload.orientation) ? payload.orientation : 'all';
   const page = Math.max(1, parseInt(payload.page, 10) || 1);
   const preset = BG_CATEGORY_PRESETS[category];
-  const translated = translateBgQuery(rawQuery);
+  const { en: translated, wasTranslated } = await translateBgQuerySmart(rawQuery);
 
-  const goodfonQ = rawQuery || preset.goodfon;
+  const ruQ = rawQuery || preset.goodfon;
+  const fonwallQ = rawQuery || preset.fonwall || preset.goodfon;
   const giphyQ = translated || preset.giphy;
   const wpQ = translated || preset.wallpapers;
   const mwQ = translated || preset.moewalls;
-  const sakugaQ = translated ? translated.split(' ')[0] : preset.sakuga;
+  const sakugaQ = translated ? translated.split(/\s+/)[0] : preset.sakuga;
 
   let konachanQ = preset.konachan;
   let yandereQ = preset.yandere;
+  let primaryBooruTag = '';
   if (translated) {
-    const firstWord = translated.split(/\s+/).filter(w => w.length >= 2 && !['aesthetic', 'wallpaper', '4k', 'hd', 'art', 'dark', 'background'].includes(w))[0] || translated.split(/\s+/)[0];
-    const resolvedTag = await resolveBooruTag(firstWord);
-    konachanQ = resolvedTag || translated.replace(/\s+/g, '_');
-    yandereQ = resolvedTag || firstWord;
+    const stopWords = new Set(['aesthetic', 'wallpaper', 'wallpapers', '4k', 'hd', 'art', 'dark', 'background', 'photo', 'picture', 'live']);
+    const tokens = translated.toLowerCase().split(/[\s-]+/).filter(w => w.length >= 2 && !stopWords.has(w));
+    const picked = tokens.slice(0, 2);
+    if (picked.length > 0) {
+      const resolvedList = await Promise.all(picked.map(w => resolveBooruTag(w)));
+      const uniq = [...new Set(resolvedList.filter(Boolean))];
+      primaryBooruTag = uniq[0] || picked[0];
+      konachanQ = uniq.join(' ') || primaryBooruTag;
+      yandereQ = primaryBooruTag;
+    }
   }
 
   const jobs = [];
@@ -830,41 +1184,51 @@ ipcMain.handle('bg-gallery-search', async (event, payload = {}) => {
     jobs.push(fetchGiphyBgItems(giphyQ, page, 24));
     if (page === 1) jobs.push(fetchTenorFallbackBgItems(giphyQ, 16));
   } else if (type === 'wallpaper') {
-    jobs.push(fetchGoodFonBgItems(goodfonQ, page, 24));
+    jobs.push(fetchFonwallBgItems(fonwallQ, page, 20));
+    jobs.push(fetchGoodFonBgItems(ruQ, page, 20));
     jobs.push(fetchKonachanBgItems(konachanQ, page, 12, sort));
     jobs.push(fetchYandereBgItems(yandereQ, page, 10, sort));
     jobs.push(fetchMoeWallsBgItems(mwQ, page, 10));
-    if (page === 1) jobs.push(fetchWallpapersComBgItems(wpQ, 10));
+    if (page === 1) jobs.push(fetchWallpapersComBgItems(wpQ, 12));
   } else if (type === 'video') {
     jobs.push(fetchSakugaBgItems(sakugaQ, page, 14));
     jobs.push(fetchGiphyBgItems(`${giphyQ} loop`, page, 20));
     if (page === 1) jobs.push(fetchTenorFallbackBgItems(`${giphyQ} loop`, 12));
   } else {
-    jobs.push(fetchGoodFonBgItems(goodfonQ, page, 20));
+    jobs.push(fetchFonwallBgItems(fonwallQ, page, 16));
+    jobs.push(fetchGoodFonBgItems(ruQ, page, 16));
     jobs.push(fetchKonachanBgItems(konachanQ, page, 10, sort));
     jobs.push(fetchYandereBgItems(yandereQ, page, 8, sort));
     jobs.push(fetchMoeWallsBgItems(mwQ, page, 8));
-    jobs.push(fetchGiphyBgItems(giphyQ, page, 12));
-    if (page === 1) jobs.push(fetchTenorFallbackBgItems(giphyQ, 6));
+    jobs.push(fetchGiphyBgItems(giphyQ, page, 14));
+    if (page === 1) jobs.push(fetchTenorFallbackBgItems(giphyQ, 8));
   }
 
   const settled = await Promise.allSettled(jobs);
   const lists = settled.filter(r => r.status === 'fulfilled' && Array.isArray(r.value)).map(r => r.value);
   let items = interleaveArrays(lists);
 
-  if ((type === 'wallpaper' || type === 'all') && items.length < 6 && rawQuery) {
-    const fallbacks = await Promise.allSettled([
+  // If 2-tag booru search was too strict, retry with single best tag & translated Fonwall/Wallpapers
+  if ((type === 'wallpaper' || type === 'all') && items.length < 8 && rawQuery) {
+    const fallbackJobs = [
+      fetchFonwallBgItems(translated || fonwallQ, page, 16),
       fetchGoodFonBgItems(translated || 'эстетика', page, 16),
-      fetchWallpapersComBgItems(translated || wpQ, 10)
-    ]);
+      fetchWallpapersComBgItems(translated || wpQ, 12)
+    ];
+    if (primaryBooruTag && primaryBooruTag !== konachanQ) {
+      fallbackJobs.push(fetchKonachanBgItems(primaryBooruTag, page, 12, sort));
+    }
+    const fallbacks = await Promise.allSettled(fallbackJobs);
     const extra = fallbacks.filter(r => r.status === 'fulfilled' && Array.isArray(r.value)).map(r => r.value);
     items = interleaveArrays([items, ...extra]);
   }
 
+  items = filterByOrientation(items, orientation);
   const providers = [...new Set(items.map(i => i.provider))];
   return {
     items,
     providers,
+    translatedQuery: wasTranslated ? translated : '',
     page,
     hasMore: items.length >= 6 && page < 50
   };
@@ -872,9 +1236,9 @@ ipcMain.handle('bg-gallery-search', async (event, payload = {}) => {
 
 ipcMain.handle('bg-gallery-download', async (event, payload = {}) => {
   const item = payload.item || payload;
-  const target = payload.target === 'mini' ? 'mini' : 'main';
+  const target = payload.target === 'mini' ? 'mini' : (payload.target === 'capsule' ? 'capsule' : 'main');
   const rawId = String(item?.id || `item_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
-  const mediaUrl = (target === 'mini' && item?.miniDownloadUrl)
+  const mediaUrl = ((target === 'mini' || target === 'capsule') && item?.miniDownloadUrl)
     ? String(item.miniDownloadUrl)
     : String(item?.downloadUrl || item?.previewUrl || '');
 
@@ -883,8 +1247,8 @@ ipcMain.handle('bg-gallery-download', async (event, payload = {}) => {
   }
 
   const manifest = await readBgLibraryManifest();
-  const entryId = target === 'mini' && item?.miniDownloadUrl && item.miniDownloadUrl !== item.downloadUrl
-    ? `${rawId}_mini`
+  const entryId = (target === 'mini' || target === 'capsule') && item?.miniDownloadUrl && item.miniDownloadUrl !== item.downloadUrl
+    ? `${rawId}_${target}`
     : rawId;
   const existing = manifest.find((m) => m.id === entryId && m.filePath && fs.existsSync(m.filePath));
   if (existing) {
@@ -2041,12 +2405,411 @@ ipcMain.handle('native-auth-request', async (event, { url, method = 'GET', heade
   }
 });
 
+// ── Dynamic Capsule, System Tray & Desktop Essentials State (v1.25.0) ───────
+const CAPSULE_WIN_W = 440;
+const CAPSULE_WIN_H = 184;
+let capsuleWindow = null;
+let capsulePointerCaptured = false;
+let capsuleDragState = null;
+const windowDragStates = new WeakMap();
+let tray = null;
+let isQuitting = false;
+let isCapsuleActive = false;
+let isCapsuleGhost = false;
+let lastTraySignature = '';
+let latestCapsuleState = {
+  title: 'Ничего не играет',
+  artist: 'GlassPlayer',
+  isPlaying: false,
+  progress: 0,
+  currentTime: 0,
+  duration: 0,
+  liked: false,
+  shuffle: false,
+  repeatMode: 'off',
+  volume: 80,
+  coverUrl: '',
+  lyricLine: ''
+};
+let latestCapsuleTheme = {
+  shape: 'drop',
+  anchor: 'top-center',
+  surface: 'sync',
+  locked: true,
+  peekOnTrack: true,
+  showLyrics: true,
+  slimIdle: false,
+  gamingEco: true,
+  idleOpacity: 96,
+  tone: 'dark',
+  accent: '#ffffff',
+  onAccent: '#0a0a0c',
+  bg1: '#151620',
+  bg2: '#0a0a0f',
+  text: '#f5f5f7',
+  blur: 24,
+  bgImage: ''
+};
+const desktopPrefs = {
+  minimizeToCapsule: false,
+  closeToTray: false,
+  startWithWindows: false,
+  globalMediaKeys: true,
+  gamingHotkeys: true
+};
+
+function getActiveAppDir() {
+  return global.__GP_HOT_DIR || __dirname;
+}
+
+function getCapsuleDisplay() {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      return screen.getDisplayMatching(mainWindow.getBounds());
+    }
+  } catch (_) {}
+  return screen.getPrimaryDisplay();
+}
+
+function positionCapsuleWindow(win, anchor = 'top-center', shape = 'drop') {
+  if (!win || win.isDestroyed()) return;
+  const display = getCapsuleDisplay();
+  const b = display.bounds;
+  const wa = display.workArea || b;
+  let x = Math.round(b.x + (b.width - CAPSULE_WIN_W) / 2);
+  let y = (shape === 'drop') ? b.y : b.y + 8;
+
+  if (anchor === 'top-left') {
+    x = b.x + 12;
+    y = b.y + 12;
+  } else if (anchor === 'top-right') {
+    x = b.x + b.width - CAPSULE_WIN_W - 12;
+    y = b.y + 12;
+  } else if (anchor === 'bottom-center') {
+    x = Math.round(b.x + (b.width - CAPSULE_WIN_W) / 2);
+    y = wa.y + wa.height - CAPSULE_WIN_H - 10;
+  }
+
+  try {
+    win.setBounds({ x: Math.round(x), y: Math.round(y), width: CAPSULE_WIN_W, height: CAPSULE_WIN_H }, false);
+  } catch (_) {
+    try { win.setPosition(Math.round(x), Math.round(y)); } catch (__) {}
+  }
+}
+
+function createCapsuleWindow() {
+  if (capsuleWindow && !capsuleWindow.isDestroyed()) return capsuleWindow;
+  const activeDir = getActiveAppDir();
+  const preloadPath = fs.existsSync(path.join(activeDir, 'capsule-preload.js'))
+    ? path.join(activeDir, 'capsule-preload.js')
+    : path.join(__dirname, 'capsule-preload.js');
+  const htmlPath = fs.existsSync(path.join(activeDir, 'capsule.html'))
+    ? path.join(activeDir, 'capsule.html')
+    : path.join(__dirname, 'capsule.html');
+
+  capsuleWindow = new BrowserWindow({
+    width: CAPSULE_WIN_W,
+    height: CAPSULE_WIN_H,
+    transparent: true,
+    frame: false,
+    hasShadow: false,
+    thickFrame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    focusable: false,
+    show: false,
+    alwaysOnTop: true,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: preloadPath,
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  try { capsuleWindow.setAlwaysOnTop(true, 'screen-saver'); } catch (_) {}
+  try { capsuleWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (_) {}
+  try { capsuleWindow.setIgnoreMouseEvents(true, { forward: true }); } catch (_) {}
+
+  capsuleWindow.loadFile(htmlPath);
+  capsuleWindow.webContents.on('did-finish-load', () => {
+    if (!capsuleWindow || capsuleWindow.isDestroyed()) return;
+    sendToWindow(capsuleWindow, 'capsule-theme-update', latestCapsuleTheme);
+    sendToWindow(capsuleWindow, 'capsule-state-update', latestCapsuleState);
+    sendToWindow(capsuleWindow, 'capsule-ghost-changed', isCapsuleGhost);
+  });
+
+  capsuleWindow.on('closed', () => {
+    capsuleWindow = null;
+  });
+
+  return capsuleWindow;
+}
+
+function enterCapsuleMode() {
+  const win = createCapsuleWindow();
+  positionCapsuleWindow(win, latestCapsuleTheme.anchor, latestCapsuleTheme.shape);
+  isCapsuleActive = true;
+  isCapsuleGhost = false;
+  capsulePointerCaptured = false;
+  try { win.setFocusable(false); } catch (_) {}
+  try { win.setIgnoreMouseEvents(true, { forward: true }); } catch (_) {}
+  sendToWindow(win, 'capsule-theme-update', latestCapsuleTheme);
+  sendToWindow(win, 'capsule-state-update', latestCapsuleState);
+  sendToWindow(win, 'capsule-ghost-changed', false);
+  try { win.showInactive(); } catch (_) { win.show(); }
+  try { win.setAlwaysOnTop(true, 'screen-saver'); } catch (_) {}
+
+  // Win32 input-surface refresh nudge (avoids Electron issue #56379 dead clicks after hide/show)
+  setImmediate(() => {
+    if (!win || win.isDestroyed()) return;
+    try {
+      const b = win.getBounds();
+      win.setBounds({ ...b, width: b.width - 1 }, false);
+      win.setBounds(b, false);
+      win.setAlwaysOnTop(true, 'screen-saver');
+    } catch (_) {}
+  });
+
+  const gamingEco = latestCapsuleTheme.gamingEco !== false;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try { mainWindow.webContents.setBackgroundThrottling(false); } catch (_) {}
+    try { mainWindow.hide(); } catch (_) {}
+    sendToWindow(mainWindow, 'window-mode-changed', { mode: 'capsule', gamingEco });
+  }
+  refreshTrayMenu(true);
+}
+
+function exitCapsuleMode({ openMini = false } = {}) {
+  isCapsuleActive = false;
+  isCapsuleGhost = false;
+  capsulePointerCaptured = false;
+  capsuleDragState = null;
+  if (capsuleWindow && !capsuleWindow.isDestroyed()) {
+    try { capsuleWindow.hide(); } catch (_) {}
+  }
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    const state = windowStates.get(mainWindow);
+    sendToWindow(mainWindow, 'window-mode-changed', { mode: openMini ? 'mini' : (state?.isMiniPlayer ? 'mini' : 'normal'), gamingEco: false });
+    if (openMini && state && !state.isMiniPlayer) {
+      setImmediate(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          ipcMain.emit('toggle-mini-player', { sender: mainWindow.webContents });
+        }
+      });
+    }
+  }
+  refreshTrayMenu(true);
+}
+
+function restoreMainFromTray() {
+  if (isCapsuleActive) {
+    exitCapsuleMode({ openMini: false });
+    return;
+  }
+  const win = getPrimaryWindow();
+  if (!win) {
+    createWindow();
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function refreshTrayMenu(force = false) {
+  if (!tray || tray.isDestroyed()) return;
+  const sig = `${latestCapsuleState.title || ''}|${latestCapsuleState.artist || ''}|${latestCapsuleState.isPlaying ? 1 : 0}|${isCapsuleActive ? 1 : 0}|${isCapsuleGhost ? 1 : 0}`;
+  if (!force && sig === lastTraySignature) return;
+  lastTraySignature = sig;
+
+  const trackLabel = latestCapsuleState.title && latestCapsuleState.title !== 'Ничего не играет'
+    ? `${latestCapsuleState.title} — ${latestCapsuleState.artist || 'GlassPlayer'}`
+    : 'GlassPlayer — ничего не играет';
+  const truncated = trackLabel.length > 44 ? `${trackLabel.slice(0, 41)}...` : trackLabel;
+
+  const menu = Menu.buildFromTemplate([
+    { label: truncated, enabled: false },
+    { type: 'separator' },
+    {
+      label: latestCapsuleState.isPlaying ? 'Пауза' : 'Воспроизведение',
+      click: () => sendToPrimaryWindow('global-media-action', 'play-pause')
+    },
+    {
+      label: 'Следующий трек',
+      click: () => sendToPrimaryWindow('global-media-action', 'next')
+    },
+    {
+      label: 'Предыдущий трек',
+      click: () => sendToPrimaryWindow('global-media-action', 'prev')
+    },
+    { type: 'separator' },
+    {
+      label: 'Открыть GlassPlayer',
+      click: () => restoreMainFromTray()
+    },
+    {
+      label: 'Динамическая капсула',
+      type: 'checkbox',
+      checked: isCapsuleActive,
+      click: () => {
+        if (isCapsuleActive) exitCapsuleMode();
+        else enterCapsuleMode();
+      }
+    },
+    {
+      label: 'Мини-плеер',
+      click: () => {
+        if (isCapsuleActive) {
+          exitCapsuleMode({ openMini: true });
+          return;
+        }
+        const win = getPrimaryWindow();
+        if (!win) {
+          createWindow();
+          return;
+        }
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+        const st = windowStates.get(win);
+        if (st && !st.isMiniPlayer) {
+          ipcMain.emit('toggle-mini-player', { sender: win.webContents });
+        }
+      }
+    },
+    {
+      label: 'Прозрачный клик (Ghost Mode)',
+      type: 'checkbox',
+      checked: isCapsuleGhost,
+      enabled: isCapsuleActive,
+      click: () => toggleCapsuleGhostMode()
+    },
+    { type: 'separator' },
+    {
+      label: 'Выход',
+      click: () => {
+        isQuitting = true;
+        if (capsuleWindow && !capsuleWindow.isDestroyed()) {
+          capsuleWindow.destroy();
+          capsuleWindow = null;
+        }
+        if (tray && !tray.isDestroyed()) {
+          tray.destroy();
+          tray = null;
+        }
+        app.quit();
+      }
+    }
+  ]);
+
+  try { tray.setContextMenu(menu); } catch (_) {}
+  try { tray.setToolTip(`GlassPlayer — ${truncated}`); } catch (_) {}
+}
+
+function initSystemTray() {
+  if (tray || typeof Tray !== 'function') return;
+  try {
+    const activeDir = getActiveAppDir();
+    const candidateIcon = fs.existsSync(path.join(activeDir, 'assets', 'icon.png'))
+      ? path.join(activeDir, 'assets', 'icon.png')
+      : path.join(__dirname, 'assets', 'icon.png');
+    if (!fs.existsSync(candidateIcon)) return;
+    const icon = nativeImage.createFromPath(candidateIcon).resize({ width: 16, height: 16 });
+    tray = new Tray(icon);
+    tray.on('click', () => restoreMainFromTray());
+    refreshTrayMenu(true);
+  } catch (err) {
+    console.warn('[System Tray] Failed to initialize:', err.message);
+  }
+}
+
+function toggleCapsuleGhostMode() {
+  isCapsuleGhost = !isCapsuleGhost;
+  capsulePointerCaptured = false;
+  if (capsuleWindow && !capsuleWindow.isDestroyed()) {
+    try { capsuleWindow.setFocusable(false); } catch (_) {}
+    try { capsuleWindow.setIgnoreMouseEvents(true, { forward: true }); } catch (_) {}
+    sendToWindow(capsuleWindow, 'capsule-ghost-changed', isCapsuleGhost);
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    sendToWindow(mainWindow, 'capsule-prefs-updated', { ghost: isCapsuleGhost });
+  }
+  refreshTrayMenu(true);
+}
+
+function registerGlobalMediaShortcuts() {
+  if (!globalShortcut || typeof globalShortcut.register !== 'function') return;
+  try { globalShortcut.unregisterAll(); } catch (_) {}
+
+  const safeReg = (accel, fn) => {
+    try {
+      globalShortcut.register(accel, fn);
+    } catch (err) {
+      console.warn(`[GlobalShortcut] Could not bind ${accel}:`, err.message);
+    }
+  };
+
+  if (desktopPrefs.globalMediaKeys) {
+    safeReg('MediaPlayPause', () => sendToPrimaryWindow('global-media-action', 'play-pause'));
+    safeReg('MediaNextTrack', () => sendToPrimaryWindow('global-media-action', 'next'));
+    safeReg('MediaPreviousTrack', () => sendToPrimaryWindow('global-media-action', 'prev'));
+    safeReg('MediaStop', () => sendToPrimaryWindow('global-media-action', 'stop'));
+  }
+
+  if (desktopPrefs.gamingHotkeys) {
+    safeReg('Alt+Shift+P', () => sendToPrimaryWindow('global-media-action', 'play-pause'));
+    safeReg('Alt+Shift+Right', () => sendToPrimaryWindow('global-media-action', 'next'));
+    safeReg('Alt+Shift+Left', () => sendToPrimaryWindow('global-media-action', 'prev'));
+    safeReg('Alt+Shift+L', () => sendToPrimaryWindow('global-media-action', 'toggle-like'));
+    safeReg('Alt+Shift+C', () => {
+      if (isCapsuleActive) exitCapsuleMode();
+      else enterCapsuleMode();
+    });
+    safeReg('Alt+Shift+G', () => {
+      if (isCapsuleActive) toggleCapsuleGhostMode();
+    });
+  }
+}
+
 function registerIpcHandlers() {
   if (ipcHandlersRegistered) return;
   ipcHandlersRegistered = true;
 
+  ipcMain.handle('get-main-capabilities', () => ({
+    version: app.getVersion(),
+    isHotLoaded: Boolean(global.__GP_HOT_BOOTSTRAPPED),
+    hasBgGallery: true,
+    hasCapsule: true,
+    hasTray: Boolean(tray),
+    hasGlobalShortcuts: true
+  }));
+
+  ipcMain.on('relaunch-app', () => {
+    isQuitting = true;
+    try {
+      app.relaunch();
+      app.exit(0);
+    } catch (err) {
+      console.error('[Relaunch Error]:', err.message);
+    }
+  });
+
   ipcMain.on('window-minimize', (event) => {
-    getEventWindow(event)?.minimize();
+    const win = getEventWindow(event);
+    if (!win) return;
+    if (desktopPrefs.minimizeToCapsule && win === mainWindow) {
+      enterCapsuleMode();
+      return;
+    }
+    win.minimize();
   });
 
   ipcMain.on('window-maximize', (event) => {
@@ -2060,7 +2823,235 @@ function registerIpcHandlers() {
   });
 
   ipcMain.on('window-close', (event) => {
-    getEventWindow(event)?.close();
+    const win = getEventWindow(event);
+    if (!win) return;
+    if (desktopPrefs.closeToTray && !isQuitting && win === mainWindow) {
+      win.hide();
+      return;
+    }
+    win.close();
+  });
+
+  // ── Smooth DPI-Safe Custom Window Drag (eliminates DWM/transparent shake) ──
+  ipcMain.on('window-drag-start', (event) => {
+    const win = getEventWindow(event);
+    if (!win) return;
+    try {
+      const cursor = screen.getCursorScreenPoint();
+      const bounds = win.getBounds();
+      const wasMaximized = win.isMaximized();
+      windowDragStates.set(win, {
+        startCursorX: cursor.x,
+        startCursorY: cursor.y,
+        offsetX: cursor.x - bounds.x,
+        offsetY: cursor.y - bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+        wasMaximized,
+        ratioX: Math.max(0.1, Math.min(0.9, (cursor.x - bounds.x) / Math.max(1, bounds.width)))
+      });
+    } catch (_) {}
+  });
+
+  ipcMain.on('window-drag-move', (event) => {
+    const win = getEventWindow(event);
+    if (!win) return;
+    const drag = windowDragStates.get(win);
+    if (!drag) return;
+    try {
+      const cursor = screen.getCursorScreenPoint();
+      if (drag.wasMaximized) {
+        if (Math.hypot(cursor.x - drag.startCursorX, cursor.y - drag.startCursorY) < 6) return;
+        win.unmaximize();
+        const nb = win.getBounds();
+        drag.wasMaximized = false;
+        drag.width = nb.width;
+        drag.height = nb.height;
+        drag.offsetX = Math.round(nb.width * drag.ratioX);
+        drag.offsetY = Math.min(24, Math.max(8, drag.offsetY));
+      }
+      const nextX = Math.round(cursor.x - drag.offsetX);
+      const nextY = Math.round(cursor.y - drag.offsetY);
+      win.setBounds({ x: nextX, y: nextY, width: drag.width, height: drag.height }, false);
+    } catch (_) {}
+  });
+
+  ipcMain.on('window-drag-end', (event) => {
+    const win = getEventWindow(event);
+    if (!win) return;
+    windowDragStates.delete(win);
+  });
+
+  // ── Dynamic Capsule IPC Handlers ──
+  ipcMain.on('toggle-capsule-mode', () => {
+    if (isCapsuleActive) exitCapsuleMode();
+    else enterCapsuleMode();
+  });
+
+  ipcMain.on('enter-capsule-mode', () => {
+    enterCapsuleMode();
+  });
+
+  ipcMain.on('exit-capsule-mode', (_event, opts) => {
+    exitCapsuleMode(opts || {});
+  });
+
+  ipcMain.on('capsule-state-sync', (_event, state) => {
+    if (!state || typeof state !== 'object') return;
+    latestCapsuleState = { ...latestCapsuleState, ...state };
+    if (capsuleWindow && !capsuleWindow.isDestroyed()) {
+      sendToWindow(capsuleWindow, 'capsule-state-update', latestCapsuleState);
+    }
+    refreshTrayMenu(false);
+  });
+
+  ipcMain.on('capsule-theme-sync', (_event, tokens) => {
+    if (!tokens || typeof tokens !== 'object') return;
+    latestCapsuleTheme = { ...latestCapsuleTheme, ...tokens };
+    if (capsuleWindow && !capsuleWindow.isDestroyed()) {
+      positionCapsuleWindow(capsuleWindow, latestCapsuleTheme.anchor, latestCapsuleTheme.shape);
+      sendToWindow(capsuleWindow, 'capsule-theme-update', latestCapsuleTheme);
+    }
+  });
+
+  ipcMain.on('capsule-pointer-capture', (_event, interactive) => {
+    if (!capsuleWindow || capsuleWindow.isDestroyed()) return;
+    if (isCapsuleGhost) {
+      if (capsulePointerCaptured) {
+        capsulePointerCaptured = false;
+      }
+      try { capsuleWindow.setFocusable(false); } catch (_) {}
+      try { capsuleWindow.setIgnoreMouseEvents(true, { forward: true }); } catch (_) {}
+      return;
+    }
+    const wantCapture = Boolean(interactive);
+    if (wantCapture === capsulePointerCaptured) return;
+    capsulePointerCaptured = wantCapture;
+    try {
+      if (wantCapture) {
+        capsuleWindow.setFocusable(true);
+        capsuleWindow.setIgnoreMouseEvents(false);
+      } else {
+        capsuleWindow.setIgnoreMouseEvents(true, { forward: true });
+        capsuleWindow.setFocusable(false);
+      }
+    } catch (_) {}
+  });
+
+  ipcMain.on('capsule-toggle-ghost', () => {
+    toggleCapsuleGhostMode();
+  });
+
+  ipcMain.on('capsule-drag-start', () => {
+    if (!capsuleWindow || capsuleWindow.isDestroyed()) return;
+    try {
+      const cursor = screen.getCursorScreenPoint();
+      const b = capsuleWindow.getBounds();
+      capsuleDragState = {
+        offsetX: cursor.x - b.x,
+        offsetY: cursor.y - b.y
+      };
+    } catch (_) {}
+  });
+
+  ipcMain.on('capsule-drag-move', () => {
+    if (!capsuleWindow || capsuleWindow.isDestroyed() || !capsuleDragState) return;
+    try {
+      const cursor = screen.getCursorScreenPoint();
+      const nextX = Math.round(cursor.x - capsuleDragState.offsetX);
+      const nextY = Math.round(cursor.y - capsuleDragState.offsetY);
+      capsuleWindow.setBounds({ x: nextX, y: nextY, width: CAPSULE_WIN_W, height: CAPSULE_WIN_H }, false);
+    } catch (_) {}
+  });
+
+  ipcMain.on('capsule-drag-end', () => {
+    capsuleDragState = null;
+  });
+
+  ipcMain.on('capsule-drag-delta', (_event, payload) => {
+    if (!capsuleWindow || capsuleWindow.isDestroyed() || !payload) return;
+    const b = capsuleWindow.getBounds();
+    const dx = Number(payload.dx) || 0;
+    const dy = Number(payload.dy) || 0;
+    try {
+      capsuleWindow.setBounds({
+        x: Math.round(b.x + dx),
+        y: Math.round(b.y + dy),
+        width: CAPSULE_WIN_W,
+        height: CAPSULE_WIN_H
+      }, false);
+    } catch (_) {}
+  });
+
+  ipcMain.on('capsule-snap-anchor', () => {
+    if (!capsuleWindow || capsuleWindow.isDestroyed()) return;
+    const b = capsuleWindow.getBounds();
+    const display = screen.getDisplayMatching(b) || screen.getPrimaryDisplay();
+    const db = display.bounds;
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    const relX = (cx - db.x) / Math.max(1, db.width);
+    const relY = (cy - db.y) / Math.max(1, db.height);
+
+    let anchor = 'top-center';
+    if (relY > 0.6) {
+      anchor = 'bottom-center';
+    } else if (relX < 0.3) {
+      anchor = 'top-left';
+    } else if (relX > 0.7) {
+      anchor = 'top-right';
+    }
+
+    latestCapsuleTheme.anchor = anchor;
+    positionCapsuleWindow(capsuleWindow, anchor, latestCapsuleTheme.shape);
+    sendToWindow(capsuleWindow, 'capsule-theme-update', latestCapsuleTheme);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      sendToWindow(mainWindow, 'capsule-prefs-updated', { anchor });
+    }
+  });
+
+  ipcMain.on('capsule-action', (_event, payload) => {
+    if (!payload || !payload.type) return;
+    if (payload.type === 'restore-main') {
+      exitCapsuleMode({ openMini: false });
+      return;
+    }
+    if (payload.type === 'open-mini') {
+      exitCapsuleMode({ openMini: true });
+      return;
+    }
+    if (payload.type === 'toggle-ghost') {
+      toggleCapsuleGhostMode();
+      return;
+    }
+    if (payload.type === 'toggle-lock') {
+      latestCapsuleTheme.locked = !latestCapsuleTheme.locked;
+      if (capsuleWindow && !capsuleWindow.isDestroyed()) {
+        sendToWindow(capsuleWindow, 'capsule-theme-update', latestCapsuleTheme);
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        sendToWindow(mainWindow, 'capsule-prefs-updated', { locked: latestCapsuleTheme.locked });
+      }
+      return;
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      sendToWindow(mainWindow, 'capsule-action', payload);
+    }
+  });
+
+  ipcMain.on('update-desktop-prefs', (_event, prefs) => {
+    if (!prefs || typeof prefs !== 'object') return;
+    if (typeof prefs.minimizeToCapsule === 'boolean') desktopPrefs.minimizeToCapsule = prefs.minimizeToCapsule;
+    if (typeof prefs.closeToTray === 'boolean') desktopPrefs.closeToTray = prefs.closeToTray;
+    if (typeof prefs.startWithWindows === 'boolean') desktopPrefs.startWithWindows = prefs.startWithWindows;
+    if (typeof prefs.globalMediaKeys === 'boolean') desktopPrefs.globalMediaKeys = prefs.globalMediaKeys;
+    if (typeof prefs.gamingHotkeys === 'boolean') desktopPrefs.gamingHotkeys = prefs.gamingHotkeys;
+    registerGlobalMediaShortcuts();
+    if (typeof prefs.startWithWindows === 'boolean' && app.isPackaged) {
+      try {
+        app.setLoginItemSettings({ openAtLogin: prefs.startWithWindows });
+      } catch (_) {}
+    }
   });
 
   ipcMain.on('update-presence', (event, trackData) => {
@@ -3411,6 +4402,13 @@ function createWindow() {
     sendToWindow(window, 'mini-player-toggled', state.isMiniPlayer);
   });
 
+  window.on('close', (e) => {
+    if (desktopPrefs.closeToTray && !isQuitting) {
+      e.preventDefault();
+      window.hide();
+    }
+  });
+
   // Mini-player state is owned by the window and controlled by the one-time IPC handlers.
   window.on('closed', () => {
     if (state.resizeLockTimer) clearTimeout(state.resizeLockTimer);
@@ -3448,12 +4446,35 @@ app.whenReady().then(() => {
   startAntiDpiBridge();
   registerIpcHandlers();
   createWindow();
+  initSystemTray();
+  registerGlobalMediaShortcuts();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
+app.on('before-quit', () => {
+  isQuitting = true;
+  if (capsuleWindow && !capsuleWindow.isDestroyed()) {
+    try { capsuleWindow.destroy(); } catch (_) {}
+    capsuleWindow = null;
+  }
+  if (tray && !tray.isDestroyed()) {
+    try { tray.destroy(); } catch (_) {}
+    tray = null;
+  }
+});
+
+app.on('will-quit', () => {
+  try {
+    if (globalShortcut && typeof globalShortcut.unregisterAll === 'function') {
+      globalShortcut.unregisterAll();
+    }
+  } catch (_) {}
+});
+
 app.on('window-all-closed', () => {
+  if (desktopPrefs.closeToTray && !isQuitting) return;
   if (process.platform !== 'darwin') app.quit();
 });

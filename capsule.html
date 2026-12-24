@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GlassPlayer Capsule</title>
+  <link rel="stylesheet" href="css/components/capsule.css">
+</head>
+<body>
+  <div id="capsule-stage" class="capsule-stage" data-anchor="top-center" data-shape="drop" data-surface="sync" data-state="idle" data-tone="dark" data-slim="false" data-ghost="false">
+    <div id="capsule-wake-lip" class="capsule-wake-lip" aria-hidden="true"></div>
+
+    <div id="capsule-shell-wrap" class="capsule-shell-wrap">
+      <!-- Concave outer ear fillets for docked Drop at top-center -->
+      <svg class="capsule-ear capsule-ear-left" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M16 0 L0 0 C8.837 0 16 7.163 16 16 Z" fill="currentColor"></path>
+      </svg>
+
+      <div id="capsule-shell" class="capsule-shell" role="region" aria-label="GlassPlayer Dynamic Capsule">
+        <div class="capsule-bg-layer" aria-hidden="true"></div>
+        <div class="capsule-bg-image" aria-hidden="true"></div>
+        <div class="capsule-scrim" aria-hidden="true"></div>
+        <div class="capsule-cover-glow" aria-hidden="true"></div>
+
+        <!-- Volume feedback pill -->
+        <div id="capsule-vol-hud" class="capsule-vol-hud" aria-live="polite">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+          <span id="capsule-vol-hud-val">80%</span>
+        </div>
+
+        <!-- Slim Idle Bar -->
+        <div class="capsule-slim-bar" aria-hidden="true">
+          <span class="capsule-slim-fill" id="capsule-slim-fill"></span>
+        </div>
+
+        <!-- Idle / Peek Compact Layer -->
+        <div class="capsule-compact-row">
+          <div class="capsule-mini-cover-wrap">
+            <img id="cap-compact-cover" class="capsule-mini-cover" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><rect width='48' height='48' rx='10' fill='%2320222e'/><polygon points='19 15 33 24 19 33' fill='%238c93aa'/></svg>" alt="">
+          </div>
+          <div class="capsule-compact-text">
+            <div class="capsule-peek-badge">Сейчас играет</div>
+            <div id="cap-compact-title" class="capsule-compact-title">Ничего не играет</div>
+            <div id="cap-compact-artist" class="capsule-compact-artist">GlassPlayer</div>
+          </div>
+          <div id="cap-eq" class="capsule-eq" aria-hidden="true">
+            <i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+
+        <!-- Expanded Interactive Layer -->
+        <div class="capsule-expanded-body">
+          <div class="cap-exp-top">
+            <div class="cap-exp-cover-wrap">
+              <img id="cap-exp-cover" class="cap-exp-cover" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'><rect width='96' height='96' rx='18' fill='%2320222e'/><polygon points='38 30 66 48 38 66' fill='%238c93aa'/></svg>" alt="">
+            </div>
+
+            <div class="cap-exp-meta">
+              <div class="cap-marquee-wrap">
+                <div id="cap-exp-title" class="cap-exp-title">Ничего не играет</div>
+              </div>
+              <div id="cap-exp-artist" class="cap-exp-artist">GlassPlayer</div>
+              <div id="cap-lyric-line" class="cap-lyric-line hidden"></div>
+            </div>
+
+            <div class="cap-micro-tools">
+              <button type="button" id="cap-like-btn" class="cap-icon-btn" title="В избранное" aria-label="Нравится" aria-pressed="false">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+              </button>
+              <button type="button" id="cap-lock-btn" class="cap-icon-btn" title="Закрепить / открепить позицию" aria-label="Закрепить позицию">
+                <svg class="icon-locked" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                <svg class="icon-unlocked hidden" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>
+              </button>
+              <button type="button" id="cap-ghost-btn" class="cap-icon-btn" title="Ghost Mode — прозрачный клик (Alt+Shift+G)" aria-label="Ghost Mode">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+              </button>
+              <button type="button" id="cap-mini-btn" class="cap-icon-btn" title="Открыть мини-плеер" aria-label="Мини-плеер">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+              </button>
+              <button type="button" id="cap-restore-btn" class="cap-icon-btn" title="Развернуть GlassPlayer" aria-label="Открыть окно">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="cap-progress-row">
+            <span id="cap-time-cur" class="cap-time">0:00</span>
+            <input type="range" id="cap-progress-slider" class="cap-progress-slider" min="0" max="100" step="0.1" value="0" aria-label="Позиция воспроизведения">
+            <span id="cap-time-rem" class="cap-time">-0:00</span>
+          </div>
+
+          <div class="cap-controls-row">
+            <button type="button" id="cap-shuffle-btn" class="cap-ctrl-btn" title="Перемешивание" aria-label="Перемешать" aria-pressed="false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+            </button>
+            <button type="button" id="cap-prev-btn" class="cap-ctrl-btn" title="Предыдущий" aria-label="Предыдущий трек">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="4" width="2.2" height="16" rx="1"/></svg>
+            </button>
+            <button type="button" id="cap-play-btn" class="cap-play-btn" title="Воспроизведение / Пауза" aria-label="Воспроизвести или приостановить">
+              <svg id="cap-play-icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="margin-left:1px;"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <svg id="cap-pause-icon" class="hidden" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+            </button>
+            <button type="button" id="cap-next-btn" class="cap-ctrl-btn" title="Следующий" aria-label="Следующий трек">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"/><rect x="16.8" y="4" width="2.2" height="16" rx="1"/></svg>
+            </button>
+            <button type="button" id="cap-repeat-btn" class="cap-ctrl-btn" title="Повтор" aria-label="Повтор" data-repeat-mode="off">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+              <span class="cap-repeat-one-badge">1</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <svg class="capsule-ear capsule-ear-right" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M0 0 L16 0 C7.163 0 0 7.163 0 16 Z" fill="currentColor"></path>
+      </svg>
+    </div>
+  </div>
+
+  <script src="js/capsule/capsule.js"></script>
+</body>
+</html>

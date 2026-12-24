@@ -16,7 +16,21 @@
   const GP = root.GP = root.GP || {};
 
   const WEB_LIBRARY_KEY = 'gp_bg_library_web_v1';
+  const HISTORY_KEY = 'gp_bg_gallery_history_v1';
   const CACHE_TTL_MS = 10 * 60 * 1000;
+  const POPULAR_CHIPS = Object.freeze([
+    'Человек-паук',
+    'Киберпанк',
+    'Аниме дождь',
+    'JDM ночь',
+    'Космос',
+    'Годжо'
+  ]);
+  const ORIENTATIONS = Object.freeze([
+    { id: 'all', label: 'Все форматы' },
+    { id: 'landscape', label: '16:9' },
+    { id: 'portrait', label: 'Вертикальные' }
+  ]);
 
   const RU_TO_EN = Object.freeze({
     'аниме': 'anime',
@@ -261,11 +275,13 @@
   ]);
 
   let _isOpen = false;
-  let _target = 'main'; // 'main' | 'mini'
+  let _target = 'main'; // 'main' | 'mini' | 'capsule'
   let _view = 'explore'; // 'explore' | 'library'
   let _query = '';
+  let _translatedQuery = '';
   let _category = 'trending';
   let _type = 'all';
+  let _orientation = 'all'; // 'all' | 'landscape' | 'portrait'
   let _sort = 'popular';
   let _ecoMode = true;
   let _libFilter = 'all'; // 'all' | 'wallpaper' | 'gif' | 'video' | 'favorite'
@@ -402,8 +418,44 @@
     });
   }
 
-  async function fetchSearchResults({ query = '', category = 'trending', type = 'all', sort = 'popular', page = 1 } = {}) {
-    const cacheKey = `${category}|${type}|${sort}|${page}|${String(query || '').trim().toLowerCase()}`;
+  function readSearchHistory() {
+    if (typeof localStorage === 'undefined') return [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+      return Array.isArray(parsed) ? parsed.filter(x => typeof x === 'string' && x.trim()).slice(0, 6) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function pushSearchHistory(rawQuery) {
+    const q = String(rawQuery || '').trim();
+    if (!q || typeof localStorage === 'undefined') return;
+    try {
+      const next = [q, ...readSearchHistory().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 6);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+    } catch (_) {}
+  }
+
+  function clearSearchHistory() {
+    if (typeof localStorage === 'undefined') return;
+    try { localStorage.removeItem(HISTORY_KEY); } catch (_) {}
+  }
+
+  function filterByOrientationClient(items, orientation = 'all') {
+    if (!Array.isArray(items) || orientation === 'all') return items || [];
+    return items.filter((item) => {
+      const w = Number(item?.width) || 0;
+      const h = Number(item?.height) || 0;
+      if (!w || !h) return true;
+      if (orientation === 'landscape') return w >= h * 1.05;
+      if (orientation === 'portrait') return h >= w * 1.02;
+      return true;
+    });
+  }
+
+  async function fetchSearchResults({ query = '', category = 'trending', type = 'all', orientation = 'all', sort = 'popular', page = 1 } = {}) {
+    const cacheKey = `${category}|${type}|${orientation}|${sort}|${page}|${String(query || '').trim().toLowerCase()}`;
     const cached = _searchCache.get(cacheKey);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
       return cached.data;
@@ -411,7 +463,7 @@
 
     const api = getElectronAPI();
     if (api && typeof api.searchBackgroundGallery === 'function') {
-      const res = await api.searchBackgroundGallery({ query, category, type, sort, page });
+      const res = await api.searchBackgroundGallery({ query, category, type, orientation, sort, page });
       if (res && Array.isArray(res.items)) {
         _searchCache.set(cacheKey, { at: Date.now(), data: res });
         return res;
@@ -419,9 +471,15 @@
       throw new Error('Серверы галереи не ответили');
     }
 
-    // Web preview fallback: try curated starter set + optional public Konachan CORS/JSON
+    // Web preview fallback: try curated starter set
     const starter = page === 1 ? filterWebStarterItems({ query, category, type }) : [];
-    const data = { items: starter.length ? starter : WEB_STARTER_ITEMS.filter(i => type === 'all' || i.mediaType === type), page, hasMore: false };
+    const baseList = starter.length ? starter : WEB_STARTER_ITEMS.filter(i => type === 'all' || i.mediaType === type);
+    const data = {
+      items: filterByOrientationClient(baseList, orientation),
+      page,
+      hasMore: false,
+      translatedQuery: translateQuery(query)
+    };
     _searchCache.set(cacheKey, { at: Date.now(), data });
     return data;
   }
@@ -451,7 +509,7 @@
       isVideo: Boolean(item.isVideoMain || item.mediaType === 'video'),
       favorite: false,
       sizeBytes: Number(item.sizeBytes) || (item.mediaType === 'gif' ? 620000 : 1200000),
-      localUrl: item.localUrl || (target === 'mini' && item.miniDownloadUrl ? item.miniDownloadUrl : (item.downloadUrl || item.previewUrl)),
+      localUrl: item.localUrl || ((target === 'mini' || target === 'capsule') && item.miniDownloadUrl ? item.miniDownloadUrl : (item.downloadUrl || item.previewUrl)),
       thumbLocalUrl: item.thumbLocalUrl || item.thumbUrl || item.previewUrl,
       previewVideoUrl: item.previewVideoUrl || null,
       savedAt: Date.now()
@@ -521,11 +579,16 @@
   async function applyBackgroundItem(item, target = 'main', { extractPalette = false, openCropAfter = false } = {}) {
     if (!item) return null;
     try {
-      showToast(target === 'mini' ? 'Сохраняем фон для мини-плеера...' : 'Сохраняем фон в локальную библиотеку...', 'info');
+      const saveMsg = target === 'mini'
+        ? 'Сохраняем фон для мини-плеера...'
+        : target === 'capsule'
+          ? 'Сохраняем фон для Капсулы...'
+          : 'Сохраняем фон в локальную библиотеку...';
+      showToast(saveMsg, 'info');
       const saved = await saveItemToLibrary(item, target);
       if (!saved) throw new Error('Не удалось сохранить файл');
       const bgRef = saved.localUrl || item.downloadUrl || item.previewUrl;
-      const isVideo = target === 'mini' ? false : Boolean(saved.isVideo);
+      const isVideo = (target === 'mini' || target === 'capsule') ? false : Boolean(saved.isVideo);
 
       if (target === 'mini') {
         if (typeof localStorage !== 'undefined') localStorage.setItem('gp_mini_bg_image', bgRef);
@@ -535,6 +598,13 @@
         GP.Theme?.commitCustomTheme?.({ ...stored, miniBgMode: 'custom' }, { persist: true });
         emitBackgroundChanged('mini', bgRef, false);
         showToast('Фон мини-плеера применён!', 'success', 'Мини-плеер');
+      } else if (target === 'capsule') {
+        if (typeof localStorage !== 'undefined') localStorage.setItem('gp_capsule_bg_image', bgRef);
+        GP.Theme?.applyCapsuleBackgroundImage?.(bgRef);
+        const stored = GP.Theme?.getStoredCustomTheme?.() || {};
+        GP.Theme?.commitCustomTheme?.({ ...stored, capsuleSurface: 'custom' }, { persist: true });
+        emitBackgroundChanged('capsule', bgRef, false);
+        showToast('Фон Капсулы применён!', 'success', 'Динамическая капсула');
       } else {
         if (typeof localStorage !== 'undefined') {
           localStorage.setItem('gp_bg_image', bgRef);
@@ -563,10 +633,11 @@
         }
       }
 
-      if (openCropAfter && !isVideo) {
+      if (openCropAfter) {
         close();
         if (typeof root.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-          root.dispatchEvent(new CustomEvent('gp:open-bg-crop', { detail: { target, imageUrl: bgRef } }));
+          const cropTarget = target === 'capsule' ? 'main' : target;
+          root.dispatchEvent(new CustomEvent('gp:open-bg-crop', { detail: { target: cropTarget, imageUrl: bgRef, isVideo } }));
         }
       } else {
         renderContent();
@@ -613,7 +684,7 @@
           <div class="bg-gallery-search-line">
             <div class="bg-gallery-search-box">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
-              <input type="text" id="bg-gallery-search-input" placeholder="Поиск фонов и GIF: аниме, киберпанк, дождь, dark, neon..." autocomplete="off">
+              <input type="text" id="bg-gallery-search-input" placeholder="Поиск на русском или английском: человек-паук, годжо, киберпанк, jdm..." autocomplete="off">
               <button type="button" id="bg-gallery-search-clear" class="bg-gallery-clear-x hidden" aria-label="Очистить поиск">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 6 12 12M18 6 6 18"/></svg>
               </button>
@@ -624,12 +695,15 @@
             </div>
           </div>
 
+          <div id="bg-gallery-quick-bar" class="bg-gallery-quick-bar"></div>
+
           <div class="bg-gallery-filter-line">
             <div class="bg-gallery-cats" role="group" aria-label="Категории">
               ${CATEGORIES.map(c => `<button type="button" class="bg-gallery-cat-chip${c.id === 'trending' ? ' active' : ''}" data-bg-cat="${c.id}">${escapeHTML(c.label)}</button>`).join('')}
             </div>
             <div class="bg-gallery-meta-toggles">
               <span id="bg-gallery-source-status" class="bg-gallery-disk-pill hidden"></span>
+              <button type="button" id="bg-gallery-orient-btn" class="bg-gallery-mini-toggle" title="Формат / ориентация">Все форматы</button>
               <button type="button" id="bg-gallery-sort-btn" class="bg-gallery-mini-toggle" title="Сортировка">Популярное</button>
               <button type="button" id="bg-gallery-eco-btn" class="bg-gallery-mini-toggle active" title="Статичные превью в сетке, анимация только при наведении">Эконом-режим</button>
             </div>
@@ -664,12 +738,65 @@
     bindOverlayEvents(overlay);
   }
 
+  function renderQuickBar() {
+    const bar = document.getElementById('bg-gallery-quick-bar');
+    if (!bar) return;
+
+    const history = readSearchHistory();
+    const parts = [];
+
+    if (_query && _translatedQuery && _translatedQuery.toLowerCase() !== _query.toLowerCase()) {
+      parts.push(`<span class="bg-gallery-translate-pill" id="bg-gallery-translate-pill">Поиск в мировых базах: «${escapeHTML(_query)}» → ${escapeHTML(_translatedQuery)}</span>`);
+    }
+
+    if (history.length > 0 && !_query) {
+      parts.push(`<span class="bg-gallery-quick-label">Недавние:</span>`);
+      history.forEach((h) => {
+        parts.push(`<button type="button" class="bg-gallery-quick-chip is-history" data-quick-query="${escapeHTML(h)}">${escapeHTML(h)}</button>`);
+      });
+      parts.push(`<button type="button" class="bg-gallery-quick-clear" id="bg-gallery-clear-history" title="Очистить историю">Очистить</button>`);
+    } else if (!_query) {
+      parts.push(`<span class="bg-gallery-quick-label">Популярное:</span>`);
+      POPULAR_CHIPS.forEach((q) => {
+        parts.push(`<button type="button" class="bg-gallery-quick-chip" data-quick-query="${escapeHTML(q)}">${escapeHTML(q)}</button>`);
+      });
+    }
+
+    bar.innerHTML = parts.join('');
+    bar.classList.toggle('hidden', parts.length === 0);
+
+    bar.querySelectorAll('[data-quick-query]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const q = btn.dataset.quickQuery || '';
+        const inp = document.getElementById('bg-gallery-search-input');
+        const clearX = document.getElementById('bg-gallery-search-clear');
+        if (inp) inp.value = q;
+        if (clearX) clearX.classList.toggle('hidden', !q);
+        _query = q;
+        pushSearchHistory(q);
+        updateHeaderUI();
+        runSearch(true);
+      });
+    });
+
+    bar.querySelector('#bg-gallery-clear-history')?.addEventListener('click', () => {
+      clearSearchHistory();
+      renderQuickBar();
+    });
+  }
+
   function updateHeaderUI() {
     const overlay = document.getElementById('bg-gallery-overlay');
     if (!overlay) return;
 
     const chip = document.getElementById('bg-gallery-target-chip');
-    if (chip) chip.textContent = _target === 'mini' ? 'Для мини-плеера (370×110)' : 'Для основного плеера';
+    if (chip) {
+      chip.textContent = _target === 'mini'
+        ? 'Для мини-плеера (370×110)'
+        : _target === 'capsule'
+          ? 'Для Капсулы (Dynamic Drop)'
+          : 'Для основного плеера';
+    }
 
     overlay.querySelectorAll('.bg-gallery-tab').forEach(btn => {
       const active = btn.dataset.galleryView === _view;
@@ -684,12 +811,20 @@
     overlay.querySelectorAll('.bg-gallery-cat-chip').forEach(b => b.classList.toggle('active', b.dataset.bgCat === _category));
     overlay.querySelectorAll('.bg-gallery-lib-chip').forEach(b => b.classList.toggle('active', b.dataset.libFilter === _libFilter));
 
+    const orientBtn = document.getElementById('bg-gallery-orient-btn');
+    if (orientBtn) {
+      const curOrient = ORIENTATIONS.find(o => o.id === _orientation) || ORIENTATIONS[0];
+      orientBtn.textContent = curOrient.label;
+      orientBtn.classList.toggle('active', _orientation !== 'all');
+    }
+
     const sortBtn = document.getElementById('bg-gallery-sort-btn');
     if (sortBtn) sortBtn.textContent = _sort === 'new' ? 'Новое' : 'Популярное';
 
     const ecoBtn = document.getElementById('bg-gallery-eco-btn');
     if (ecoBtn) ecoBtn.classList.toggle('active', _ecoMode);
 
+    renderQuickBar();
     updateSourceStatusPill();
     updateLibraryBadge();
   }
@@ -730,20 +865,23 @@
     const padPct = Math.round(aspect * 100);
     const mainActive = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_image')) === item.localUrl && Boolean(item.localUrl);
     const miniActive = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_mini_bg_image')) === item.localUrl && Boolean(item.localUrl);
+    const capActive = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_capsule_bg_image')) === item.localUrl && Boolean(item.localUrl);
 
     const staticThumb = item.thumbLocalUrl || item.thumbUrl || item.previewUrl || '';
     const liveHover = (!_ecoMode && item.mediaType === 'gif' && item.hoverUrl) ? item.hoverUrl : staticThumb;
     const typeLabel = item.mediaType === 'video' ? 'LIVE' : (item.mediaType === 'gif' ? 'GIF' : ((item.width >= 2560) ? '4K' : 'HD'));
+    const applyLabel = _target === 'mini' ? 'В мини' : (_target === 'capsule' ? 'В капсулу' : 'Применить');
 
     return `
       <article class="bg-gallery-card" data-item-id="${escapeHTML(item.id)}" tabindex="0">
         <div class="bg-gallery-media" style="padding-bottom:${padPct}%;">
-          <img src="${escapeHTML(liveHover)}" data-static-src="${escapeHTML(staticThumb)}" data-hover-src="${escapeHTML(item.hoverUrl || '')}" alt="${escapeHTML(item.title || '')}" loading="lazy" decoding="async">
+          <img src="${escapeHTML(liveHover)}" data-static-src="${escapeHTML(staticThumb)}" data-hover-src="${escapeHTML(item.hoverUrl || '')}" data-fallback-src="${escapeHTML(item.previewUrl || '')}" alt="${escapeHTML(item.title || '')}" loading="lazy" decoding="async">
           <div class="bg-gallery-badges">
             <span class="bg-g-badge type-${escapeHTML(item.mediaType)}">${typeLabel}</span>
             ${saved && !isLibView ? '<span class="bg-g-badge saved">В библиотеке</span>' : ''}
             ${mainActive ? '<span class="bg-g-badge active-bg">Плеер</span>' : ''}
             ${miniActive ? '<span class="bg-g-badge active-bg">Мини</span>' : ''}
+            ${capActive ? '<span class="bg-g-badge active-bg">Капсула</span>' : ''}
           </div>
           <div class="bg-gallery-card-hover">
             <div class="bg-gallery-hover-actions">
@@ -753,7 +891,7 @@
               ` : `
                 <button type="button" class="bg-card-action" data-act="save">${saved ? 'Сохранено' : 'Скачать'}</button>
               `}
-              <button type="button" class="bg-card-action primary" data-act="apply">${_target === 'mini' ? 'В мини' : 'Применить'}</button>
+              <button type="button" class="bg-card-action primary" data-act="apply">${applyLabel}</button>
             </div>
           </div>
         </div>
@@ -768,6 +906,17 @@
   function attachCardEvents(card, item, isLib = false) {
     const motionOff = document.documentElement?.classList?.contains('gp-motion-off');
     const img = card.querySelector('img');
+    if (img) {
+      img.addEventListener('error', () => {
+        const fb = img.dataset.fallbackSrc;
+        if (fb && !img.dataset.triedFallback && img.src !== fb) {
+          img.dataset.triedFallback = '1';
+          img.src = fb;
+        } else {
+          card.style.display = 'none';
+        }
+      });
+    }
     if (img && _ecoMode && !motionOff && img.dataset.hoverSrc) {
       card.addEventListener('mouseenter', () => { img.src = img.dataset.hoverSrc; });
       card.addEventListener('mouseleave', () => { img.src = img.dataset.staticSrc; });
@@ -904,7 +1053,29 @@
     if (!isLib && _searchError && list.length === 0) {
       disconnectSentinel();
       grid.className = 'bg-gallery-empty-wrap';
-      grid.innerHTML = `<div class="bg-gallery-empty"><span>Не удалось загрузить онлайн-каталог: ${escapeHTML(_searchError)}</span><button type="button" class="bg-gallery-btn primary" id="bg-gallery-retry-btn">Повторить</button></div>`;
+      const needsRelaunch = /No handler registered/i.test(_searchError);
+      if (needsRelaunch) {
+        grid.innerHTML = `
+          <div class="bg-gallery-recovery-card">
+            <div class="bg-gallery-recovery-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+            </div>
+            <div class="bg-gallery-recovery-title">Нужен перезапуск после обновления</div>
+            <div class="bg-gallery-recovery-desc">Приложение обновилось в фоне, но основному процессу нужно перезапуститься для активации новой галереи фонов.</div>
+            <div class="bg-gallery-recovery-actions">
+              <button type="button" class="bg-gallery-btn primary" id="bg-gallery-relaunch-btn">Перезапустить сейчас</button>
+              <button type="button" class="bg-gallery-btn" id="bg-gallery-retry-btn">Повторить</button>
+            </div>
+          </div>
+        `;
+        grid.querySelector('#bg-gallery-relaunch-btn')?.addEventListener('click', () => {
+          const api = getElectronAPI();
+          if (api && typeof api.relaunchApp === 'function') api.relaunchApp();
+          else showToast('Перезапустите GlassPlayer вручную', 'info');
+        });
+      } else {
+        grid.innerHTML = `<div class="bg-gallery-empty"><span>Не удалось загрузить онлайн-каталог: ${escapeHTML(_searchError)}</span><button type="button" class="bg-gallery-btn primary" id="bg-gallery-retry-btn">Повторить</button></div>`;
+      }
       grid.querySelector('#bg-gallery-retry-btn')?.addEventListener('click', () => runSearch(true));
       footer.innerHTML = '';
       updateSourceStatusPill();
@@ -960,9 +1131,11 @@
     if (!box) return;
     const saved = isItemSaved(item.id);
     const isVideo = Boolean(item.previewVideoUrl || item.isVideoMain || item.isVideo);
+    const lbFallback = item.thumbLocalUrl || item.thumbUrl || '';
+    const lbPrimary = item.localUrl || item.previewUrl || lbFallback;
     const mediaHtml = isVideo
-      ? `<video class="bg-lb-media" src="${escapeHTML(item.localUrl || item.previewVideoUrl || item.downloadUrl)}" poster="${escapeHTML(item.thumbLocalUrl || item.thumbUrl || '')}" autoplay loop muted playsinline></video>`
-      : `<img class="bg-lb-media" src="${escapeHTML(item.localUrl || item.previewUrl || item.thumbUrl)}" alt="${escapeHTML(item.title || '')}">`;
+      ? `<video class="bg-lb-media" src="${escapeHTML(item.localUrl || item.previewVideoUrl || item.downloadUrl)}" poster="${escapeHTML(lbFallback)}" autoplay loop muted playsinline></video>`
+      : `<img class="bg-lb-media" src="${escapeHTML(lbPrimary)}" data-fallback-src="${escapeHTML(lbFallback)}" alt="${escapeHTML(item.title || '')}" onerror="if(this.dataset.fallbackSrc&&!this.dataset.triedFallback&&this.src!==this.dataset.fallbackSrc){this.dataset.triedFallback='1';this.src=this.dataset.fallbackSrc;}">`;
 
     box.innerHTML = `
       <div class="bg-gallery-lightbox-card">
@@ -977,8 +1150,9 @@
           </div>
           <div class="bg-lb-actions">
             <button type="button" id="bg-lb-save" class="bg-gallery-btn"${saved ? ' disabled' : ''}>${saved ? 'В библиотеке' : 'Скачать'}</button>
-            ${!isVideo ? '<button type="button" id="bg-lb-crop" class="bg-gallery-btn">Кадрировать</button>' : ''}
+            <button type="button" id="bg-lb-crop" class="bg-gallery-btn">Кадрировать</button>
             <button type="button" id="bg-lb-palette" class="bg-gallery-btn">Фон + палитра</button>
+            <button type="button" id="bg-lb-capsule" class="bg-gallery-btn">В Капсулу</button>
             <button type="button" id="bg-lb-mini" class="bg-gallery-btn">В мини-плеер</button>
             <button type="button" id="bg-lb-main" class="bg-gallery-btn primary">На фон плеера</button>
           </div>
@@ -986,6 +1160,19 @@
       </div>
     `;
     box.classList.remove('hidden');
+
+    const lbImg = box.querySelector('img.bg-lb-media');
+    if (lbImg) {
+      const applyLbFallback = () => {
+        const fb = lbImg.dataset.fallbackSrc;
+        if (fb && !lbImg.dataset.triedFallback && lbImg.src !== fb) {
+          lbImg.dataset.triedFallback = '1';
+          lbImg.src = fb;
+        }
+      };
+      lbImg.addEventListener('error', applyLbFallback);
+      if (lbImg.complete && lbImg.naturalWidth === 0) applyLbFallback();
+    }
 
     box.querySelector('#bg-lb-close')?.addEventListener('click', closeLightbox);
     box.addEventListener('click', (e) => { if (e.target === box) closeLightbox(); });
@@ -1008,6 +1195,10 @@
     });
     box.querySelector('#bg-lb-mini')?.addEventListener('click', async () => {
       await applyBackgroundItem(item, 'mini');
+      closeLightbox();
+    });
+    box.querySelector('#bg-lb-capsule')?.addEventListener('click', async () => {
+      await applyBackgroundItem(item, 'capsule');
       closeLightbox();
     });
     box.querySelector('#bg-lb-palette')?.addEventListener('click', async () => {
@@ -1047,17 +1238,19 @@
     }
 
     try {
-      const res = await fetchSearchResults({ query: _query, category: _category, type: _type, sort: _sort, page: _page });
+      const res = await fetchSearchResults({ query: _query, category: _category, type: _type, orientation: _orientation, sort: _sort, page: _page });
       if (reqId !== _searchReqId) return;
       const incoming = Array.isArray(res?.items) ? res.items : [];
       const incProv = Array.isArray(res?.providers) ? res.providers : [...new Set(incoming.map(x => x.provider).filter(Boolean))];
       _hasMore = Boolean(res?.hasMore);
+      _translatedQuery = String(res?.translatedQuery || '');
       _searchError = null;
 
       if (reset) {
         _items = incoming;
         _providers = incProv;
         _loading = false;
+        renderQuickBar();
         renderContent();
       } else {
         const seen = new Set(_items.map(x => x.id));
@@ -1109,7 +1302,10 @@
     const clearX = document.getElementById('bg-gallery-search-clear');
     const doSearch = () => {
       _query = (input?.value || '').trim();
+      _translatedQuery = '';
+      if (_query) pushSearchHistory(_query);
       if (clearX) clearX.classList.toggle('hidden', !_query);
+      renderQuickBar();
       runSearch(true);
     };
     document.getElementById('bg-gallery-search-btn')?.addEventListener('click', doSearch);
@@ -1119,6 +1315,8 @@
       if (input) input.value = '';
       clearX.classList.add('hidden');
       _query = '';
+      _translatedQuery = '';
+      renderQuickBar();
       runSearch(true);
     });
 
@@ -1147,6 +1345,12 @@
       });
     });
 
+    document.getElementById('bg-gallery-orient-btn')?.addEventListener('click', () => {
+      const idx = ORIENTATIONS.findIndex(o => o.id === _orientation);
+      _orientation = ORIENTATIONS[(idx + 1) % ORIENTATIONS.length].id;
+      updateHeaderUI();
+      runSearch(true);
+    });
     document.getElementById('bg-gallery-sort-btn')?.addEventListener('click', () => {
       _sort = _sort === 'popular' ? 'new' : 'popular';
       updateHeaderUI();
@@ -1172,7 +1376,7 @@
   async function open(options = {}) {
     if (typeof document === 'undefined') return;
     ensureMounted();
-    _target = options.target === 'mini' ? 'mini' : 'main';
+    _target = options.target === 'mini' ? 'mini' : (options.target === 'capsule' ? 'capsule' : 'main');
     _view = options.view === 'library' ? 'library' : 'explore';
     if (options.type && ['all', 'gif', 'wallpaper', 'video'].includes(options.type)) _type = options.type;
     if (options.category && CATEGORIES.some(c => c.id === options.category)) _category = options.category;
@@ -1215,11 +1419,14 @@
     deleteLibraryItem,
     toggleFavoriteItem,
     translateQuery,
+    filterByOrientation: filterByOrientationClient,
     isSafeTags,
     distributeIntoMasonry,
     fetchSearchResults,
     CATEGORIES,
     TYPES,
+    ORIENTATIONS,
+    POPULAR_CHIPS,
     WEB_STARTER_ITEMS
   };
 

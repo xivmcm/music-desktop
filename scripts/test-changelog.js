@@ -82,7 +82,7 @@ const mockDocument = {
 };
 
 const mockWindow = {
-  APP_VERSION: '1.24.1',
+  APP_VERSION: '1.25.0',
   localStorage: mockLocalStorage,
   document: mockDocument,
   requestAnimationFrame: (cb) => cb(),
@@ -110,16 +110,28 @@ test('CHANGELOG_REGISTRY has at least 7 version entries', () => {
   assert.ok(reg.length >= 7);
 });
 
-test('First changelog entry is v1.24.1', () => {
+test('First changelog entry is v1.25.0', () => {
   const latest = mockWindow.GP.Components.Changelog.CHANGELOG_REGISTRY[0];
-  assert.strictEqual(latest.version, '1.24.1');
-  assert.strictEqual(latest.tag, 'v1.24.1');
+  assert.strictEqual(latest.version, '1.25.0');
+  assert.strictEqual(latest.tag, 'v1.25.0');
 });
 
-test('Changelog categories for v1.24.1 contain gallery', () => {
+test('Changelog categories for v1.25.0 contain capsule', () => {
+  const latest = mockWindow.GP.Components.Changelog.CHANGELOG_REGISTRY[0];
+  assert.ok(latest.categories.some(c => c.id === 'capsule'));
+  assert.ok(latest.categories.some(c => c.id === 'gallery2'));
+  assert.ok(latest.categories.some(c => c.id === 'essentials'));
+});
+
+test('Legacy gallery entry still exists for v1.24.1', () => {
+  const prev = mockWindow.GP.Components.Changelog.CHANGELOG_REGISTRY.find(e => e.version === '1.24.1');
+  assert.ok(prev && prev.categories.some(c => c.id === 'gallery'));
+});
+
+test('Changelog categories for v1.25.0 include gallery2', () => {
   const latest = mockWindow.GP.Components.Changelog.CHANGELOG_REGISTRY[0];
   const ids = latest.categories.map(c => c.id);
-  assert.ok(ids.includes('gallery'));
+  assert.ok(ids.includes('gallery2'));
 });
 
 test('Changelog content contains zero emojis across all entries', () => {

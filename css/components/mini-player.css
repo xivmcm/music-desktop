@@ -206,8 +206,8 @@ html.gp-motion-off body.mini-player-active.window-mode-entering .mini-player-con
   background: rgba(255, 255, 255, 0.02);
   border-top-left-radius: var(--window-radius, 16px);
   border-top-right-radius: var(--window-radius, 16px);
-  -webkit-app-region: drag;
   user-select: none;
+  -webkit-user-select: none;
   cursor: grab;
 }
 

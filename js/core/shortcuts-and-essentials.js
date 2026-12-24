@@ -552,6 +552,8 @@
               ['Alt + Shift + P', 'Пауза / Продолжить'],
               ['Alt + Shift + →', 'Следующий трек'],
               ['Alt + Shift + ←', 'Предыдущий трек'],
+              [((typeof localStorage !== 'undefined' && localStorage.getItem('gp_global_mute_shortcut')) || 'Alt+Shift+M').replace(/\+/g, ' + '), 'Мут звука плеера (в играх)'],
+              ['Alt + Shift + ↑ / ↓', 'Громкость плеера +5% / −5%'],
               ['Alt + Shift + L', 'Лайк текущему треку'],
               ['Alt + Shift + C', 'Динамическая капсула'],
               ['Alt + Shift + G', 'Ghost Mode (сквозной клик)']

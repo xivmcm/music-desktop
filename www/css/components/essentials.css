@@ -4,14 +4,19 @@
    Track Context Menu, Hotkeys Cheat-Sheet Modal, Gaming Eco mode
    ========================================================================== */
 
-/* Gaming Eco Mode: silence animations & GPU blurs when minimized to Capsule */
+/* Gaming & Mini-Player Eco Mode: silence animations & GPU blurs when main UI is hidden */
 body.gp-gaming-eco #ambient-canvas,
 body.gp-gaming-eco #bg-video-element,
-body.gp-gaming-eco #expanded-wave-canvas {
+body.gp-gaming-eco #expanded-wave-canvas,
+body.mini-player-active #ambient-canvas,
+body.mini-player-active #bg-video-element,
+body.mini-player-active #expanded-wave-canvas {
   display: none !important;
 }
 
-body.gp-gaming-eco * {
+body.gp-gaming-eco *,
+body.mini-player-active .container *,
+body.mini-player-active .sidebar * {
   animation-play-state: paused !important;
 }
 

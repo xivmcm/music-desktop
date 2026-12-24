@@ -476,16 +476,31 @@
     playCountSession = {
       trackId: track?.id || null,
       continuousSeconds: 0,
-      counted: false
+      counted: false,
+      engagedNotified: false
     };
   }
 
   function maybeCommitQualifiedPlay() {
     const track = activePlayingTrack || playlist[currentTrackIndex];
     const player = getAudioPlayer();
-    if (!track || playCountSession.counted || playCountSession.trackId !== track.id) return;
+    if (!track || playCountSession.trackId !== track.id) return;
 
     const duration = currentTrackDuration || (player ? player.duration : 0) || 0;
+
+    // 20s+ engaged listening signal for My Wave 3.0 live steering
+    if (!playCountSession.engagedNotified) {
+      const engagedThreshold = (duration > 0 && duration < 55) ? Math.max(12, duration * 0.35) : 20;
+      if (playCountSession.continuousSeconds >= engagedThreshold) {
+        playCountSession.engagedNotified = true;
+        if (typeof window !== 'undefined' && window.GP?.Wave?.onTrackEngaged) {
+          try { window.GP.Wave.onTrackEngaged(track, playCountSession.continuousSeconds, duration); } catch (_) {}
+        }
+      }
+    }
+
+    if (playCountSession.counted) return;
+
     const listenedEnough = playCountSession.continuousSeconds >= 30;
     const passedHalf = duration > 0 && playCountSession.continuousSeconds >= duration * 0.5;
 
@@ -1077,8 +1092,10 @@
     const waveApi = typeof window !== 'undefined' ? window.GP?.Wave : null;
     if (waveApi && typeof waveApi.isActive === 'function' && waveApi.isActive() && prevTrack && !isAutoEnded) {
       const listenedSec = playCountSession.trackId === prevTrack.id ? playCountSession.continuousSeconds : 0;
-      if (listenedSec < 15 && typeof waveApi.onTrackSkipped === 'function') {
-        try { waveApi.onTrackSkipped(prevTrack, listenedSec); } catch (_) {}
+      const playerEl = getAudioPlayer();
+      const durSec = currentTrackDuration || (playerEl && Number.isFinite(playerEl.duration) ? playerEl.duration : 0) || 0;
+      if (listenedSec < 20 && typeof waveApi.onTrackSkipped === 'function') {
+        try { waveApi.onTrackSkipped(prevTrack, listenedSec, durSec); } catch (_) {}
       }
     }
 
@@ -1564,10 +1581,17 @@
           window.broadcastPlayerStatus();
         }
 
-        if (window.GP && window.GP.Visualizer && typeof window.GP.Visualizer.startVisualizer === 'function') {
-          window.GP.Visualizer.startVisualizer();
-        } else if (typeof window.startVisualizer === 'function') {
-          window.startVisualizer();
+        const isEcoOrHidden = typeof document !== 'undefined' && (
+          document.hidden ||
+          document.body?.classList?.contains('gp-gaming-eco') ||
+          document.body?.classList?.contains('mini-player-active')
+        );
+        if (!isEcoOrHidden) {
+          if (window.GP && window.GP.Visualizer && typeof window.GP.Visualizer.startVisualizer === 'function') {
+            window.GP.Visualizer.startVisualizer();
+          } else if (typeof window.startVisualizer === 'function') {
+            window.startVisualizer();
+          }
         }
       });
 

@@ -12,6 +12,16 @@
   let smoothBass = 0;
   let currentAmp = 0;
   let isResizeListenerAttached = false;
+  let cachedAccentColor = '#1db954';
+  let lastAccentSampleAt = 0;
+
+  function isVisualizerSuppressed() {
+    if (typeof document === 'undefined') return false;
+    if (document.hidden) return true;
+    const body = document.body;
+    if (!body || !body.classList) return false;
+    return body.classList.contains('gp-gaming-eco') || body.classList.contains('mini-player-active');
+  }
 
   function getCanvas() {
     if (!visualizerCanvas && typeof document !== 'undefined') {
@@ -44,6 +54,7 @@
     const canvas = getCanvas();
     if (!canvas) return;
     if (visualizerAnimationId) return;
+    if (isVisualizerSuppressed()) return;
 
     try {
       if (typeof localStorage !== 'undefined' && localStorage.getItem('gp_visualizer') !== 'true') return;
@@ -59,6 +70,11 @@
     let time = 0;
 
     function draw() {
+      if (isVisualizerSuppressed()) {
+        stopVisualizer();
+        return;
+      }
+
       try {
         if (typeof localStorage !== 'undefined' && localStorage.getItem('gp_visualizer') !== 'true') {
           stopVisualizer();
@@ -126,11 +142,13 @@
 
       time += 0.04;
 
-      let accentColor = '#1db954';
-      if (typeof window !== 'undefined' && typeof document !== 'undefined' && document.documentElement) {
+      const nowMs = Date.now();
+      if (nowMs - lastAccentSampleAt > 500 && typeof window !== 'undefined' && typeof document !== 'undefined' && document.documentElement) {
+        lastAccentSampleAt = nowMs;
         const styles = window.getComputedStyle(document.documentElement);
-        accentColor = styles.getPropertyValue('--accent-color').trim() || '#1db954';
+        cachedAccentColor = styles.getPropertyValue('--accent-color').trim() || '#1db954';
       }
+      const accentColor = cachedAccentColor;
 
       // Wave 1: Underlay wave (slightly out of phase, less opaque, slower)
       if (currentAmp > 0.1) {

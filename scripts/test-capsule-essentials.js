@@ -257,22 +257,27 @@ test('Zero emojis across new/updated v1.25.0 UI files', () => {
 });
 
 // 8. capsule.html & capsule.css key UI invariants
-test('capsule.html & capsule.css enforce Drop SVG ears & Pill adaptation', () => {
+test('capsule.html & capsule.css enforce Drop SVG ears, unclipped 464x204 frame, light EQ & smooth drag morph', () => {
   const html = fs.readFileSync(path.join(rootDir, 'capsule.html'), 'utf8');
   const css = fs.readFileSync(path.join(rootDir, 'css/components/capsule.css'), 'utf8');
   assert(html.includes('capsule-ear-left') && html.includes('capsule-ear-right'), 'Missing Drop SVG ears');
-  assert(css.includes('width: 440px') && css.includes('height: 184px'), 'Missing fixed 440x184 frame');
+  assert(html.includes('data-dragging="false"'), 'Missing data-dragging attribute on capsule-stage');
+  assert(css.includes('width: 464px') && css.includes('height: 204px'), 'Missing fixed 464x204 unclipped frame');
   assert(css.includes('[data-slim="true"][data-state="idle"] .capsule-shell'), 'Missing Whisper-Slim idle style');
   assert(css.includes('margin-right: -1px') && css.includes('margin-left: -1px'), 'Missing -1px Drop ear overlap to prevent seam');
   assert(css.includes('border: none') && css.includes('drop-shadow'), 'Missing borderless seamless Drop fusion shadow');
+  assert(!css.includes('backdrop-filter: blur'), 'Transparent capsule window must not burn CPU/GPU with useless backdrop-filter');
+  assert(css.includes('steps(6, end)'), 'Collapsed EQ must use low-FPS stepped cadence');
+  assert(css.includes('[data-dragging="true"] .capsule-ear'), 'Drop ears must smoothly collapse while dragging');
 });
 
-// 9. Capsule clickability, smooth DPI-safe drag & no setFrameRate(1)
-test('main.js removes capsule backgroundThrottling & setFrameRate(1) and adds smooth window drag', () => {
+// 9. Capsule clickability, eco CPU fixes, smooth drag/glide, mini->capsule bug fix & global mute hotkey
+test('main.js & renderer.js fix CPU leaks, mini->capsule ghost bug, smooth glide & global mute hotkey', () => {
   const capBlockStart = mainSrc.indexOf('function createCapsuleWindow()');
-  const capBlockEnd = mainSrc.indexOf('function enterCapsuleMode()');
+  const capBlockEnd = mainSrc.indexOf('function applyMainWindowModeSilently(');
   const capBlock = mainSrc.slice(capBlockStart, capBlockEnd);
   assert(!capBlock.includes('backgroundThrottling: false'), 'capsuleWindow must not combine focusable:false + backgroundThrottling:false');
+  assert(!mainSrc.includes('setBackgroundThrottling(false)'), 'Hidden mainWindow must not disable Chromium background throttling in capsule mode');
   assert(!mainSrc.includes('setFrameRate(1)'), 'main.js must not call setFrameRate(1) on non-OSR window');
   assert(!mainSrc.includes('setFrameRate(60)'), 'main.js must not call setFrameRate(60) on non-OSR window');
   assert(mainSrc.includes("ipcMain.on('window-drag-start'"), 'Missing window-drag-start IPC');
@@ -280,6 +285,14 @@ test('main.js removes capsule backgroundThrottling & setFrameRate(1) and adds sm
   assert(mainSrc.includes("ipcMain.on('window-drag-end'"), 'Missing window-drag-end IPC');
   assert(mainSrc.includes('screen.getCursorScreenPoint()'), 'Window drag must use getCursorScreenPoint');
   assert(mainSrc.includes('setFocusable(true)'), 'capsule-pointer-capture must enable focusable when interactive');
+  assert(mainSrc.includes('releaseMiniPlayerOnTop(mainWindow)'), 'enterCapsuleMode must release mini-player topmost before hiding');
+  assert(mainSrc.includes('animateCapsuleBounds'), 'Capsule must smoothly glide on drop/anchor change');
+  assert(mainSrc.includes("ipcMain.handle('set-global-mute-shortcut'"), 'Missing global mute shortcut IPC');
+  assert(mainSrc.includes("globalMuteShortcut: 'Alt+Shift+M'"), 'Missing default global mute shortcut');
+
+  const rendererSrc = fs.readFileSync(path.join(rootDir, 'renderer.js'), 'utf8');
+  assert(rendererSrc.includes('stopAmbientParticles'), 'renderer.js must call stopAmbientParticles (not stopAmbient typo)');
+  assert(rendererSrc.includes("type === 'toggle-mute'"), 'renderer.js must handle global toggle-mute command');
 });
 
 // 10. Audio output device switches both <audio> and AudioContext

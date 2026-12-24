@@ -1,18 +1,18 @@
 {
-  "version": "1.25.0",
-  "pub_date": "2026-12-24T04:00:00Z",
-  "changelog": "GlassPlayer v1.25.0:\n- Галерея фонов 2.0: исправлен bootstrap hot-update (ошибка bg-gallery-search), подключены Fonwall HD, двухдвижковый Giphy и умный перевод RU/EN запросов\n- Динамическая капсула (Dynamic Drop / Pill) с SVG-углами, Whisper-Slim, Ghost Mode, строкой текста и игровым Эко-режимом (0% FPS Drop)\n- Системный трей Windows, глобальные медиа-клавиши, игровые хоткеи (Alt+Shift+...), памятка '?', таймер сна, 3-режимный повтор, очередь и выбор устройства вывода звука",
+  "version": "1.25.1",
+  "pub_date": "2026-12-24T13:30:00Z",
+  "changelog": "GlassPlayer v1.25.1:\n- Оптимизация ЦП капсулы и мини-плеера (закрыты фоновые утечки, лёгкий EQ, убран лишний backdrop-filter)\n- Исправлена обрезанная тень капсулы, добавлен плавный морфинг «капли» при перетаскивании и свободное позиционирование с магнитным докингом\n- Исправлен баг мини-плеера при открытии капсулы, добавлены плавные переходы всех окон\n- Глобальный мут (Alt+Shift+M, с переназначением в настройках) и громкость (Alt+Shift+Up/Down) в играх и свёрнутой капсуле\n- Моя волна 3.0: сохранение по аккаунту, облачная синхронизация, анализ 20с+ и быстрый разворот после 2 скипов, строгий режим «Новое»",
   "platforms": {
     "win64": {
-      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.25.0.exe",
-      "filename": "GlassPlayer-Setup-1.25.0.exe"
+      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.25.1.exe",
+      "filename": "GlassPlayer-Setup-1.25.1.exe"
     }
   },
   "releaseDate": "2026-12-24",
   "hotUpdate": {
     "url": "https://raw.githubusercontent.com/xivmcm/music-desktop/main/docs/hot-update.gz",
     "fallbackUrl": "https://xivmcm.github.io/music-desktop/hot-update.gz",
-    "sha256": "b86033079ef4223671c4112df366c29d2b7349f31a43de746aaf5f952c450822",
-    "size": 992660
+    "sha256": "be93f75d3ac5eb48d2b39a4714ec0ef47f12cd210fb6d66603abe686032934b8",
+    "size": 1012818
   }
 }

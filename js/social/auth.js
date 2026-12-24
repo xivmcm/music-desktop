@@ -103,6 +103,13 @@
             } else if (typeof window.syncStatsWithCloud === 'function') {
               window.syncStatsWithCloud();
             }
+            if (window.GP?.Wave?.reloadForCurrentOwner) {
+              window.GP.Wave.reloadForCurrentOwner();
+              if (currentUser.waveProfile && window.GP.Wave.mergeCloudWaveProfile) {
+                window.GP.Wave.mergeCloudWaveProfile(currentUser.waveProfile);
+              }
+              window.GP.Wave.syncWaveProfileWithCloud?.();
+            }
             if (typeof connect === 'function') connect();
             if (typeof loadFriends === 'function') loadFriends();
           } else {
@@ -323,6 +330,13 @@
         } else if (typeof window.syncStatsWithCloud === 'function') {
           window.syncStatsWithCloud();
         }
+        if (window.GP?.Wave?.reloadForCurrentOwner) {
+          window.GP.Wave.reloadForCurrentOwner();
+          if (currentUser.waveProfile && window.GP.Wave.mergeCloudWaveProfile) {
+            window.GP.Wave.mergeCloudWaveProfile(currentUser.waveProfile);
+          }
+          window.GP.Wave.syncWaveProfileWithCloud?.();
+        }
 
         showToast(isRegistering ? 'Регистрация успешна!' : 'Успешный вход!');
         const connect = (window.GP && window.GP.Social && window.GP.Social.connectWS) || (typeof window !== 'undefined' && window.connectWS);
@@ -370,6 +384,7 @@
       localStorage.removeItem('gp_user');
       localStorage.setItem('gp_active_profile', 'Default');
     }
+    try { window.GP?.Wave?.reloadForCurrentOwner?.(); } catch (_) {}
     if (window.GP && window.GP.Social) {
       if (window.GP.Social.Friends) {
         const statuses = typeof window.GP.Social.Friends.getStatuses === 'function' && window.GP.Social.Friends.getStatuses();
@@ -511,6 +526,7 @@
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('gp_active_profile', currentProfile);
     }
+    try { window.GP?.Wave?.reloadForCurrentOwner?.(); } catch (_) {}
     const activeProfileName = typeof document !== 'undefined' ? document.getElementById('active-profile-name') : null;
     if (activeProfileName) activeProfileName.textContent = currentProfile;
 

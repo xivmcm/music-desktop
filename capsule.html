@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="css/components/capsule.css">
 </head>
 <body>
-  <div id="capsule-stage" class="capsule-stage" data-anchor="top-center" data-shape="drop" data-surface="sync" data-state="idle" data-tone="dark" data-slim="false" data-ghost="false">
+  <div id="capsule-stage" class="capsule-stage" data-anchor="top-center" data-shape="drop" data-surface="sync" data-state="idle" data-tone="dark" data-slim="false" data-ghost="false" data-dragging="false">
     <div id="capsule-wake-lip" class="capsule-wake-lip" aria-hidden="true"></div>
 
     <div id="capsule-shell-wrap" class="capsule-shell-wrap">
@@ -22,9 +22,9 @@
         <div class="capsule-scrim" aria-hidden="true"></div>
         <div class="capsule-cover-glow" aria-hidden="true"></div>
 
-        <!-- Volume feedback pill -->
+        <!-- Volume / Mute feedback pill -->
         <div id="capsule-vol-hud" class="capsule-vol-hud" aria-live="polite">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+          <svg id="capsule-vol-hud-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
           <span id="capsule-vol-hud-val">80%</span>
         </div>
 

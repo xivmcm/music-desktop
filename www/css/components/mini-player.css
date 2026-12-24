@@ -143,31 +143,51 @@ html[data-mini-bg-mode="cover"] .mini-bg-image-layer {
   opacity: var(--mini-bg-opacity, 0.85);
 }
 
-/* Smooth inner transitions when switching between Mini-Player and Normal Window */
+/* Smooth inner transitions when switching between Mini-Player, Capsule, and Normal Window */
 body.window-mode-entering:not(.mini-player-active) .container,
 body.window-mode-entering:not(.mini-player-active) .titlebar {
   animation: windowModeNormalEnter 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+body.window-mode-exiting:not(.mini-player-active) .container,
+body.window-mode-exiting:not(.mini-player-active) .titlebar {
+  animation: windowModeNormalExit 150ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 
 body.mini-player-active.window-mode-entering .mini-player-content {
   animation: windowModeMiniContentEnter 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+body.mini-player-active.window-mode-exiting .mini-player-block {
+  animation: windowModeMiniExit 140ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
 @keyframes windowModeNormalEnter {
   from {
     opacity: 0.72;
-    transform: translate3d(0, 8px, 0) scale(0.988);
+    transform: translate3d(0, 8px, 0) scale(0.985);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes windowModeNormalExit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0.7;
+    transform: translate3d(0, 6px, 0) scale(0.985);
   }
 }
 
 @keyframes windowModeMiniContentEnter {
   from {
     opacity: 0.65;
-    transform: translate3d(0, 3px, 0) scale(0.985);
+    transform: translate3d(0, 4px, 0) scale(0.97);
   }
   to {
     opacity: 1;
@@ -175,16 +195,33 @@ body.mini-player-active.window-mode-entering .mini-player-content {
   }
 }
 
+@keyframes windowModeMiniExit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0.7;
+    transform: translate3d(0, 4px, 0) scale(0.96);
+  }
+}
+
 html.gp-motion-off body.window-mode-entering .container,
 html.gp-motion-off body.window-mode-entering .titlebar,
-html.gp-motion-off body.mini-player-active.window-mode-entering .mini-player-content {
+html.gp-motion-off body.window-mode-exiting .container,
+html.gp-motion-off body.window-mode-exiting .titlebar,
+html.gp-motion-off body.mini-player-active.window-mode-entering .mini-player-content,
+html.gp-motion-off body.mini-player-active.window-mode-exiting .mini-player-block {
   animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   body.window-mode-entering .container,
   body.window-mode-entering .titlebar,
-  body.mini-player-active.window-mode-entering .mini-player-content {
+  body.window-mode-exiting .container,
+  body.window-mode-exiting .titlebar,
+  body.mini-player-active.window-mode-entering .mini-player-content,
+  body.mini-player-active.window-mode-exiting .mini-player-block {
     animation: none !important;
   }
 }

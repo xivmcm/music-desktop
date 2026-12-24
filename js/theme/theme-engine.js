@@ -53,6 +53,8 @@
     miniBgZoom: 100,
     capsuleShape: 'drop',
     capsuleAnchor: 'top-center',
+    capsuleCustomX: null,
+    capsuleCustomY: null,
     capsuleSurface: 'sync',
     capsuleLocked: true,
     capsulePeekOnTrack: true,
@@ -266,7 +268,7 @@
   const CUSTOM_THEME_BG_EFFECTS = new Set(['none', 'aurora', 'liquid', 'particles', 'static']);
   const CUSTOM_THEME_MINI_BG_MODES = new Set(['sync', 'custom', 'cover', 'solid']);
   const CUSTOM_THEME_CAPSULE_SHAPES = new Set(['drop', 'pill']);
-  const CUSTOM_THEME_CAPSULE_ANCHORS = new Set(['top-center', 'top-left', 'top-right', 'bottom-center']);
+  const CUSTOM_THEME_CAPSULE_ANCHORS = new Set(['top-center', 'top-left', 'top-right', 'bottom-center', 'custom']);
   const CUSTOM_THEME_CAPSULE_SURFACES = new Set(['sync', 'cover', 'oled', 'glass', 'custom']);
 
   let customThemeRecoveryNotified = false;
@@ -438,6 +440,8 @@
       miniBgZoom: Math.round(_clamp(source.miniBgZoom, DEFAULT_CUSTOM_THEME.miniBgZoom, 100, 250)),
       capsuleShape: CUSTOM_THEME_CAPSULE_SHAPES.has(source.capsuleShape) ? source.capsuleShape : DEFAULT_CUSTOM_THEME.capsuleShape,
       capsuleAnchor: CUSTOM_THEME_CAPSULE_ANCHORS.has(source.capsuleAnchor) ? source.capsuleAnchor : DEFAULT_CUSTOM_THEME.capsuleAnchor,
+      capsuleCustomX: (typeof source.capsuleCustomX === 'number' && Number.isFinite(source.capsuleCustomX)) ? Math.round(source.capsuleCustomX) : null,
+      capsuleCustomY: (typeof source.capsuleCustomY === 'number' && Number.isFinite(source.capsuleCustomY)) ? Math.round(source.capsuleCustomY) : null,
       capsuleSurface: CUSTOM_THEME_CAPSULE_SURFACES.has(source.capsuleSurface) ? source.capsuleSurface : DEFAULT_CUSTOM_THEME.capsuleSurface,
       capsuleLocked: source.capsuleLocked !== undefined ? Boolean(source.capsuleLocked) : DEFAULT_CUSTOM_THEME.capsuleLocked,
       capsulePeekOnTrack: source.capsulePeekOnTrack !== undefined ? Boolean(source.capsulePeekOnTrack) : DEFAULT_CUSTOM_THEME.capsulePeekOnTrack,

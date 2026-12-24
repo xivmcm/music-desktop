@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GlassPlayer Dynamic Capsule / Drop Widget (440x184 transparent desktop frame)
+   GlassPlayer Dynamic Capsule / Drop Widget (464x204 transparent desktop frame)
    GPU-composited animations, concave SVG Drop ears, auto Pill adaptation
    ========================================================================== */
 
@@ -55,8 +55,8 @@ body.is-browser-preview[data-preview-tone="light"] {
 
 .capsule-stage {
   position: relative;
-  width: 440px;
-  height: 184px;
+  width: 464px;
+  height: 204px;
   display: flex;
   overflow: hidden;
   margin: 0 auto;
@@ -69,26 +69,33 @@ body.is-browser-preview[data-preview-tone="light"] {
   justify-content: center;
 }
 
-.capsule-stage[data-anchor="top-center"][data-shape="pill"] {
-  padding-top: 6px;
+.capsule-stage[data-anchor="top-center"][data-shape="pill"],
+.capsule-stage[data-anchor="top-center"][data-dragging="true"] {
+  padding-top: 12px;
 }
 
 .capsule-stage[data-anchor="top-left"] {
   align-items: flex-start;
   justify-content: flex-start;
-  padding: 6px 0 0 6px;
+  padding: 16px 0 0 16px;
 }
 
 .capsule-stage[data-anchor="top-right"] {
   align-items: flex-start;
   justify-content: flex-end;
-  padding: 6px 6px 0 0;
+  padding: 16px 16px 0 0;
 }
 
 .capsule-stage[data-anchor="bottom-center"] {
   align-items: flex-end;
   justify-content: center;
-  padding-bottom: 6px;
+  padding-bottom: 16px;
+}
+
+.capsule-stage[data-anchor="custom"] {
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 16px;
 }
 
 /* Invisible wake lip for Whisper-Slim idle bar */
@@ -119,46 +126,94 @@ body.is-browser-preview[data-preview-tone="light"] {
   align-items: flex-start;
   z-index: 4;
   pointer-events: none;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, filter 220ms ease;
 }
 
-.capsule-stage[data-shape="drop"][data-anchor="top-center"] .capsule-shell-wrap {
-  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.44));
+.capsule-shell-wrap.is-entering {
+  animation: capShellEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.capsule-stage[data-tone="light"][data-shape="drop"][data-anchor="top-center"]:not([data-surface="oled"]):not([data-surface="cover"]) .capsule-shell-wrap {
-  filter: drop-shadow(0 10px 24px rgba(15, 23, 42, 0.22));
+.capsule-shell-wrap.is-exiting {
+  transform: translate3d(0, -8px, 0) scale(0.95);
+  opacity: 0;
+}
+
+@keyframes capShellEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.capsule-stage[data-shape="drop"][data-anchor="top-center"][data-dragging="false"] .capsule-shell-wrap {
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.28));
+}
+
+.capsule-stage[data-shape="drop"][data-anchor="top-center"][data-dragging="false"][data-state="expanded"] .capsule-shell-wrap {
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.34));
+}
+
+.capsule-stage[data-tone="light"][data-shape="drop"][data-anchor="top-center"][data-dragging="false"]:not([data-surface="oled"]):not([data-surface="cover"]) .capsule-shell-wrap {
+  filter: drop-shadow(0 4px 10px rgba(15, 23, 42, 0.16));
 }
 
 .capsule-stage[data-anchor="bottom-center"] .capsule-shell-wrap {
   align-items: flex-end;
 }
 
-/* Concave outer "ear" fillets only shown for docked Drop at top-center */
+/* Concave outer "ear" fillets smoothly morph in/out for docked Drop at top-center */
 .capsule-ear {
-  display: none;
+  display: block;
   position: relative;
   z-index: 3;
   flex-shrink: 0;
+  width: 0;
+  height: 16px;
   color: var(--cap-ear-color);
-  opacity: var(--cap-idle-opacity);
+  opacity: 0;
+  transform: scaleX(0);
   pointer-events: none;
-  transition: opacity 220ms ease;
+  margin: 0;
+  overflow: hidden;
+  transition:
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .capsule-ear-left {
-  margin-right: -1px;
+  transform-origin: right top;
 }
 
 .capsule-ear-right {
+  transform-origin: left top;
+}
+
+.capsule-stage[data-shape="drop"][data-anchor="top-center"][data-dragging="false"] .capsule-ear {
+  width: 16px;
+  opacity: var(--cap-idle-opacity);
+  transform: scaleX(1);
+}
+
+.capsule-stage[data-shape="drop"][data-anchor="top-center"][data-dragging="false"] .capsule-ear-left {
+  margin-right: -1px;
+}
+
+.capsule-stage[data-shape="drop"][data-anchor="top-center"][data-dragging="false"] .capsule-ear-right {
   margin-left: -1px;
 }
 
-.capsule-stage[data-shape="drop"][data-anchor="top-center"] .capsule-ear {
-  display: block;
-}
-
-.capsule-stage[data-slim="true"][data-state="idle"] .capsule-ear {
-  opacity: 0;
+.capsule-stage[data-slim="true"][data-state="idle"] .capsule-ear,
+.capsule-stage[data-dragging="true"] .capsule-ear {
+  width: 0 !important;
+  opacity: 0 !important;
+  transform: scaleX(0) !important;
+  margin: 0 !important;
 }
 
 .capsule-shell {
@@ -169,22 +224,21 @@ body.is-browser-preview[data-preview-tone="light"] {
   overflow: hidden;
   color: var(--cap-text);
   border: 1px solid var(--cap-border);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.28);
   opacity: var(--cap-idle-opacity);
   transform: translate3d(0, 0, 0);
   transition:
-    width 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 220ms ease,
-    box-shadow 260ms ease,
-    border-color 220ms ease;
-  will-change: width, height, transform, opacity;
+    width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease,
+    box-shadow 220ms ease,
+    border-color 200ms ease;
   cursor: default;
   pointer-events: auto;
 }
 
-.capsule-stage[data-shape="drop"][data-anchor="top-center"] .capsule-shell {
+.capsule-stage[data-shape="drop"][data-anchor="top-center"][data-dragging="false"] .capsule-shell {
   border-radius: 0 0 22px 22px;
   border: none;
   box-shadow: none;
@@ -200,17 +254,25 @@ body.is-browser-preview[data-preview-tone="light"] {
   width: 384px;
   height: 152px;
   opacity: 1;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.36);
 }
 
-.capsule-stage[data-shape="drop"][data-anchor="top-center"][data-state="expanded"] .capsule-shell {
+.capsule-stage[data-shape="drop"][data-anchor="top-center"][data-dragging="false"][data-state="expanded"] .capsule-shell {
   border-radius: 0 0 24px 24px;
   border: none;
   box-shadow: none;
 }
 
-.capsule-stage[data-shape="pill"][data-state="expanded"] .capsule-shell {
-  border-radius: 26px;
+.capsule-stage[data-shape="pill"][data-state="expanded"] .capsule-shell,
+.capsule-stage[data-dragging="true"][data-state="expanded"] .capsule-shell,
+.capsule-stage[data-anchor="custom"][data-state="expanded"] .capsule-shell {
+  border-radius: 24px;
+}
+
+.capsule-stage[data-dragging="true"] .capsule-shell {
+  border-radius: 22px;
+  border: 1px solid var(--cap-border);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.38);
 }
 
 /* Whisper-Slim Idle */
@@ -252,15 +314,11 @@ body.is-browser-preview[data-preview-tone="light"] {
 
 .capsule-bg-layer {
   background: linear-gradient(180deg, var(--cap-bg1) 0%, var(--cap-bg2) 100%);
-  backdrop-filter: blur(var(--cap-blur)) saturate(145%);
-  -webkit-backdrop-filter: blur(var(--cap-blur)) saturate(145%);
   z-index: 0;
 }
 
 .capsule-stage[data-surface="oled"] .capsule-bg-layer {
   background: #000000;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 .capsule-stage[data-surface="oled"] {
@@ -271,13 +329,13 @@ body.is-browser-preview[data-preview-tone="light"] {
 }
 
 .capsule-stage[data-surface="glass"] .capsule-bg-layer {
-  background: rgba(16, 18, 28, 0.82);
-  backdrop-filter: blur(28px) saturate(165%);
-  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  background: linear-gradient(180deg, rgba(22, 25, 38, 0.90) 0%, rgba(12, 14, 22, 0.92) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .capsule-stage[data-tone="light"][data-surface="glass"] .capsule-bg-layer {
-  background: rgba(244, 247, 252, 0.86);
+  background: linear-gradient(180deg, rgba(246, 248, 253, 0.92) 0%, rgba(226, 233, 246, 0.94) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .capsule-stage[data-tone="light"][data-surface="sync"] .capsule-bg-layer {
@@ -468,7 +526,14 @@ body.is-browser-preview[data-preview-tone="light"] {
 }
 
 .capsule-eq.is-playing i {
-  animation: capEqBounce 920ms ease-in-out infinite;
+  animation: capEqBounce 960ms steps(6, end) infinite;
+}
+
+.capsule-stage[data-ghost="true"] .capsule-eq i,
+.capsule-stage[data-slim="true"][data-state="idle"] .capsule-eq i,
+.capsule-stage[data-state="expanded"] .capsule-eq i {
+  animation: none !important;
+  transform: scaleY(0.28);
 }
 
 .capsule-eq.is-playing i:nth-child(2) { animation-delay: 140ms; }
@@ -760,30 +825,45 @@ body.is-browser-preview[data-preview-tone="light"] {
   transform: scale(0.94);
 }
 
-/* Volume Wheel HUD */
+/* Volume / Mute Wheel & Hotkey HUD */
 .capsule-vol-hud {
   position: absolute;
-  top: 10px;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%) translateY(-8px);
+  transform: translate(-50%, -50%) scale(0.92);
   z-index: 20;
   height: 22px;
   padding: 0 9px;
   border-radius: 999px;
-  background: rgba(10, 12, 18, 0.88);
+  background: rgba(10, 12, 18, 0.94);
   color: #f8fafc;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   display: inline-flex;
   align-items: center;
   gap: 5px;
   font-size: 10.5px;
   font-weight: 700;
+  white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 150ms ease, transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.capsule-stage[data-state="expanded"] .capsule-vol-hud {
+  top: 10px;
+  transform: translateX(-50%) translateY(-8px);
 }
 
 .capsule-vol-hud.is-visible {
   opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.capsule-stage[data-state="expanded"] .capsule-vol-hud.is-visible {
   transform: translateX(-50%) translateY(0);
+}
+
+.capsule-vol-hud.is-muted {
+  color: #fb7185;
+  border-color: rgba(251, 113, 133, 0.36);
 }

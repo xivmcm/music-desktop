@@ -247,7 +247,50 @@ async function runTests() {
   sandbox.GP.Player.setPlaylist([{ id: 'ext_1', title: 'Album Song', artist: 'AlbumArt', duration: '3:00' }]);
   assert(!Wave.isActive(), 'External playlist replacement cleanly deactivates Wave mode');
 
-  // 8. Expanded Player tabs & queue reorder/remove
+  // 8. My Wave 3.0: strict "Новое" filtering, 20s+ engaged tag learning, exposure cooldown, account reload & cloud merge
+  const strictNewPool = [
+    { track: { id: '1001', title: 'Midnight Drift', artist: 'AlphaArtist', duration: '2:40' }, pool: 'related' }, // already liked
+    { track: { id: '1003', title: 'Neon Pulse', artist: 'GammaArtist', duration: '2:15' }, pool: 'artist' },    // already in history
+    { track: { id: '9999', title: 'Brand New Gem', artist: 'FreshArtist', duration: '2:55', genre: 'synthwave' }, pool: 'vibe' }
+  ];
+  const strictNewRes = Wave.rankAndSequenceCandidates(strictNewPool, Wave.buildTasteProfile(), {
+    familiarity: 'new',
+    strictNew: true,
+    jitterFn: () => 0.5,
+    maxCount: 5
+  });
+  assert(strictNewRes.length === 1 && strictNewRes[0].id === '9999', 'Strict "Новое" filters out liked & history tracks across all pools');
+
+  // 20s+ engaged signal learns tags & boosts artist
+  Wave.onTrackEngaged({ id: '7777', title: 'Cloudy Synth', artist: 'SynthHero', genre: 'synthwave', tagList: 'dreamwave retrowave' }, 24, 180);
+  const afterEngaged = Wave.getState();
+  assert((afterEngaged.artistDelta['synthhero'] || 0) > 0, 'onTrackEngaged (20s+) boosts artist affinity');
+  assert((afterEngaged.tagWeights['synthwave'] || 0) > 0, 'onTrackEngaged (20s+) learns genre/tag weights');
+  assert(Wave.getExposurePenalty('7777', 'new') < -30, 'Recently played track gets strong cooldown penalty in "Новое"');
+
+  // Account reload & cloud merge preserves familiarity='new'
+  sandbox.currentUser = { id: 'usr_42', username: 'artem' };
+  Wave.setFamiliarity('new');
+  Wave.setVibe('chill');
+  Wave._resetForTests();
+  Wave.reloadForCurrentOwner();
+  assert(Wave.getSettings().familiarity === 'new' && Wave.getSettings().vibe === 'chill', 'reloadForCurrentOwner restores per-account familiarity & vibe');
+
+  Wave.mergeCloudWaveProfile({
+    version: 3,
+    vibe: 'dark',
+    familiarity: 'new',
+    dislikedIds: ['bad_cloud_1'],
+    artistDelta: { cloudartist: 4 },
+    tagWeights: { plugg: 3 },
+    recentExposures: { cloud_track_1: Date.now() - 1000 },
+    sessionNonce: 9,
+    updatedAt: Date.now() + 5000
+  });
+  assert(Wave.getSettings().vibe === 'dark' && Wave.getState().dislikedIds.includes('bad_cloud_1'), 'mergeCloudWaveProfile merges newer cloud vibe & dislikes');
+  sandbox.currentUser = null;
+
+  // 9. Expanded Player tabs & queue reorder/remove
   currentPlaylist = [
     { id: 'p1', title: 'T1', artist: 'A1', duration: '2:00' },
     { id: 'p2', title: 'T2', artist: 'A2', duration: '2:10' },

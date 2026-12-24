@@ -1329,12 +1329,24 @@
             <div class="studio-switch-row">
               <div>
                 <div class="studio-control-label">Игровые хоткеи (Alt+Shift+...)</div>
-                <div class="studio-control-hint">Alt+Shift+P (пауза), Left/Right (трек), L (лайк), C (капсула), G (Ghost Mode)</div>
+                <div class="studio-control-hint">Alt+Shift+P (пауза), Left/Right (трек), Up/Down (громкость), M (мут), L (лайк), C (капсула), G (Ghost)</div>
               </div>
               <label class="switch">
                 <input type="checkbox" id="pref-gaming-hotkeys" ${prefGamingHotkeys ? 'checked' : ''}>
                 <span class="slider round"></span>
               </label>
+            </div>
+
+            <div class="studio-switch-row" style="gap: 10px;">
+              <div>
+                <div class="studio-control-label">Глобальный хоткей мута звука</div>
+                <div class="studio-control-hint">Глушит только GlassPlayer в играх, свёрнутой капсуле и мини-плеере</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                <kbd id="pref-mute-shortcut-badge" class="gp-kbd">${escapeHTML((typeof localStorage !== 'undefined' && localStorage.getItem('gp_global_mute_shortcut')) || 'Alt+Shift+M')}</kbd>
+                <button type="button" id="pref-mute-shortcut-record-btn" class="studio-action-btn" style="padding:5px 10px;font-size:11.5px;">Изменить</button>
+                <button type="button" id="pref-mute-shortcut-reset-btn" class="studio-action-btn" style="padding:5px 8px;font-size:11.5px;" title="Сбросить на Alt+Shift+M">Сброс</button>
+              </div>
             </div>
             ` : ''}
 
@@ -3272,7 +3284,7 @@
     panel.querySelectorAll('.studio-cap-anchor-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         panel.querySelectorAll('.studio-cap-anchor-btn').forEach(b => b.classList.toggle('active', b === btn));
-        commitCapsulePatch({ capsuleAnchor: btn.dataset.capAnchor || 'top-center' });
+        commitCapsulePatch({ capsuleAnchor: btn.dataset.capAnchor || 'top-center', capsuleCustomX: null, capsuleCustomY: null });
       });
     });
 
@@ -3347,7 +3359,8 @@
         closeToTray: typeof localStorage !== 'undefined' && localStorage.getItem('gp_close_to_tray') === 'true',
         startWithWindows: typeof localStorage !== 'undefined' && localStorage.getItem('gp_start_with_windows') === 'true',
         globalMediaKeys: typeof localStorage === 'undefined' || localStorage.getItem('gp_global_media_keys') !== 'false',
-        gamingHotkeys: typeof localStorage === 'undefined' || localStorage.getItem('gp_gaming_hotkeys') !== 'false'
+        gamingHotkeys: typeof localStorage === 'undefined' || localStorage.getItem('gp_gaming_hotkeys') !== 'false',
+        globalMuteShortcut: (typeof localStorage !== 'undefined' && localStorage.getItem('gp_global_mute_shortcut')) || 'Alt+Shift+M'
       };
       if (isElectron && window.electronAPI?.updateDesktopPrefs) {
         window.electronAPI.updateDesktopPrefs(prefs);
@@ -3367,6 +3380,106 @@
     bindPrefToggle('#pref-start-windows', 'gp_start_with_windows');
     bindPrefToggle('#pref-global-media', 'gp_global_media_keys');
     bindPrefToggle('#pref-gaming-hotkeys', 'gp_gaming_hotkeys');
+
+    const muteBadge = panel.querySelector('#pref-mute-shortcut-badge');
+    const muteRecordBtn = panel.querySelector('#pref-mute-shortcut-record-btn');
+    const muteResetBtn = panel.querySelector('#pref-mute-shortcut-reset-btn');
+    if (muteRecordBtn && muteBadge) {
+      let recordingMute = false;
+      const keyEventToAccelerator = (e) => {
+        const mods = [];
+        if (e.ctrlKey) mods.push('Control');
+        if (e.altKey) mods.push('Alt');
+        if (e.shiftKey) mods.push('Shift');
+        if (e.metaKey) mods.push('Super');
+        const code = e.code || '';
+        const rawKey = e.key || '';
+        if (['Control', 'Shift', 'Alt', 'Meta'].includes(rawKey)) return null;
+
+        let mainKey = '';
+        if (/^F([1-9]|1[0-2])$/.test(rawKey)) {
+          mainKey = rawKey;
+        } else if (/^Key([A-Z])$/.test(code)) {
+          mainKey = code.slice(3);
+        } else if (/^Digit([0-9])$/.test(code)) {
+          mainKey = code.slice(5);
+        } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(rawKey)) {
+          mainKey = rawKey.replace('Arrow', '');
+        } else if (['Space', 'Tab', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown'].includes(code)) {
+          mainKey = code;
+        } else if (rawKey === 'Pause' || rawKey === 'ScrollLock') {
+          mainKey = rawKey;
+        } else if (rawKey.length === 1 && /[a-z0-9\-=[\];',./`\\]/i.test(rawKey)) {
+          mainKey = rawKey.toUpperCase();
+        }
+        if (!mainKey) return null;
+        // Require at least one modifier unless it's a function key F1-F12
+        const isFnKey = /^F([1-9]|1[0-2])$/.test(mainKey);
+        if (mods.length === 0 && !isFnKey) return 'NEED_MODIFIER';
+        return mods.length ? `${mods.join('+')}+${mainKey}` : mainKey;
+      };
+
+      const applyMuteShortcut = async (accel) => {
+        if (isElectron && window.electronAPI?.setGlobalMuteShortcut) {
+          const res = await window.electronAPI.setGlobalMuteShortcut(accel);
+          if (res && res.ok) {
+            try { localStorage.setItem('gp_global_mute_shortcut', res.shortcut); } catch (_) {}
+            muteBadge.textContent = res.shortcut;
+            if (typeof window.showToastNotification === 'function') {
+              window.showToastNotification(`Глобальный мут: ${res.shortcut}`, 'success', 'Горячие клавиши');
+            }
+          } else if (typeof window.showToastNotification === 'function') {
+            window.showToastNotification(res?.error || 'Не удалось назначить комбинацию', 'warning', 'Горячие клавиши');
+          }
+        } else {
+          try { localStorage.setItem('gp_global_mute_shortcut', accel); } catch (_) {}
+          muteBadge.textContent = accel;
+        }
+      };
+
+      const stopRecording = () => {
+        recordingMute = false;
+        muteRecordBtn.textContent = 'Изменить';
+        muteRecordBtn.classList.remove('active');
+        window.removeEventListener('keydown', onRecordKey, true);
+      };
+
+      const onRecordKey = (e) => {
+        if (!recordingMute) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          stopRecording();
+          return;
+        }
+        const accel = keyEventToAccelerator(e);
+        if (!accel) return;
+        if (accel === 'NEED_MODIFIER') {
+          if (typeof window.showToastNotification === 'function') {
+            window.showToastNotification('Используйте модификатор (Alt / Ctrl / Shift) или клавишу F1–F12', 'info', 'Горячие клавиши');
+          }
+          return;
+        }
+        stopRecording();
+        applyMuteShortcut(accel);
+      };
+
+      muteRecordBtn.addEventListener('click', () => {
+        if (recordingMute) {
+          stopRecording();
+          return;
+        }
+        recordingMute = true;
+        muteRecordBtn.textContent = 'Нажмите...';
+        muteRecordBtn.classList.add('active');
+        window.addEventListener('keydown', onRecordKey, true);
+      });
+
+      muteResetBtn?.addEventListener('click', () => {
+        stopRecording();
+        applyMuteShortcut('Alt+Shift+M');
+      });
+    }
 
     panel.querySelector('#settings-open-hotkeys-btn')?.addEventListener('click', () => {
       window.GP?.Essentials?.openShortcutsModal?.();

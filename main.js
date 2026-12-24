@@ -2406,12 +2406,16 @@ ipcMain.handle('native-auth-request', async (event, { url, method = 'GET', heade
 });
 
 // ── Dynamic Capsule, System Tray & Desktop Essentials State (v1.25.0) ───────
-const CAPSULE_WIN_W = 440;
-const CAPSULE_WIN_H = 184;
+const CAPSULE_WIN_W = 464;
+const CAPSULE_WIN_H = 204;
 let capsuleWindow = null;
 let capsulePointerCaptured = false;
 let capsuleDragState = null;
+let capsuleGlideToken = 0;
+let capsuleReturnMode = 'normal'; // 'normal' | 'mini'
+let isCapsuleTransitioning = false;
 const windowDragStates = new WeakMap();
+const windowOpacityTokens = new WeakMap();
 let tray = null;
 let isQuitting = false;
 let isCapsuleActive = false;
@@ -2428,12 +2432,16 @@ let latestCapsuleState = {
   shuffle: false,
   repeatMode: 'off',
   volume: 80,
+  muted: false,
+  volFeedbackNonce: 0,
   coverUrl: '',
   lyricLine: ''
 };
 let latestCapsuleTheme = {
   shape: 'drop',
   anchor: 'top-center',
+  customX: null,
+  customY: null,
   surface: 'sync',
   locked: true,
   peekOnTrack: true,
@@ -2455,8 +2463,117 @@ const desktopPrefs = {
   closeToTray: false,
   startWithWindows: false,
   globalMediaKeys: true,
-  gamingHotkeys: true
+  gamingHotkeys: true,
+  globalMuteShortcut: 'Alt+Shift+M'
 };
+
+function cancelCapsuleGlide() {
+  capsuleGlideToken++;
+}
+
+function animateWindowOpacityGlobal(window, from, to, durationMs) {
+  return new Promise((resolve) => {
+    if (!window || window.isDestroyed() || typeof window.setOpacity !== 'function' || durationMs <= 0) {
+      try { if (window && !window.isDestroyed() && typeof window.setOpacity === 'function') window.setOpacity(to); } catch (_) {}
+      return resolve();
+    }
+    const token = (windowOpacityTokens.get(window) || 0) + 1;
+    windowOpacityTokens.set(window, token);
+    const startTime = Date.now();
+    const stepMs = 16;
+    const tick = () => {
+      if (!window || window.isDestroyed() || windowOpacityTokens.get(window) !== token) return resolve();
+      const progress = Math.min(1, (Date.now() - startTime) / durationMs);
+      let ease;
+      if (to < from) {
+        // easeInOutQuad on fade-out
+        ease = progress < 0.5 ? 2 * progress * progress : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+      } else {
+        // easeOutCubic on fade-in
+        const t = progress - 1;
+        ease = t * t * t + 1;
+      }
+      const value = Math.max(0, Math.min(1, from + (to - from) * ease));
+      try { window.setOpacity(value); } catch (_) {}
+      if (progress < 1) {
+        setTimeout(tick, stepMs);
+      } else {
+        try { window.setOpacity(to); } catch (_) {}
+        resolve();
+      }
+    };
+    tick();
+  });
+}
+
+function animateCapsuleBounds(win, targetBounds, durationMs = 240, onDone) {
+  if (!win || win.isDestroyed() || !targetBounds) {
+    if (typeof onDone === 'function') onDone();
+    return;
+  }
+  const token = ++capsuleGlideToken;
+  let startBounds;
+  try {
+    startBounds = win.getBounds();
+  } catch (_) {
+    if (typeof onDone === 'function') onDone();
+    return;
+  }
+  const dx = targetBounds.x - startBounds.x;
+  const dy = targetBounds.y - startBounds.y;
+  if (durationMs <= 0 || (Math.abs(dx) < 2 && Math.abs(dy) < 2)) {
+    try { win.setBounds({ x: Math.round(targetBounds.x), y: Math.round(targetBounds.y), width: CAPSULE_WIN_W, height: CAPSULE_WIN_H }, false); } catch (_) {}
+    if (typeof onDone === 'function') onDone();
+    return;
+  }
+  const startTime = Date.now();
+  const step = () => {
+    if (!win || win.isDestroyed() || capsuleGlideToken !== token) return;
+    const progress = Math.min(1, (Date.now() - startTime) / durationMs);
+    const t = progress - 1;
+    const ease = t * t * t + 1; // easeOutCubic
+    const curX = Math.round(startBounds.x + dx * ease);
+    const curY = Math.round(startBounds.y + dy * ease);
+    try {
+      win.setBounds({ x: curX, y: curY, width: CAPSULE_WIN_W, height: CAPSULE_WIN_H }, false);
+    } catch (_) {}
+    if (progress < 1) {
+      setTimeout(step, 16);
+    } else {
+      try { win.setBounds({ x: Math.round(targetBounds.x), y: Math.round(targetBounds.y), width: CAPSULE_WIN_W, height: CAPSULE_WIN_H }, false); } catch (_) {}
+      if (typeof onDone === 'function') onDone();
+    }
+  };
+  step();
+}
+
+function getCapsuleAnchorBounds(anchor = 'top-center', shape = 'drop', customPos = null, refDisplay = null) {
+  const display = refDisplay || getCapsuleDisplay();
+  const b = display.bounds;
+  const wa = display.workArea || b;
+  let x = Math.round(b.x + (b.width - CAPSULE_WIN_W) / 2);
+  let y = (shape === 'drop') ? b.y : b.y + 4;
+
+  if (anchor === 'custom' && customPos && typeof customPos.x === 'number' && typeof customPos.y === 'number') {
+    const minX = wa.x - 16;
+    const maxX = wa.x + wa.width - CAPSULE_WIN_W + 16;
+    const minY = wa.y - 8;
+    const maxY = wa.y + wa.height - 64;
+    x = Math.max(minX, Math.min(Math.round(customPos.x), maxX));
+    y = Math.max(minY, Math.min(Math.round(customPos.y), maxY));
+  } else if (anchor === 'top-left') {
+    x = b.x + 6;
+    y = b.y + 6;
+  } else if (anchor === 'top-right') {
+    x = b.x + b.width - CAPSULE_WIN_W - 6;
+    y = b.y + 6;
+  } else if (anchor === 'bottom-center') {
+    x = Math.round(b.x + (b.width - CAPSULE_WIN_W) / 2);
+    y = wa.y + wa.height - CAPSULE_WIN_H - 4;
+  }
+
+  return { x: Math.round(x), y: Math.round(y), width: CAPSULE_WIN_W, height: CAPSULE_WIN_H };
+}
 
 function getActiveAppDir() {
   return global.__GP_HOT_DIR || __dirname;
@@ -2471,30 +2588,25 @@ function getCapsuleDisplay() {
   return screen.getPrimaryDisplay();
 }
 
-function positionCapsuleWindow(win, anchor = 'top-center', shape = 'drop') {
+function positionCapsuleWindow(win, anchor = 'top-center', shape = 'drop', { animate = false, customPos = null, display = null, onDone = null } = {}) {
   if (!win || win.isDestroyed()) return;
-  const display = getCapsuleDisplay();
-  const b = display.bounds;
-  const wa = display.workArea || b;
-  let x = Math.round(b.x + (b.width - CAPSULE_WIN_W) / 2);
-  let y = (shape === 'drop') ? b.y : b.y + 8;
-
-  if (anchor === 'top-left') {
-    x = b.x + 12;
-    y = b.y + 12;
-  } else if (anchor === 'top-right') {
-    x = b.x + b.width - CAPSULE_WIN_W - 12;
-    y = b.y + 12;
-  } else if (anchor === 'bottom-center') {
-    x = Math.round(b.x + (b.width - CAPSULE_WIN_W) / 2);
-    y = wa.y + wa.height - CAPSULE_WIN_H - 10;
+  const resolvedCustom = customPos || (
+    typeof latestCapsuleTheme.customX === 'number' && typeof latestCapsuleTheme.customY === 'number'
+      ? { x: latestCapsuleTheme.customX, y: latestCapsuleTheme.customY }
+      : null
+  );
+  const target = getCapsuleAnchorBounds(anchor, shape, resolvedCustom, display);
+  if (animate) {
+    animateCapsuleBounds(win, target, 240, onDone);
+    return;
   }
-
+  cancelCapsuleGlide();
   try {
-    win.setBounds({ x: Math.round(x), y: Math.round(y), width: CAPSULE_WIN_W, height: CAPSULE_WIN_H }, false);
+    win.setBounds(target, false);
   } catch (_) {
-    try { win.setPosition(Math.round(x), Math.round(y)); } catch (__) {}
+    try { win.setPosition(target.x, target.y); } catch (__) {}
   }
+  if (typeof onDone === 'function') onDone();
 }
 
 function createCapsuleWindow() {
@@ -2549,69 +2661,199 @@ function createCapsuleWindow() {
   return capsuleWindow;
 }
 
-function enterCapsuleMode() {
+function applyMainWindowModeSilently(window, state, targetMini) {
+  if (!window || window.isDestroyed() || !state) return;
+  const nextMini = Boolean(targetMini);
+  if (nextMini === Boolean(state.isMiniPlayer)) {
+    if (nextMini) enforceMiniPlayerOnTop(window);
+    return;
+  }
+
+  if (nextMini) {
+    state.wasMaximized = window.isMaximized();
+    state.normalBounds = state.wasMaximized ? window.getNormalBounds() : window.getBounds();
+    state.isMiniPlayer = true;
+    if (state.wasMaximized) window.unmaximize();
+
+    const newWidth = 370;
+    const newHeight = 110;
+    let targetBounds = null;
+    if (state.miniBounds && typeof state.miniBounds.x === 'number' && typeof state.miniBounds.y === 'number') {
+      try {
+        const display = screen.getDisplayMatching({ x: state.miniBounds.x, y: state.miniBounds.y, width: newWidth, height: newHeight });
+        const wa = display.workArea;
+        targetBounds = {
+          x: Math.round(Math.max(wa.x, Math.min(state.miniBounds.x, wa.x + wa.width - newWidth))),
+          y: Math.round(Math.max(wa.y, Math.min(state.miniBounds.y, wa.y + wa.height - newHeight))),
+          width: newWidth,
+          height: newHeight
+        };
+      } catch (_) {}
+    }
+    if (!targetBounds) {
+      const currentBounds = window.getBounds();
+      try {
+        const display = screen.getDisplayMatching(currentBounds);
+        const wa = display.workArea;
+        targetBounds = {
+          x: Math.round(wa.x + wa.width - newWidth - 28),
+          y: Math.round(wa.y + wa.height - newHeight - 28),
+          width: newWidth,
+          height: newHeight
+        };
+      } catch (_) {
+        targetBounds = {
+          x: Math.round(currentBounds.x + (currentBounds.width - newWidth) / 2),
+          y: Math.round(currentBounds.y + (currentBounds.height - newHeight) / 2),
+          width: newWidth,
+          height: newHeight
+        };
+      }
+    }
+
+    window.setResizable(true);
+    window.setMinimumSize(newWidth, newHeight);
+    window.setMaximumSize(newWidth, newHeight);
+    enforceMiniPlayerOnTop(window);
+    sendToWindow(window, 'mini-player-toggled', true);
+    window.setBounds(targetBounds);
+    try { window.setContentSize(newWidth, newHeight); } catch (_) {}
+  } else {
+    try { state.miniBounds = window.getBounds(); } catch (_) {}
+    state.isMiniPlayer = false;
+    releaseMiniPlayerOnTop(window);
+    window.setResizable(true);
+    window.setMaximumSize(0, 0);
+    try {
+      const maxCheck = window.getMaximumSize();
+      if (Array.isArray(maxCheck) && maxCheck[0] > 0 && maxCheck[0] < 1000) {
+        window.setMaximumSize(16384, 16384);
+      }
+    } catch (_) {}
+    window.setMinimumSize(...NORMAL_MINIMUM_SIZE);
+    sendToWindow(window, 'mini-player-toggled', false);
+    if (state.normalBounds) {
+      window.setBounds(state.normalBounds);
+    } else {
+      window.setSize(1100, 750);
+      window.center();
+    }
+    if (state.wasMaximized) window.maximize();
+    state.wasMaximized = false;
+  }
+}
+
+async function enterCapsuleMode() {
+  if (isCapsuleTransitioning) return;
+  isCapsuleTransitioning = true;
   const win = createCapsuleWindow();
-  positionCapsuleWindow(win, latestCapsuleTheme.anchor, latestCapsuleTheme.shape);
+  const mainState = (mainWindow && !mainWindow.isDestroyed()) ? windowStates.get(mainWindow) : null;
+  capsuleReturnMode = mainState?.isMiniPlayer ? 'mini' : 'normal';
+
   isCapsuleActive = true;
   isCapsuleGhost = false;
   capsulePointerCaptured = false;
-  try { win.setFocusable(false); } catch (_) {}
-  try { win.setIgnoreMouseEvents(true, { forward: true }); } catch (_) {}
-  sendToWindow(win, 'capsule-theme-update', latestCapsuleTheme);
-  sendToWindow(win, 'capsule-state-update', latestCapsuleState);
-  sendToWindow(win, 'capsule-ghost-changed', false);
-  try { win.showInactive(); } catch (_) { win.show(); }
-  try { win.setAlwaysOnTop(true, 'screen-saver'); } catch (_) {}
 
-  // Win32 input-surface refresh nudge (avoids Electron issue #56379 dead clicks after hide/show)
-  setImmediate(() => {
-    if (!win || win.isDestroyed()) return;
-    try {
-      const b = win.getBounds();
-      win.setBounds({ ...b, width: b.width - 1 }, false);
-      win.setBounds(b, false);
-      win.setAlwaysOnTop(true, 'screen-saver');
-    } catch (_) {}
-  });
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      // Release mini-player topmost BEFORE hiding so Win32 DWM never leaves an unclickable ghost surface
+      if (mainState?.isMiniPlayer) {
+        releaseMiniPlayerOnTop(mainWindow);
+      }
+      if (mainWindow.isVisible()) {
+        sendToWindow(mainWindow, 'window-reveal', { phase: 'exiting' });
+        await animateWindowOpacityGlobal(mainWindow, 1, 0, 150);
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        try { mainWindow.hide(); } catch (_) {}
+        try { mainWindow.setOpacity(1); } catch (_) {}
+        const gamingEco = latestCapsuleTheme.gamingEco !== false;
+        sendToWindow(mainWindow, 'window-mode-changed', { mode: 'capsule', gamingEco });
+      }
+    }
 
-  const gamingEco = latestCapsuleTheme.gamingEco !== false;
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    try { mainWindow.webContents.setBackgroundThrottling(false); } catch (_) {}
-    try { mainWindow.hide(); } catch (_) {}
-    sendToWindow(mainWindow, 'window-mode-changed', { mode: 'capsule', gamingEco });
+    positionCapsuleWindow(win, latestCapsuleTheme.anchor, latestCapsuleTheme.shape);
+    try { win.setFocusable(false); } catch (_) {}
+    try { win.setIgnoreMouseEvents(true, { forward: true }); } catch (_) {}
+    try { win.setOpacity(0); } catch (_) {}
+    sendToWindow(win, 'capsule-theme-update', latestCapsuleTheme);
+    sendToWindow(win, 'capsule-state-update', latestCapsuleState);
+    sendToWindow(win, 'capsule-ghost-changed', false);
+    sendToWindow(win, 'capsule-lifecycle-phase', 'entering');
+    try { win.showInactive(); } catch (_) { win.show(); }
+    try { win.setAlwaysOnTop(true, 'screen-saver'); } catch (_) {}
+
+    // Win32 input-surface refresh nudge (avoids Electron issue #56379 dead clicks after hide/show)
+    setImmediate(() => {
+      if (!win || win.isDestroyed()) return;
+      try {
+        const b = win.getBounds();
+        win.setBounds({ ...b, width: b.width - 1 }, false);
+        win.setBounds(b, false);
+        win.setAlwaysOnTop(true, 'screen-saver');
+      } catch (_) {}
+    });
+
+    await animateWindowOpacityGlobal(win, 0, 1, 190);
+  } finally {
+    try { if (win && !win.isDestroyed()) win.setOpacity(1); } catch (_) {}
+    isCapsuleTransitioning = false;
+    refreshTrayMenu(true);
   }
-  refreshTrayMenu(true);
 }
 
-function exitCapsuleMode({ openMini = false } = {}) {
+async function exitCapsuleMode(opts = {}) {
+  if (isCapsuleTransitioning) return;
+  isCapsuleTransitioning = true;
+
+  let targetMode = opts?.targetMode || 'previous';
+  if (opts && typeof opts.openMini === 'boolean') {
+    targetMode = opts.openMini ? 'mini' : 'normal';
+  }
+  const wantMini = targetMode === 'mini'
+    ? true
+    : (targetMode === 'normal' ? false : (capsuleReturnMode === 'mini'));
+
   isCapsuleActive = false;
   isCapsuleGhost = false;
   capsulePointerCaptured = false;
   capsuleDragState = null;
-  if (capsuleWindow && !capsuleWindow.isDestroyed()) {
-    try { capsuleWindow.hide(); } catch (_) {}
-  }
+  cancelCapsuleGlide();
 
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
-    mainWindow.focus();
-    const state = windowStates.get(mainWindow);
-    sendToWindow(mainWindow, 'window-mode-changed', { mode: openMini ? 'mini' : (state?.isMiniPlayer ? 'mini' : 'normal'), gamingEco: false });
-    if (openMini && state && !state.isMiniPlayer) {
-      setImmediate(() => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          ipcMain.emit('toggle-mini-player', { sender: mainWindow.webContents });
-        }
-      });
+  try {
+    if (capsuleWindow && !capsuleWindow.isDestroyed() && capsuleWindow.isVisible()) {
+      sendToWindow(capsuleWindow, 'capsule-lifecycle-phase', 'exiting');
+      await animateWindowOpacityGlobal(capsuleWindow, 1, 0, 140);
+      try { capsuleWindow.hide(); } catch (_) {}
+      try { capsuleWindow.setOpacity(1); } catch (_) {}
     }
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const state = windowStates.get(mainWindow);
+      try { mainWindow.setOpacity(0); } catch (_) {}
+      if (state && wantMini !== Boolean(state.isMiniPlayer)) {
+        applyMainWindowModeSilently(mainWindow, state, wantMini);
+      } else if (wantMini) {
+        enforceMiniPlayerOnTop(mainWindow);
+      }
+      sendToWindow(mainWindow, 'window-mode-changed', { mode: wantMini ? 'mini' : 'normal', gamingEco: wantMini });
+
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      sendToWindow(mainWindow, 'window-reveal', { phase: 'entering' });
+      await animateWindowOpacityGlobal(mainWindow, 0, 1, 200);
+    }
+  } finally {
+    try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setOpacity(1); } catch (_) {}
+    isCapsuleTransitioning = false;
+    refreshTrayMenu(true);
   }
-  refreshTrayMenu(true);
 }
 
 function restoreMainFromTray() {
   if (isCapsuleActive) {
-    exitCapsuleMode({ openMini: false });
+    exitCapsuleMode({ targetMode: 'normal' });
     return;
   }
   const win = getPrimaryWindow();
@@ -2620,8 +2862,11 @@ function restoreMainFromTray() {
     return;
   }
   if (win.isMinimized()) win.restore();
+  try { win.setOpacity(0); } catch (_) {}
   win.show();
   win.focus();
+  sendToWindow(win, 'window-reveal', { phase: 'entering' });
+  animateWindowOpacityGlobal(win, 0, 1, 180);
 }
 
 function refreshTrayMenu(force = false) {
@@ -2769,8 +3014,11 @@ function registerGlobalMediaShortcuts() {
     safeReg('Alt+Shift+Right', () => sendToPrimaryWindow('global-media-action', 'next'));
     safeReg('Alt+Shift+Left', () => sendToPrimaryWindow('global-media-action', 'prev'));
     safeReg('Alt+Shift+L', () => sendToPrimaryWindow('global-media-action', 'toggle-like'));
+    safeReg('Alt+Shift+Up', () => sendToPrimaryWindow('global-media-action', 'volume-up'));
+    safeReg('Alt+Shift+Down', () => sendToPrimaryWindow('global-media-action', 'volume-down'));
+    safeReg(desktopPrefs.globalMuteShortcut || 'Alt+Shift+M', () => sendToPrimaryWindow('global-media-action', 'toggle-mute'));
     safeReg('Alt+Shift+C', () => {
-      if (isCapsuleActive) exitCapsuleMode();
+      if (isCapsuleActive) exitCapsuleMode({ targetMode: 'previous' });
       else enterCapsuleMode();
     });
     safeReg('Alt+Shift+G', () => {
@@ -2802,14 +3050,28 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.on('window-minimize', (event) => {
+  ipcMain.on('window-minimize', async (event) => {
     const win = getEventWindow(event);
     if (!win) return;
     if (desktopPrefs.minimizeToCapsule && win === mainWindow) {
       enterCapsuleMode();
       return;
     }
-    win.minimize();
+    try {
+      sendToWindow(win, 'window-reveal', { phase: 'exiting' });
+      await animateWindowOpacityGlobal(win, 1, 0, 140);
+      if (!win.isDestroyed()) {
+        win.minimize();
+        // Reset opacity after OS minimizes so restore starts cleanly
+        setTimeout(() => {
+          if (!win.isDestroyed() && !win.isMinimized()) {
+            try { win.setOpacity(1); } catch (_) {}
+          }
+        }, 250);
+      }
+    } catch (_) {
+      try { if (!win.isDestroyed()) { win.setOpacity(1); win.minimize(); } } catch (__) {}
+    }
   });
 
   ipcMain.on('window-maximize', (event) => {
@@ -2884,7 +3146,7 @@ function registerIpcHandlers() {
 
   // ── Dynamic Capsule IPC Handlers ──
   ipcMain.on('toggle-capsule-mode', () => {
-    if (isCapsuleActive) exitCapsuleMode();
+    if (isCapsuleActive) exitCapsuleMode({ targetMode: 'previous' });
     else enterCapsuleMode();
   });
 
@@ -2893,7 +3155,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.on('exit-capsule-mode', (_event, opts) => {
-    exitCapsuleMode(opts || {});
+    exitCapsuleMode(opts || { targetMode: 'previous' });
   });
 
   ipcMain.on('capsule-state-sync', (_event, state) => {
@@ -2907,9 +3169,14 @@ function registerIpcHandlers() {
 
   ipcMain.on('capsule-theme-sync', (_event, tokens) => {
     if (!tokens || typeof tokens !== 'object') return;
+    const prevAnchor = latestCapsuleTheme.anchor;
+    const prevShape = latestCapsuleTheme.shape;
     latestCapsuleTheme = { ...latestCapsuleTheme, ...tokens };
     if (capsuleWindow && !capsuleWindow.isDestroyed()) {
-      positionCapsuleWindow(capsuleWindow, latestCapsuleTheme.anchor, latestCapsuleTheme.shape);
+      const shouldAnimateMove = capsuleWindow.isVisible() && !capsuleDragState && (prevAnchor !== latestCapsuleTheme.anchor || prevShape !== latestCapsuleTheme.shape);
+      if (!capsuleDragState) {
+        positionCapsuleWindow(capsuleWindow, latestCapsuleTheme.anchor, latestCapsuleTheme.shape, { animate: shouldAnimateMove });
+      }
       sendToWindow(capsuleWindow, 'capsule-theme-update', latestCapsuleTheme);
     }
   });
@@ -2944,6 +3211,7 @@ function registerIpcHandlers() {
 
   ipcMain.on('capsule-drag-start', () => {
     if (!capsuleWindow || capsuleWindow.isDestroyed()) return;
+    cancelCapsuleGlide();
     try {
       const cursor = screen.getCursorScreenPoint();
       const b = capsuleWindow.getBounds();
@@ -2989,35 +3257,51 @@ function registerIpcHandlers() {
     const display = screen.getDisplayMatching(b) || screen.getPrimaryDisplay();
     const db = display.bounds;
     const cx = b.x + b.width / 2;
-    const cy = b.y + b.height / 2;
     const relX = (cx - db.x) / Math.max(1, db.width);
-    const relY = (cy - db.y) / Math.max(1, db.height);
+    const distFromTop = b.y - db.y;
 
-    let anchor = 'top-center';
-    if (relY > 0.6) {
-      anchor = 'bottom-center';
-    } else if (relX < 0.3) {
-      anchor = 'top-left';
-    } else if (relX > 0.7) {
-      anchor = 'top-right';
+    // Magnetic top-center dock zone: glides cleanly into top-center & morphs back into Drop
+    const inTopCenterDockZone = (relX >= 0.38 && relX <= 0.62 && distFromTop <= 56);
+
+    if (inTopCenterDockZone) {
+      latestCapsuleTheme.anchor = 'top-center';
+      latestCapsuleTheme.customX = null;
+      latestCapsuleTheme.customY = null;
+      const target = getCapsuleAnchorBounds('top-center', latestCapsuleTheme.shape, null, display);
+      animateCapsuleBounds(capsuleWindow, target, 240, () => {
+        if (!capsuleWindow || capsuleWindow.isDestroyed()) return;
+        sendToWindow(capsuleWindow, 'capsule-dock-settled', { anchor: 'top-center' });
+        sendToWindow(capsuleWindow, 'capsule-theme-update', latestCapsuleTheme);
+      });
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        sendToWindow(mainWindow, 'capsule-prefs-updated', { anchor: 'top-center', customX: null, customY: null });
+      }
+      return;
     }
 
-    latestCapsuleTheme.anchor = anchor;
-    positionCapsuleWindow(capsuleWindow, anchor, latestCapsuleTheme.shape);
-    sendToWindow(capsuleWindow, 'capsule-theme-update', latestCapsuleTheme);
+    // Free positioning anywhere on screen, smoothly settled & clamped inside workArea
+    const clamped = getCapsuleAnchorBounds('custom', 'pill', { x: b.x, y: b.y }, display);
+    latestCapsuleTheme.anchor = 'custom';
+    latestCapsuleTheme.customX = clamped.x;
+    latestCapsuleTheme.customY = clamped.y;
+    animateCapsuleBounds(capsuleWindow, clamped, 190, () => {
+      if (!capsuleWindow || capsuleWindow.isDestroyed()) return;
+      sendToWindow(capsuleWindow, 'capsule-dock-settled', { anchor: 'custom' });
+      sendToWindow(capsuleWindow, 'capsule-theme-update', latestCapsuleTheme);
+    });
     if (mainWindow && !mainWindow.isDestroyed()) {
-      sendToWindow(mainWindow, 'capsule-prefs-updated', { anchor });
+      sendToWindow(mainWindow, 'capsule-prefs-updated', { anchor: 'custom', customX: clamped.x, customY: clamped.y });
     }
   });
 
   ipcMain.on('capsule-action', (_event, payload) => {
     if (!payload || !payload.type) return;
     if (payload.type === 'restore-main') {
-      exitCapsuleMode({ openMini: false });
+      exitCapsuleMode({ targetMode: 'normal' });
       return;
     }
     if (payload.type === 'open-mini') {
-      exitCapsuleMode({ openMini: true });
+      exitCapsuleMode({ targetMode: 'mini' });
       return;
     }
     if (payload.type === 'toggle-ghost') {
@@ -3039,6 +3323,22 @@ function registerIpcHandlers() {
     }
   });
 
+  ipcMain.handle('set-global-mute-shortcut', (_event, shortcutStr) => {
+    const next = String(shortcutStr || '').trim();
+    if (!next || next.length > 48) {
+      return { ok: false, shortcut: desktopPrefs.globalMuteShortcut, error: 'Некорректная комбинация клавиш' };
+    }
+    const prev = desktopPrefs.globalMuteShortcut;
+    desktopPrefs.globalMuteShortcut = next;
+    registerGlobalMediaShortcuts();
+    if (desktopPrefs.gamingHotkeys && globalShortcut && typeof globalShortcut.isRegistered === 'function' && !globalShortcut.isRegistered(next)) {
+      desktopPrefs.globalMuteShortcut = prev;
+      registerGlobalMediaShortcuts();
+      return { ok: false, shortcut: prev, error: `Комбинация ${next} занята системой или другой программой` };
+    }
+    return { ok: true, shortcut: next };
+  });
+
   ipcMain.on('update-desktop-prefs', (_event, prefs) => {
     if (!prefs || typeof prefs !== 'object') return;
     if (typeof prefs.minimizeToCapsule === 'boolean') desktopPrefs.minimizeToCapsule = prefs.minimizeToCapsule;
@@ -3046,6 +3346,9 @@ function registerIpcHandlers() {
     if (typeof prefs.startWithWindows === 'boolean') desktopPrefs.startWithWindows = prefs.startWithWindows;
     if (typeof prefs.globalMediaKeys === 'boolean') desktopPrefs.globalMediaKeys = prefs.globalMediaKeys;
     if (typeof prefs.gamingHotkeys === 'boolean') desktopPrefs.gamingHotkeys = prefs.gamingHotkeys;
+    if (typeof prefs.globalMuteShortcut === 'string' && prefs.globalMuteShortcut.trim()) {
+      desktopPrefs.globalMuteShortcut = prefs.globalMuteShortcut.trim();
+    }
     registerGlobalMediaShortcuts();
     if (typeof prefs.startWithWindows === 'boolean' && app.isPackaged) {
       try {
@@ -3205,9 +3508,9 @@ function registerIpcHandlers() {
         try { state.miniBounds = window.getBounds(); } catch (_) {}
       }
 
-      // Phase 1: Quick graceful fade-out so resize/swap never exposes stretched frames
+      // Phase 1: Smooth graceful fade-out so resize/swap never exposes stretched frames
       sendToWindow(window, 'mini-player-phase', { phase: 'exiting', targetMini: nextMini, token });
-      await animateWindowOpacity(window, 1, 0, 75);
+      await animateWindowOpacityGlobal(window, 1, 0, 140);
       if (window.isDestroyed() || state.transitionToken !== token) return;
 
       state.isMiniPlayer = nextMini;
@@ -3302,9 +3605,10 @@ function registerIpcHandlers() {
         }
       } catch (_) {}
 
-      // Phase 3: Smooth reveal with inner settle animation
+      // Phase 3: Smooth reveal with inner settle animation + eco mode notification
+      sendToWindow(window, 'window-mode-changed', { mode: state.isMiniPlayer ? 'mini' : 'normal', gamingEco: state.isMiniPlayer });
       sendToWindow(window, 'mini-player-phase', { phase: 'entering', targetMini: state.isMiniPlayer, token });
-      await animateWindowOpacity(window, 0, 1, 145);
+      await animateWindowOpacityGlobal(window, 0, 1, 200);
     } catch (err) {
       console.warn('[Mini-player] Transition error:', err?.message || err);
     } finally {
@@ -4336,13 +4640,19 @@ function createWindow() {
   console.log('[MAIN] Loading index.html from:', activeAppDir);
   window.loadFile(path.join(activeAppDir, 'index.html'));
 
+  let hasShownInitialWindow = false;
   const displayWindow = () => {
+    if (hasShownInitialWindow) return;
     if (window && !window.isDestroyed()) {
+      hasShownInitialWindow = true;
       console.log('[MAIN] Showing window now! Bounds:', window.getBounds());
       if (window.isMinimized()) window.restore();
+      try { window.setOpacity(0); } catch (_) {}
       window.show();
       window.setAlwaysOnTop(true);
       window.focus();
+      sendToWindow(window, 'window-reveal', { phase: 'entering' });
+      animateWindowOpacityGlobal(window, 0, 1, 220);
       setTimeout(() => {
         if (!state.isMiniPlayer && window && !window.isDestroyed()) {
           window.setAlwaysOnTop(false);
@@ -4384,15 +4694,23 @@ function createWindow() {
   });
 
   // Windows can silently drop the topmost flag (focus loss, restore, other topmost apps).
-  // While in mini-player mode, re-pin it on every such event.
+  // While in mini-player mode AND visible (never during Capsule mode), re-pin it on every such event.
   const reassertMiniPlayerOnTop = () => {
-    if (state.isMiniPlayer) enforceMiniPlayerOnTop(window);
+    if (!state.isMiniPlayer || isCapsuleActive || isCapsuleTransitioning || state.isTogglingMini || !window.isVisible()) return;
+    enforceMiniPlayerOnTop(window);
   };
   window.on('blur', reassertMiniPlayerOnTop);
-  window.on('restore', reassertMiniPlayerOnTop);
+  window.on('restore', () => {
+    if (!isCapsuleActive && !isCapsuleTransitioning) {
+      try { window.setOpacity(0); } catch (_) {}
+      sendToWindow(window, 'window-reveal', { phase: 'entering' });
+      animateWindowOpacityGlobal(window, 0, 1, 180);
+    }
+    reassertMiniPlayerOnTop();
+  });
   window.on('show', reassertMiniPlayerOnTop);
   window.on('always-on-top-changed', (event, isAlwaysOnTop) => {
-    if (!isAlwaysOnTop && state.isMiniPlayer) {
+    if (!isAlwaysOnTop && state.isMiniPlayer && !isCapsuleActive && !isCapsuleTransitioning && window.isVisible()) {
       setImmediate(reassertMiniPlayerOnTop);
     }
   });

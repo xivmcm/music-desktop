@@ -3,6 +3,7 @@
 
   const api = window.capsuleAPI || null;
   const stage = document.getElementById('capsule-stage');
+  const shellWrap = document.getElementById('capsule-shell-wrap');
   const shell = document.getElementById('capsule-shell');
   const wakeLip = document.getElementById('capsule-wake-lip');
 
@@ -36,6 +37,7 @@
   const restoreBtn = document.getElementById('cap-restore-btn');
 
   const volHud = document.getElementById('capsule-vol-hud');
+  const volHudIcon = document.getElementById('capsule-vol-hud-icon');
   const volHudVal = document.getElementById('capsule-vol-hud-val');
 
   let state = {
@@ -49,6 +51,8 @@
     shuffle: false,
     repeatMode: 'off',
     volume: 80,
+    muted: false,
+    volFeedbackNonce: 0,
     coverUrl: '',
     lyricLine: ''
   };
@@ -81,10 +85,14 @@
   let dragRafId = 0;
   let isHovering = false;
   let isSeeking = false;
+  let isPointerDown = false;
   let isDragging = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
   let dragLastX = 0;
   let dragLastY = 0;
   let lastTrackSignature = '';
+  let lastVolFeedbackNonce = 0;
   let lockedPreviewState = null;
 
   function setCapture(next) {
@@ -145,6 +153,7 @@
         expTitle.style.removeProperty('--marquee-shift');
       }
     } else if (prev !== 'expanded') {
+      syncExpandedFields();
       updateMarquee(true);
     }
   }
@@ -236,6 +245,23 @@
     lyricLineEl.classList.toggle('hidden', !shouldShow);
   }
 
+  function syncExpandedFields() {
+    if (!isSeeking) {
+      const pct = Math.max(0, Math.min(100, Number(state.progress) || 0));
+      if (progressSlider) {
+        progressSlider.value = String(pct);
+        progressSlider.style.setProperty('--cap-progress', `${pct}%`);
+      }
+    }
+    const cur = Math.max(0, Number(state.currentTime) || 0);
+    const dur = Math.max(0, Number(state.duration) || 0);
+    const curStr = formatTime(cur);
+    const remStr = `-${formatTime(Math.max(0, dur - cur))}`;
+    if (timeCurEl && timeCurEl.textContent !== curStr) timeCurEl.textContent = curStr;
+    if (timeRemEl && timeRemEl.textContent !== remStr) timeRemEl.textContent = remStr;
+    updateLyricLine();
+  }
+
   function applyStateToDOM() {
     const title = state.title || 'Ничего не играет';
     const artist = state.artist || 'GlassPlayer';
@@ -243,19 +269,22 @@
     const trackChanged = lastTrackSignature && sig !== lastTrackSignature && title !== 'Ничего не играет';
     lastTrackSignature = sig;
 
-    if (compactTitle) compactTitle.textContent = title;
-    if (compactArtist) compactArtist.textContent = artist;
+    if (compactTitle && compactTitle.textContent !== title) compactTitle.textContent = title;
+    if (compactArtist && compactArtist.textContent !== artist) compactArtist.textContent = artist;
     if (expTitle && expTitle.textContent !== title) {
       expTitle.textContent = title;
-      updateMarquee();
+      if (stage && stage.dataset.state === 'expanded') updateMarquee();
     }
-    if (expArtist) expArtist.textContent = artist;
+    if (expArtist && expArtist.textContent !== artist) expArtist.textContent = artist;
 
     if (state.coverUrl) {
       if (compactCover && compactCover.src !== state.coverUrl) compactCover.src = state.coverUrl;
       if (expCover && expCover.src !== state.coverUrl) expCover.src = state.coverUrl;
-      document.documentElement.style.setProperty('--cap-cover-image', `url("${String(state.coverUrl).replace(/"/g, '%22')}")`);
-    } else {
+      const nextCoverCss = `url("${String(state.coverUrl).replace(/"/g, '%22')}")`;
+      if (document.documentElement.style.getPropertyValue('--cap-cover-image') !== nextCoverCss) {
+        document.documentElement.style.setProperty('--cap-cover-image', nextCoverCss);
+      }
+    } else if (document.documentElement.style.getPropertyValue('--cap-cover-image') !== 'none') {
       document.documentElement.style.setProperty('--cap-cover-image', 'none');
     }
 
@@ -264,17 +293,13 @@
     if (playIcon) playIcon.classList.toggle('hidden', playing);
     if (pauseIcon) pauseIcon.classList.toggle('hidden', !playing);
 
-    if (!isSeeking) {
+    const isExpanded = Boolean(stage && stage.dataset.state === 'expanded');
+    if (isExpanded) {
+      syncExpandedFields();
+    } else if (theme.slimIdle && slimFill && !isSeeking) {
       const pct = Math.max(0, Math.min(100, Number(state.progress) || 0));
-      if (progressSlider) progressSlider.value = String(pct);
-      document.documentElement.style.setProperty('--cap-progress', `${pct}%`);
-      if (slimFill) slimFill.style.width = `${pct}%`;
+      slimFill.style.width = `${pct}%`;
     }
-
-    const cur = Math.max(0, Number(state.currentTime) || 0);
-    const dur = Math.max(0, Number(state.duration) || 0);
-    if (timeCurEl) timeCurEl.textContent = formatTime(cur);
-    if (timeRemEl) timeRemEl.textContent = `-${formatTime(Math.max(0, dur - cur))}`;
 
     if (likeBtn) {
       const liked = Boolean(state.liked);
@@ -296,7 +321,11 @@
       repeatBtn.title = mode === 'one' ? 'Повтор трека' : mode === 'all' ? 'Повтор очереди' : 'Повтор выключен';
     }
 
-    updateLyricLine();
+    const fbNonce = Number(state.volFeedbackNonce) || 0;
+    if (fbNonce > lastVolFeedbackNonce) {
+      lastVolFeedbackNonce = fbNonce;
+      showVolumeHud(state.volume, Boolean(state.muted));
+    }
 
     if (trackChanged && theme.peekOnTrack && !isHovering && !lockedPreviewState) {
       clearTimeout(peekTimer);
@@ -307,9 +336,17 @@
     }
   }
 
-  function showVolumeHud(vol) {
+  function showVolumeHud(vol, isMuted = false) {
     if (!volHud || !volHudVal) return;
-    volHudVal.textContent = `${Math.max(0, Math.min(100, Math.round(vol)))}%`;
+    const rounded = Math.max(0, Math.min(100, Math.round(Number(vol) || 0)));
+    const mutedState = Boolean(isMuted) || rounded <= 0;
+    volHudVal.textContent = mutedState ? 'Звук выкл' : `${rounded}%`;
+    volHud.classList.toggle('is-muted', mutedState);
+    if (volHudIcon) {
+      volHudIcon.innerHTML = mutedState
+        ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>'
+        : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>';
+    }
     volHud.classList.add('is-visible');
     clearTimeout(volHudTimer);
     volHudTimer = setTimeout(() => volHud.classList.remove('is-visible'), 1200);
@@ -358,11 +395,13 @@
     shell.addEventListener('mousedown', (e) => {
       if (theme.locked || e.button !== 0) return;
       if (e.target.closest('button, input, a')) return;
-      isDragging = true;
+      isPointerDown = true;
+      isDragging = false;
+      dragStartX = e.screenX;
+      dragStartY = e.screenY;
       dragLastX = e.screenX;
       dragLastY = e.screenY;
       setCapture(true);
-      if (api && typeof api.startDrag === 'function') api.startDrag();
       e.preventDefault();
     });
   }
@@ -372,6 +411,16 @@
   }
 
   document.addEventListener('mousemove', (e) => {
+    if (isPointerDown && !isDragging) {
+      const dist = Math.hypot(e.screenX - dragStartX, e.screenY - dragStartY);
+      if (dist >= 4) {
+        isDragging = true;
+        if (stage) stage.dataset.dragging = 'true';
+        if (api && typeof api.startDrag === 'function') api.startDrag();
+      } else {
+        return;
+      }
+    }
     if (isDragging) {
       if (api && typeof api.moveDrag === 'function') {
         if (!dragRafId) {
@@ -398,18 +447,23 @@
   });
 
   document.addEventListener('mouseleave', () => {
-    if (!isDragging && !isSeeking) scheduleLeave();
+    if (!isDragging && !isPointerDown && !isSeeking) scheduleLeave();
   });
 
   window.addEventListener('mouseup', () => {
-    if (!isDragging) return;
+    if (!isPointerDown && !isDragging) return;
+    const wasDragging = isDragging;
+    isPointerDown = false;
     isDragging = false;
     if (dragRafId) {
       cancelAnimationFrame(dragRafId);
       dragRafId = 0;
     }
-    if (api && typeof api.endDrag === 'function') api.endDrag();
-    if (api) api.snapAnchor();
+    if (wasDragging) {
+      if (api && typeof api.endDrag === 'function') api.endDrag();
+      if (api) api.snapAnchor();
+      else if (stage) stage.dataset.dragging = 'false';
+    }
   });
 
   // Action buttons
@@ -456,7 +510,7 @@
     progressSlider.addEventListener('input', () => {
       isSeeking = true;
       const pct = Math.max(0, Math.min(100, parseFloat(progressSlider.value) || 0));
-      document.documentElement.style.setProperty('--cap-progress', `${pct}%`);
+      progressSlider.style.setProperty('--cap-progress', `${pct}%`);
       if (slimFill) slimFill.style.width = `${pct}%`;
       if (state.duration > 0) {
         const cur = (pct / 100) * state.duration;
@@ -484,6 +538,21 @@
       isGhost = Boolean(ghostFlag);
       if (isGhost) pointerCaptured = false;
       applyThemeToDOM();
+    });
+    api.onDockSettled?.((payload) => {
+      if (payload && payload.anchor) theme.anchor = payload.anchor;
+      if (stage) stage.dataset.dragging = 'false';
+      applyThemeToDOM();
+    });
+    api.onLifecyclePhase?.((phase) => {
+      if (!shellWrap) return;
+      shellWrap.classList.remove('is-entering', 'is-exiting');
+      if (phase === 'entering') {
+        void shellWrap.offsetWidth;
+        shellWrap.classList.add('is-entering');
+      } else if (phase === 'exiting') {
+        shellWrap.classList.add('is-exiting');
+      }
     });
   } else {
     // Browser Preview Mode (for visual QA)

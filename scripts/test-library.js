@@ -324,6 +324,65 @@ async function testLikeFlow() {
   const storedAfterUnlike = context.window.getLikedTracks();
   assert(!storedAfterUnlike.some(t => t.id === 'track_100'), 'toggleLike removes track from localStorage');
 
+  // 3b. Favorites Ordering, Timestamps, Stale Cloud Merge & Unlike Tombstones
+  localStorageMock.clear();
+  context.window.currentUser = null;
+  context.window.likedTrackIds = new Set();
+  await context.window.toggleLike(mockEvt, { id: 'ord_1', title: 'Old Like', artist: 'A1' });
+  await context.window.toggleLike(mockEvt, { id: 'ord_2', title: 'New Like', artist: 'A2' });
+  const ordLikes = context.window.getLikedTracks();
+  assert(ordLikes[0].id === 'ord_2' && ordLikes[1].id === 'ord_1', 'Newly liked track is placed at index 0 (newest-first)');
+  assert(typeof ordLikes[0].likedAt === 'number' && ordLikes[0].likedAt > 0, 'Newly liked track stores likedAt timestamp');
+
+  // Stale cloud list must NOT push newly liked local track to the end
+  let syncedPayload = null;
+  context.window.token = 'tok_test';
+  context.window.syncLikesWithBackend = (arr) => { syncedPayload = arr; };
+  context.window.currentUser = {
+    id: 'user_ord',
+    likedTracks: [
+      { id: 'cloud_old_1', title: 'Cloud Old 1', artist: 'C1' },
+      { id: 'cloud_old_2', title: 'Cloud Old 2', artist: 'C2' }
+    ]
+  };
+  context.window.saveLikedTracks([
+    { id: 'local_newest', title: 'Fresh Local', artist: 'L1', likedAt: Date.now() },
+    { id: 'cloud_old_1', title: 'Cloud Old 1', artist: 'C1' },
+    { id: 'cloud_old_2', title: 'Cloud Old 2', artist: 'C2' }
+  ]);
+  await context.window.loadLikedTracks();
+  const afterMerge = context.window.getLikedTracks();
+  assert(afterMerge[0].id === 'local_newest', 'loadLikedTracks keeps newly liked local track at TOP when cloud is stale');
+  assert(Array.isArray(syncedPayload) && syncedPayload[0].id === 'local_newest', 'loadLikedTracks syncs merged newest-first order back to cloud');
+
+  // Multi-device likedAt merge sorts newer ahead of older and legacy
+  const multiMerged = context.window.GP.Views.Library.mergeLikedTracksLists(
+    [{ id: 'm_legacy_local', title: 'Legacy Local' }, { id: 'm_older', title: 'Older', likedAt: 1000 }],
+    [{ id: 'm_newer', title: 'Newer', likedAt: 5000 }, { id: 'm_legacy_cloud', title: 'Legacy Cloud' }],
+    {}
+  );
+  assert(
+    multiMerged.map(t => t.id).join(',') === 'm_newer,m_older,m_legacy_local,m_legacy_cloud',
+    'mergeLikedTracksLists sorts timestamped likes descending ahead of legacy tracks'
+  );
+
+  // Unliking while cloud still holds the track must NOT resurrect it on loadLikedTracks
+  await context.window.toggleLike(mockEvt, { id: 'cloud_old_1', title: 'Cloud Old 1', artist: 'C1' });
+  // Simulate stale cloud still containing cloud_old_1
+  context.window.currentUser.likedTracks = [
+    { id: 'local_newest', title: 'Fresh Local', artist: 'L1', likedAt: Date.now() - 10000 },
+    { id: 'cloud_old_1', title: 'Cloud Old 1', artist: 'C1' },
+    { id: 'cloud_old_2', title: 'Cloud Old 2', artist: 'C2' }
+  ];
+  await context.window.loadLikedTracks();
+  assert(
+    !context.window.getLikedTracks().some(t => String(t.id) === 'cloud_old_1'),
+    'loadLikedTracks does not resurrect locally unliked track from stale cloud list'
+  );
+  context.window.currentUser = null;
+  context.window.token = null;
+  delete context.window.syncLikesWithBackend;
+
   // 4. Subtab State & Navigation
   assert(context.window.currentLibrarySubTab === 'favorites', 'Default currentLibrarySubTab is favorites');
   context.window.currentLibrarySubTab = 'local';

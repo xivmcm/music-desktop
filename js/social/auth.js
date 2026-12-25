@@ -147,16 +147,27 @@
       const cloudLikes = Array.isArray(user.likedTracks) ? user.likedTracks : [];
 
       if (guestLikes.length > 0) {
-        const seenIds = new Set();
-        const mergedLikes = [];
+        const byId = new Map();
+        const order = [];
         for (const t of [...guestLikes, ...cloudLikes]) {
           if (!t || t.id === undefined || t.id === null) continue;
           const sId = String(t.id);
-          if (!seenIds.has(sId)) {
-            seenIds.add(sId);
-            mergedLikes.push(t);
+          if (!byId.has(sId)) {
+            byId.set(sId, { ...t });
+            order.push(sId);
+          } else {
+            const existing = byId.get(sId);
+            const incomingTs = Number(t.likedAt) || 0;
+            if (incomingTs > (Number(existing.likedAt) || 0)) {
+              existing.likedAt = incomingTs;
+            }
           }
         }
+        const deduped = order.map((id) => byId.get(id));
+        const timestamped = deduped.filter((t) => (Number(t.likedAt) || 0) > 0)
+          .sort((a, b) => (Number(b.likedAt) || 0) - (Number(a.likedAt) || 0));
+        const legacy = deduped.filter((t) => (Number(t.likedAt) || 0) <= 0);
+        const mergedLikes = [...timestamped, ...legacy];
 
         user.likedTracks = mergedLikes;
         const ownerSuffix = `account_${String(user.id || user._id || 'user').replace(/[^a-z0-9_-]/gi, '_')}`;
@@ -748,20 +759,24 @@
     if (saveBtn) saveBtn.addEventListener('click', saveProfileChanges);
   }
 
-  // Synchronise cloud likes list
+  // Synchronise cloud likes list (sequence-guarded against out-of-order responses)
+  let likesSyncSeq = 0;
   async function syncLikesWithBackend(likes) {
-    if (!token) return;
+    const activeToken = token || (typeof localStorage !== 'undefined' && (localStorage.getItem('auth_token') || localStorage.getItem('token')));
+    if (!activeToken) return;
+    const seq = ++likesSyncSeq;
     try {
       const res = await fetch(`${getBackendUrl()}/auth/sync-likes`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Authorization': `Bearer ${activeToken}`
         },
         body: JSON.stringify({ likedTracks: likes })
       });
       const data = await res.json();
-      if (data.status === 'success' && currentUser) {
+      if (seq !== likesSyncSeq) return;
+      if (data.status === 'success' && currentUser && Array.isArray(data.likedTracks)) {
         currentUser.likedTracks = data.likedTracks;
         if (typeof localStorage !== 'undefined') {
           localStorage.setItem('auth_user', JSON.stringify(currentUser));

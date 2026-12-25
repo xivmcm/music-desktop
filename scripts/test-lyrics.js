@@ -461,6 +461,48 @@ assert(inlineWorkerSrc.includes('computeGigaamV3LogMel') && inlineWorkerSrc.incl
 new vm.Script(inlineWorkerSrc);
 assert(true, 'Inline worker source compiles cleanly as valid JS');
 
+// 16. Regression tests for Genius Auto-Rhythm duration parsing, stanza pauses & full seek class updates
+assert(sandbox.GP.Lyrics.resolveTrackDurationSec({ duration: '2:45' }, { duration: NaN }) === 165, 'resolveTrackDurationSec parses "2:45" string to 165s');
+assert(sandbox.GP.Lyrics.resolveTrackDurationSec({ duration: 165000 }, { duration: NaN }) === 165, 'resolveTrackDurationSec converts ms duration (165000) to 165s');
+assert(sandbox.GP.Lyrics.resolveTrackDurationSec({ duration: '2:45' }, { duration: 192 }) === 192, 'resolveTrackDurationSec prefers finite audio.duration over metadata');
+sandbox.currentTrackDuration = 140;
+assert(sandbox.GP.Lyrics.resolveTrackDurationSec({ duration: '2:45' }, { duration: NaN }) === 140, 'resolveTrackDurationSec falls back to window.currentTrackDuration');
+delete sandbox.currentTrackDuration;
+
+const multiStanza = `
+[Куплет 1]
+Первая строка куплета
+Вторая строка куплета
+
+[Припев]
+Первая строка припева
+Вторая строка припева
+`;
+const stanzaPaced = sandbox.generateAutoPacedLyrics(multiStanza, 120);
+const lineBeforeBreak = stanzaPaced.find(l => l.text === 'Вторая строка куплета');
+const chorusHeader = stanzaPaced.find(l => l.text === '[Припев]');
+assert(lineBeforeBreak && chorusHeader && (chorusHeader.time - lineBeforeBreak.time) >= 4, 'Auto-Rhythm allocates realistic pause gap across blank stanza breaks');
+
+// Seek forward (0 -> 2) and backward (2 -> 0) must cleanly update ALL lines
+sandbox.lyricsState.lrcLines = sampleLRC;
+sandbox.lyricsState.lastActiveIdx = -1;
+sandbox.renderLRCLines(sampleLRC);
+sandbox.syncLyricsToTime(6); // line 0 active
+sandbox.syncLyricsToTime(16); // jump straight to line 2
+assert(
+  content.children[0].classList.contains('past') &&
+  content.children[1].classList.contains('past') &&
+  content.children[2].classList.contains('active'),
+  'syncLyricsToTime marks all earlier lines as .past when jumping forward'
+);
+sandbox.syncLyricsToTime(6); // seek back to line 0
+assert(
+  content.children[0].classList.contains('active') &&
+  content.children[1].classList.contains('upcoming') &&
+  content.children[2].classList.contains('upcoming'),
+  'syncLyricsToTime marks all later lines as .upcoming when seeking backward'
+);
+
 console.log(`TEST RESULTS: ${passCount} / ${passCount + failCount} PASSED`);
 if (failCount === 0) {
   console.log('[ALL TESTS PASSED SUCCESSFULLY]');

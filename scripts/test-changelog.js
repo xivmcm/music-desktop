@@ -82,7 +82,7 @@ const mockDocument = {
 };
 
 const mockWindow = {
-  APP_VERSION: '1.25.1',
+  APP_VERSION: '1.25.2',
   localStorage: mockLocalStorage,
   document: mockDocument,
   requestAnimationFrame: (cb) => cb(),
@@ -110,17 +110,23 @@ test('CHANGELOG_REGISTRY has at least 7 version entries', () => {
   assert.ok(reg.length >= 7);
 });
 
-test('First changelog entry is v1.25.1', () => {
+test('First changelog entry is v1.25.2', () => {
   const latest = mockWindow.GP.Components.Changelog.CHANGELOG_REGISTRY[0];
-  assert.strictEqual(latest.version, '1.25.1');
-  assert.strictEqual(latest.tag, 'v1.25.1');
+  assert.strictEqual(latest.version, '1.25.2');
+  assert.strictEqual(latest.tag, 'v1.25.2');
+});
+
+test('Changelog categories for v1.25.2 contain favorites-fix & genius-rhythm', () => {
+  const latest = mockWindow.GP.Components.Changelog.CHANGELOG_REGISTRY[0];
+  assert.ok(latest.categories.some(c => c.id === 'favorites-fix'));
+  assert.ok(latest.categories.some(c => c.id === 'genius-rhythm'));
 });
 
 test('Changelog categories for v1.25.1 contain perf-capsule, windows-hotkeys & wave3', () => {
-  const latest = mockWindow.GP.Components.Changelog.CHANGELOG_REGISTRY[0];
-  assert.ok(latest.categories.some(c => c.id === 'perf-capsule'));
-  assert.ok(latest.categories.some(c => c.id === 'windows-hotkeys'));
-  assert.ok(latest.categories.some(c => c.id === 'wave3'));
+  const prev = mockWindow.GP.Components.Changelog.CHANGELOG_REGISTRY.find(e => e.version === '1.25.1');
+  assert.ok(prev && prev.categories.some(c => c.id === 'perf-capsule'));
+  assert.ok(prev && prev.categories.some(c => c.id === 'windows-hotkeys'));
+  assert.ok(prev && prev.categories.some(c => c.id === 'wave3'));
 });
 
 test('Legacy gallery entry still exists for v1.24.1', () => {

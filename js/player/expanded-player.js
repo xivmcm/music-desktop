@@ -956,7 +956,7 @@
       syncInlineLyricsActiveLine(getAudioEl()?.currentTime || 0, { forceScroll: true });
     });
 
-    if (snap.format === 'lrc' && snap.autoSync && prevScrollTop === 0) {
+    if (snap.format === 'lrc' && snap.autoSync && Date.now() >= _inlineLyricsScrollPausedUntil) {
       requestAnimationFrame(() => syncInlineLyricsActiveLine(getAudioEl()?.currentTime || 0, { forceScroll: true }));
     }
   }

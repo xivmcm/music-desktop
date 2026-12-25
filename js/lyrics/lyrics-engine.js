@@ -30,6 +30,7 @@
     source: '',
     isTrueLrc: false,    // True synced LRC (LRCLIB / GigaAM AI) vs auto-paced plain text
     isPinned: false,
+    pacedDurationSec: 0,
     lastActiveIdx: -1,
     candidates: [],
     activeCandidateId: null,
@@ -430,31 +431,68 @@
     return true;
   }
 
+  function parseDurationSec(raw) {
+    if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+      return raw > 2000 ? raw / 1000 : raw;
+    }
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (!trimmed) return 0;
+      if (trimmed.includes(':')) {
+        const parts = trimmed.split(':').map(n => Number(n));
+        if (parts.some(n => !Number.isFinite(n) || n < 0)) return 0;
+        if (parts.length === 2) return parts[0] * 60 + parts[1];
+        if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      }
+      const num = Number(trimmed);
+      if (Number.isFinite(num) && num > 0) {
+        return num > 2000 ? num / 1000 : num;
+      }
+    }
+    return 0;
+  }
+
+  function resolveTrackDurationSec(track, player = null) {
+    const el = player || getPlayer();
+    if (el && Number.isFinite(el.duration) && el.duration >= 10 && el.duration <= 3600) {
+      return el.duration;
+    }
+    if (typeof window !== 'undefined' && Number.isFinite(window.currentTrackDuration) && window.currentTrackDuration >= 10 && window.currentTrackDuration <= 3600) {
+      return window.currentTrackDuration;
+    }
+    const parsed = parseDurationSec(track?.duration);
+    if (parsed >= 10 && parsed <= 3600) return parsed;
+    return 180;
+  }
+
   function generateAutoPacedLyrics(plainText, trackDuration = 180) {
     if (!plainText || typeof plainText !== 'string') return [];
-    const duration = Math.max(30, Number(trackDuration) || 180);
+    const parsedDur = parseDurationSec(trackDuration);
+    const duration = Math.max(30, parsedDur > 0 ? parsedDur : 180);
 
     const cleanedText = plainText
-      .replace(/^\d+\s+Contributors\s*/i, '')
+      .replace(/^\d+\s+Contributors?\s*/i, '')
       .replace(/Translations\s*[^\n]*\n/gi, '')
-      .replace(/Embed\s*$/i, '')
+      .replace(/\d*\s*Embed\s*$/i, '')
       .trim();
 
-    const rawLines = cleanedText.split('\n');
+    const rawLines = cleanedText.replace(/\r\n/g, '\n').split('\n');
     const parsedLines = [];
 
     for (let i = 0; i < rawLines.length; i++) {
       const raw = rawLines[i].trim();
       if (!raw) {
         if (parsedLines.length > 0 && !parsedLines[parsedLines.length - 1].isPause) {
-          parsedLines.push({ isPause: true, weight: 2.0 });
+          parsedLines.push({ isPause: true, weight: 6.5 });
         }
         continue;
       }
 
-      const isHeader = /^\[.*\]$/.test(raw) || /^(Куплет|Припев|Интро|Аутро|Бридж|Verse|Chorus|Intro|Outro|Bridge)/i.test(raw);
-      const charWeight = Math.max(3, Math.min(raw.length, 60));
-      const weight = isHeader ? 2 : charWeight;
+      const isHeader = /^\[.*\]$/.test(raw) || /^(Куплет|Припев|Интро|Аутро|Бридж|Постприпев|Предприпев|Verse|Chorus|Intro|Outro|Bridge)/i.test(raw);
+      const words = raw.split(/\s+/).filter(Boolean).length;
+      const weight = isHeader
+        ? 1.6
+        : (7.5 + words * 1.45 + Math.min(raw.length, 64) * 0.22);
 
       parsedLines.push({
         text: raw,
@@ -467,8 +505,15 @@
     const vocalLines = parsedLines.filter(l => !l.isPause);
     if (vocalLines.length === 0) return [];
 
-    const introTime = Math.min(16, Math.max(4, duration * 0.07));
-    const outroTime = Math.min(15, Math.max(3, duration * 0.05));
+    const firstVocalText = vocalLines[0].text || '';
+    const lastVocalText = vocalLines[vocalLines.length - 1].text || '';
+    const startsWithIntro = /^\[?\s*(интро|intro)\b/i.test(firstVocalText);
+    const endsWithOutro = /^\[?\s*(аутро|outro)\b/i.test(lastVocalText);
+
+    const introRatio = startsWithIntro ? 0.045 : 0.075;
+    const outroRatio = endsWithOutro ? 0.03 : 0.055;
+    const introTime = Math.min(16, Math.max(3.5, duration * introRatio));
+    const outroTime = Math.min(14, Math.max(3, duration * outroRatio));
     const singingTime = Math.max(10, duration - introTime - outroTime);
 
     const totalWeight = parsedLines.reduce((sum, l) => sum + (l.weight || 1), 0);
@@ -526,15 +571,16 @@
   }
 
   async function searchCandidates(track, customQuery = '') {
+    const durSec = resolveTrackDurationSec(track);
     const terms = customQuery
       ? {
           artist: '',
           songName: customQuery.trim(),
           directQuery: customQuery.trim(),
           titleOnlyQuery: customQuery.trim(),
-          duration: Number(track?.duration) || 0
+          duration: durSec
         }
-      : { ...cleanLyricsQuery(track?.title, track?.artist), duration: Number(track?.duration) || 0 };
+      : { ...cleanLyricsQuery(track?.title, track?.artist), duration: durSec };
 
     if (typeof window !== 'undefined' && window.electronAPI && typeof window.electronAPI.searchLyricsCandidates === 'function') {
       try {
@@ -632,7 +678,7 @@
 
     const terms = {
       ...cleanLyricsQuery(track.title, track.artist),
-      duration: Number(track.duration) || 0
+      duration: resolveTrackDurationSec(track)
     };
 
     // 1. Desktop native Node IPC fetch (uses Chromium net.fetch + balanced Genius parser + scoring)
@@ -741,11 +787,16 @@
 
       el.addEventListener('click', () => {
         const player = getPlayer();
-        if (player && Number.isFinite(line.time)) {
+        if (Number.isFinite(line.time)) {
           lyricsState.userScrollPausedUntil = 0;
           hideResyncPill();
-          player.currentTime = Math.max(0, line.time + (lyricsState.offsetSec || 0));
-          syncLyricsToTime(player.currentTime);
+          const targetSec = Math.max(0, line.time + (lyricsState.offsetSec || 0));
+          if (typeof window !== 'undefined' && window.GP?.Player?.seekToSeconds) {
+            window.GP.Player.seekToSeconds(targetSec);
+          } else if (player) {
+            player.currentTime = targetSec;
+          }
+          syncLyricsToTime(targetSec);
         }
       });
 
@@ -872,36 +923,42 @@
       lyricsState.plainText = data.plainText || lyricsState.lrcLines.map(l => l.text).join('\n');
       lyricsState.format = 'lrc';
       lyricsState.isTrueLrc = true;
+      lyricsState.pacedDurationSec = 0;
       if (lyricsState.isOpen) {
         renderLRCLines(lyricsState.lrcLines);
         attachSyncListener();
+      } else if (player) {
+        syncLyricsToTime(player.currentTime);
       }
     } else if (data.plainText) {
       lyricsState.plainText = data.plainText;
       lyricsState.isTrueLrc = false;
 
       if (lyricsState.autoPacing) {
-        const trackDuration = (player && Number.isFinite(player.duration) && player.duration > 10)
-          ? player.duration
-          : (Number(track?.duration) || 180);
+        const trackDuration = resolveTrackDurationSec(track, player);
         const pacedLines = generateAutoPacedLyrics(data.plainText, trackDuration);
         if (pacedLines && pacedLines.length > 0) {
           lyricsState.lrcLines = pacedLines;
           lyricsState.format = 'lrc';
+          lyricsState.pacedDurationSec = trackDuration;
           if (lyricsState.isOpen) {
             renderLRCLines(pacedLines);
             attachSyncListener();
+          } else if (player) {
+            syncLyricsToTime(player.currentTime);
           }
         } else {
           detachSyncListener();
           lyricsState.lrcLines = [];
           lyricsState.format = 'plain';
+          lyricsState.pacedDurationSec = 0;
           if (lyricsState.isOpen) renderPlainLyrics(data.plainText);
         }
       } else {
         detachSyncListener();
         lyricsState.lrcLines = [];
         lyricsState.format = 'plain';
+        lyricsState.pacedDurationSec = 0;
         if (lyricsState.isOpen) renderPlainLyrics(data.plainText);
       }
     }
@@ -1056,7 +1113,6 @@
       return;
     }
 
-    const prevIdx = lyricsState.lastActiveIdx;
     lyricsState.lastActiveIdx = activeIdx;
 
     const { content } = getElements();
@@ -1064,22 +1120,23 @@
     const linEls = content.children;
     if (!linEls || !linEls.length) return;
 
-    if (prevIdx >= 0 && prevIdx < linEls.length) {
-      const prevEl = linEls[prevIdx];
-      prevEl.classList.remove('active');
-      if (prevIdx < activeIdx) {
-        prevEl.classList.add('past');
-        prevEl.classList.remove('upcoming');
+    for (let i = 0; i < linEls.length; i++) {
+      const el = linEls[i];
+      if (!el || !el.classList) continue;
+      if (i === activeIdx) {
+        el.classList.add('active');
+        el.classList.remove('past', 'upcoming');
+      } else if (activeIdx >= 0 && i < activeIdx) {
+        el.classList.add('past');
+        el.classList.remove('active', 'upcoming');
       } else {
-        prevEl.classList.add('upcoming');
-        prevEl.classList.remove('past');
+        el.classList.add('upcoming');
+        el.classList.remove('active', 'past');
       }
     }
 
     if (activeIdx >= 0 && activeIdx < linEls.length) {
       const activeEl = linEls[activeIdx];
-      activeEl.classList.remove('past', 'upcoming');
-      activeEl.classList.add('active');
 
       const pauseActive = Date.now() < lyricsState.userScrollPausedUntil;
       if (lyricsState.autoSync && !pauseActive) {
@@ -1567,73 +1624,35 @@
 
     if (autoSyncBtn) {
       autoSyncBtn.addEventListener('click', () => {
-        lyricsState.autoSync = !lyricsState.autoSync;
-        if (typeof localStorage !== 'undefined') {
-          try { localStorage.setItem(PREF_AUTO_SYNC, String(lyricsState.autoSync)); } catch (_) {}
-        }
-        updateToolbarUI();
-        if (!lyricsState.autoSync) hideResyncPill();
+        setAutoSync(!lyricsState.autoSync);
       });
     }
 
     if (offsetMinus) {
       offsetMinus.addEventListener('click', () => {
-        const track = getCurrentTrack();
-        saveTrackOffset(track?.id, lyricsState.offsetSec - 0.25);
-        const p = getPlayer();
-        if (p) syncLyricsToTime(p.currentTime);
+        adjustOffset(-0.25);
       });
     }
     if (offsetPlus) {
       offsetPlus.addEventListener('click', () => {
-        const track = getCurrentTrack();
-        saveTrackOffset(track?.id, lyricsState.offsetSec + 0.25);
-        const p = getPlayer();
-        if (p) syncLyricsToTime(p.currentTime);
+        adjustOffset(0.25);
       });
     }
 
     if (pacingToggleBtn) {
       pacingToggleBtn.addEventListener('click', () => {
-        lyricsState.autoPacing = !lyricsState.autoPacing;
-        if (typeof localStorage !== 'undefined') {
-          try { localStorage.setItem(PREF_AUTO_PACING, String(lyricsState.autoPacing)); } catch (_) {}
-        }
-        const track = getCurrentTrack();
-        if (lyricsState.plainText && !lyricsState.isTrueLrc) {
-          applyLyricsDataToView(
-            {
-              format: 'plain',
-              plainText: lyricsState.plainText,
-              source: lyricsState.source,
-              isPinned: lyricsState.isPinned,
-              candidateId: lyricsState.activeCandidateId
-            },
-            track,
-            { preserveCandidates: true }
-          );
-        } else {
-          updateToolbarUI();
-        }
+        setAutoPacing(!lyricsState.autoPacing);
       });
     }
 
     if (fontDec) {
       fontDec.addEventListener('click', () => {
-        lyricsState.fontScale = Math.max(0.85, Math.round((lyricsState.fontScale - 0.08) * 100) / 100);
-        if (typeof localStorage !== 'undefined') {
-          try { localStorage.setItem(PREF_FONT_SCALE, String(lyricsState.fontScale)); } catch (_) {}
-        }
-        applyFontScale();
+        setFontScale(lyricsState.fontScale - 0.08);
       });
     }
     if (fontInc) {
       fontInc.addEventListener('click', () => {
-        lyricsState.fontScale = Math.min(1.35, Math.round((lyricsState.fontScale + 0.08) * 100) / 100);
-        if (typeof localStorage !== 'undefined') {
-          try { localStorage.setItem(PREF_FONT_SCALE, String(lyricsState.fontScale)); } catch (_) {}
-        }
-        applyFontScale();
+        setFontScale(lyricsState.fontScale + 0.08);
       });
     }
 
@@ -1690,6 +1709,29 @@
           }
         }
       });
+      const recalibrateAutoPacing = () => {
+        if (!lyricsState.isTrueLrc && lyricsState.autoPacing && lyricsState.plainText) {
+          const realDur = Number(player.duration);
+          if (Number.isFinite(realDur) && realDur > 10 && realDur <= 3600) {
+            if (Math.abs(realDur - (lyricsState.pacedDurationSec || 0)) > 3) {
+              const track = getCurrentTrack();
+              applyLyricsDataToView(
+                {
+                  format: 'plain',
+                  plainText: lyricsState.plainText,
+                  source: lyricsState.source,
+                  isPinned: lyricsState.isPinned,
+                  candidateId: lyricsState.activeCandidateId
+                },
+                track,
+                { preserveCandidates: true }
+              );
+            }
+          }
+        }
+      };
+      player.addEventListener('loadedmetadata', recalibrateAutoPacing);
+      player.addEventListener('durationchange', recalibrateAutoPacing);
     }
 
     isListenersInitialized = true;
@@ -1709,6 +1751,7 @@
     cleanLyricsQuery,
     extractGeniusLyricsFromHtml,
     isConfidentLrclibMatch,
+    resolveTrackDurationSec,
     generateAutoPacedLyrics,
     parsePlainTextLines,
     computeActiveLineIndex,

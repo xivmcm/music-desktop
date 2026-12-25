@@ -59,6 +59,93 @@
     return `gp_likes_${getStorageSuffix()}`;
   }
 
+  function getUnlikedTombstonesKey() {
+    if (typeof window !== 'undefined' && typeof window.getStorageKey === 'function') {
+      return window.getStorageKey('unliked_tombstones');
+    }
+    return `gp_unliked_tombstones_${getStorageSuffix()}`;
+  }
+
+  function getUnlikedTombstones() {
+    const key = getUnlikedTombstonesKey();
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveUnlikedTombstones(map) {
+    const key = getUnlikedTombstonesKey();
+    if (typeof localStorage === 'undefined') return;
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const pruned = {};
+    if (map && typeof map === 'object') {
+      for (const [id, ts] of Object.entries(map)) {
+        const numTs = Number(ts) || 0;
+        if (id && numTs > cutoff) {
+          pruned[id] = numTs;
+        }
+      }
+    }
+    try {
+      localStorage.setItem(key, JSON.stringify(pruned));
+    } catch (_) {}
+  }
+
+  function mergeLikedTracksLists(localLikes, cloudLikes, tombstones = {}) {
+    const safeLocal = Array.isArray(localLikes) ? localLikes : [];
+    const safeCloud = Array.isArray(cloudLikes) ? cloudLikes : [];
+    const safeTombstones = (tombstones && typeof tombstones === 'object') ? tombstones : {};
+
+    const filteredCloud = safeCloud.filter((t) => {
+      if (!t || t.id === undefined || t.id === null) return false;
+      const sId = String(t.id);
+      const removedAt = Number(safeTombstones[sId]) || 0;
+      if (removedAt <= 0) return true;
+      const likedAt = Number(t.likedAt) || 0;
+      return likedAt > removedAt;
+    });
+
+    const byId = new Map();
+    const order = [];
+
+    // Local-first so newly liked local tracks stay at the front
+    for (const t of [...safeLocal, ...filteredCloud]) {
+      if (!t || t.id === undefined || t.id === null) continue;
+      const sId = String(t.id);
+      if (!byId.has(sId)) {
+        byId.set(sId, { ...t });
+        order.push(sId);
+      } else {
+        const existing = byId.get(sId);
+        const existingTs = Number(existing.likedAt) || 0;
+        const incomingTs = Number(t.likedAt) || 0;
+        if (incomingTs > existingTs) {
+          existing.likedAt = incomingTs;
+        }
+      }
+    }
+
+    const deduped = order.map((id) => byId.get(id));
+    const timestamped = [];
+    const legacy = [];
+    for (const t of deduped) {
+      if ((Number(t.likedAt) || 0) > 0) {
+        timestamped.push(t);
+      } else {
+        legacy.push(t);
+      }
+    }
+
+    // Preserve relative order on equal timestamps (Array.prototype.sort is stable in ES2019+)
+    timestamped.sort((a, b) => (Number(b.likedAt) || 0) - (Number(a.likedAt) || 0));
+    return [...timestamped, ...legacy];
+  }
+
   function getHistoryStorageKey() {
     if (typeof window !== 'undefined' && typeof window.getStorageKey === 'function') {
       return window.getStorageKey('history');
@@ -125,24 +212,46 @@
     if (currentUser) {
       const localLikes = getLikedTracks();
       const cloudLikes = Array.isArray(currentUser.likedTracks) ? currentUser.likedTracks : [];
-      let merged = cloudLikes;
-      if (localLikes && localLikes.length > 0) {
-        const seen = new Set();
-        merged = [];
-        for (const t of [...cloudLikes, ...localLikes]) {
-          if (!t || t.id === undefined || t.id === null) continue;
-          const sId = String(t.id);
-          if (!seen.has(sId)) {
-            seen.add(sId);
-            merged.push(t);
-          }
+      const tombstones = getUnlikedTombstones();
+      const merged = mergeLikedTracksLists(localLikes, cloudLikes, tombstones);
+
+      const cloudDiffers = merged.length !== cloudLikes.length ||
+        merged.some((t, idx) => String(t.id) !== String(cloudLikes[idx]?.id));
+
+      saveLikedTracks(merged);
+      currentUser.likedTracks = merged;
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem('auth_user', JSON.stringify(currentUser));
+        } catch (_) {}
+      }
+
+      const activeToken = (typeof window !== 'undefined' && window.token) ||
+        (typeof localStorage !== 'undefined' && (localStorage.getItem('auth_token') || localStorage.getItem('token')));
+      if (cloudDiffers && activeToken) {
+        if (typeof window.syncLikesWithBackend === 'function') {
+          window.syncLikesWithBackend(merged);
+        } else if (window.GP?.Social?.Auth?.syncLikesWithBackend) {
+          window.GP.Social.Auth.syncLikesWithBackend(merged);
         }
       }
-      saveLikedTracks(merged);
-      _likedTrackIds = new Set(merged.map(t => t.id));
+
+      _likedTrackIds = new Set();
+      for (const t of merged) {
+        if (t && t.id !== undefined && t.id !== null) {
+          _likedTrackIds.add(t.id);
+          _likedTrackIds.add(String(t.id));
+        }
+      }
     } else {
       const likes = getLikedTracks();
-      _likedTrackIds = new Set(likes.map(t => t.id));
+      _likedTrackIds = new Set();
+      for (const t of likes) {
+        if (t && t.id !== undefined && t.id !== null) {
+          _likedTrackIds.add(t.id);
+          _likedTrackIds.add(String(t.id));
+        }
+      }
     }
     if (typeof window !== 'undefined') {
       window.likedTrackIds = _likedTrackIds;
@@ -221,6 +330,8 @@
     const trackIdStr = String(track.id);
     const isLiked = isTrackLiked(track.id);
     let likes = getLikedTracks();
+    const tombstones = getUnlikedTombstones();
+    const nowTs = Date.now();
 
     if (isLiked) {
       likes = likes.filter(t => String(t.id) !== trackIdStr);
@@ -228,16 +339,27 @@
       _likedTrackIds.delete(trackIdStr);
       const numId = Number(track.id);
       if (!isNaN(numId)) _likedTrackIds.delete(numId);
+      tombstones[trackIdStr] = nowTs;
+      saveUnlikedTombstones(tombstones);
     } else {
+      if (trackIdStr in tombstones) {
+        delete tombstones[trackIdStr];
+        saveUnlikedTombstones(tombstones);
+      }
       likes = likes.filter(t => String(t.id) !== trackIdStr);
-      likes.unshift({
+      const likedEntry = {
         id: track.id,
         title: track.title,
         artist: track.artist,
         source: track.source,
         thumbnail: track.thumbnail,
-        duration: track.duration
-      });
+        duration: track.duration,
+        likedAt: nowTs
+      };
+      if (track.artistId !== undefined) likedEntry.artistId = track.artistId;
+      if (track.url !== undefined) likedEntry.url = track.url;
+      if (track.permalink_url !== undefined) likedEntry.permalink_url = track.permalink_url;
+      likes.unshift(likedEntry);
       _likedTrackIds.add(track.id);
       _likedTrackIds.add(trackIdStr);
     }
@@ -253,16 +375,21 @@
     }
 
     const currentUser = typeof window !== 'undefined' && window.currentUser;
-    const token = typeof window !== 'undefined' && window.token;
-    if (currentUser && token) {
+    if (currentUser) {
       currentUser.likedTracks = likes;
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('auth_user', JSON.stringify(currentUser));
+        try {
+          localStorage.setItem('auth_user', JSON.stringify(currentUser));
+        } catch (_) {}
       }
-      if (typeof window.syncLikesWithBackend === 'function') {
-        window.syncLikesWithBackend(likes);
-      } else if (window.GP && window.GP.Social && window.GP.Social.Auth && typeof window.GP.Social.Auth.syncLikesWithBackend === 'function') {
-        window.GP.Social.Auth.syncLikesWithBackend(likes);
+      const activeToken = (typeof window !== 'undefined' && window.token) ||
+        (typeof localStorage !== 'undefined' && (localStorage.getItem('auth_token') || localStorage.getItem('token')));
+      if (activeToken) {
+        if (typeof window.syncLikesWithBackend === 'function') {
+          window.syncLikesWithBackend(likes);
+        } else if (window.GP && window.GP.Social && window.GP.Social.Auth && typeof window.GP.Social.Auth.syncLikesWithBackend === 'function') {
+          window.GP.Social.Auth.syncLikesWithBackend(likes);
+        }
       }
     }
 
@@ -658,6 +785,7 @@
     getLikedTracks,
     saveLikedTracks,
     loadLikedTracks,
+    mergeLikedTracksLists,
     toggleLike,
     updateLikeUI,
     isTrackLiked,

@@ -11,6 +11,8 @@
   let token = null;
   let tempAvatarBase64 = '';
   let isRegistering = false;
+  let authSyncedWithServer = false;
+  let authRefreshInFlight = null;
 
   let currentProfile = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_active_profile')) || 'Default';
   let profiles = (typeof localStorage !== 'undefined' && JSON.parse(localStorage.getItem('gp_profiles') || '["Default"]')) || ['Default'];
@@ -46,45 +48,65 @@
     }
   }
 
-  // Auth Initialization
-  async function initAuth() {
-    if (typeof localStorage === 'undefined') return;
-    token = localStorage.getItem('auth_token');
-    currentUser = localStorage.getItem('auth_user') ? JSON.parse(localStorage.getItem('auth_user')) : null;
+  function applySyncedUser(serverUser) {
+    const previousOwner = typeof window !== 'undefined' && typeof window.getStorageOwnerSuffix === 'function' ? window.getStorageOwnerSuffix() : null;
+    currentUser = serverUser;
+    authSyncedWithServer = true;
+    if (previousOwner && typeof window.getStorageOwnerSuffix === 'function' && previousOwner !== window.getStorageOwnerSuffix()) {
+      if (typeof window.invalidateHomeRecommendations === 'function') window.invalidateHomeRecommendations();
+    }
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('auth_user', JSON.stringify(currentUser));
+      if (currentUser && currentUser.hideLikes !== undefined) {
+        localStorage.setItem('gp_hide_likes', String(Boolean(currentUser.hideLikes)));
+      }
+    }
+    updateHeaderProfileUI();
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      try {
+        window.dispatchEvent(new CustomEvent('gp:auth-synced', { detail: { user: currentUser } }));
+      } catch (_) {}
+    }
+    if (window.GP?.Social?.Admin?.syncAdminEntrypoints) {
+      window.GP.Social.Admin.syncAdminEntrypoints();
+    }
+    if (typeof window !== 'undefined' && window.activeView === 'settings' && typeof window.renderProfileContainer === 'function') {
+      window.renderProfileContainer();
+    }
+  }
 
-    if (token) {
-      // Connect WebSocket and initialize Friend Activity immediately from cached session
-      const connect = (window.GP && window.GP.Social && window.GP.Social.connectWS) || (typeof window !== 'undefined' && window.connectWS);
-      const renderFriends = (window.GP && window.GP.Social && window.GP.Social.renderFriendActivity) || (typeof window !== 'undefined' && window.renderFriendActivity);
-      const loadFriends = (window.GP && window.GP.Social && window.GP.Social.loadMutualFriends) || (typeof window !== 'undefined' && window.loadMutualFriends);
-      if (typeof connect === 'function') connect();
-      updateHeaderProfileUI();
-      if (typeof renderFriends === 'function') renderFriends();
-      if (typeof loadFriends === 'function') loadFriends();
+  // Refresh authenticated session from backend (safe to call after Render wakes up)
+  async function refreshAuthSession({ silent = true } = {}) {
+    if (typeof localStorage === 'undefined') return null;
+    const activeToken = token || localStorage.getItem('auth_token');
+    if (!activeToken) return null;
+    token = activeToken;
 
+    if (authRefreshInFlight) {
+      return authRefreshInFlight;
+    }
+
+    const connect = (window.GP && window.GP.Social && window.GP.Social.connectWS) || (typeof window !== 'undefined' && window.connectWS);
+    const loadFriends = (window.GP && window.GP.Social && window.GP.Social.loadMutualFriends) || (typeof window !== 'undefined' && window.loadMutualFriends);
+
+    authRefreshInFlight = (async () => {
       try {
         let res;
         if (typeof window !== 'undefined' && typeof window.fetchBackend === 'function') {
           res = await window.fetchBackend('/auth/me', {
-            headers: { 'Authorization': `Bearer ${token}` }
+            headers: { 'Authorization': `Bearer ${activeToken}` }
           });
         } else {
           const fetchFn = getFetchWithTimeout();
           res = await fetchFn(`${getBackendUrl()}/auth/me`, {
-            headers: { 'Authorization': `Bearer ${token}` }
-          }, 4500);
+            headers: { 'Authorization': `Bearer ${activeToken}` }
+          }, 25000);
         }
 
         if (res.status === 200) {
           const data = await res.json();
-          if (data.status === 'success') {
-            const previousOwner = typeof window !== 'undefined' && typeof window.getStorageOwnerSuffix === 'function' ? window.getStorageOwnerSuffix() : null;
-            currentUser = data.user;
-            if (previousOwner && typeof window.getStorageOwnerSuffix === 'function' && previousOwner !== window.getStorageOwnerSuffix()) {
-              if (typeof window.invalidateHomeRecommendations === 'function') window.invalidateHomeRecommendations();
-            }
-            localStorage.setItem('auth_user', JSON.stringify(currentUser));
-            updateHeaderProfileUI();
+          if (data.status === 'success' && data.user) {
+            applySyncedUser(data.user);
             if (typeof window !== 'undefined' && typeof window.loadLikedTracks === 'function') {
               await window.loadLikedTracks();
             }
@@ -110,27 +132,67 @@
               }
               window.GP.Wave.syncWaveProfileWithCloud?.();
             }
-            if (typeof connect === 'function') connect();
+            if (typeof connect === 'function') connect({ force: false });
             if (typeof loadFriends === 'function') loadFriends();
+            return currentUser;
           } else {
             handleLogout();
+            return null;
           }
         } else if (res.status === 401 || res.status === 403) {
           handleLogout();
+          return null;
         } else {
-          console.warn('[Auth Auto-login] Server returned error status, keeping offline session:', res.status);
-          updateHeaderProfileUI();
-          if (typeof window !== 'undefined' && typeof window.loadLikedTracks === 'function') window.loadLikedTracks();
-          if (typeof connect === 'function') connect();
+          if (!silent) {
+            console.warn('[Auth Auto-login] Server returned error status, keeping offline session:', res.status);
+            updateHeaderProfileUI();
+            if (typeof window !== 'undefined' && typeof window.loadLikedTracks === 'function') window.loadLikedTracks();
+            if (typeof connect === 'function') connect({ force: false });
+          }
+          return null;
         }
       } catch (err) {
-        console.warn('[Auth Auto-login Error] Backend offline or waking up, using active session:', err);
-        updateHeaderProfileUI();
-        if (typeof window !== 'undefined' && typeof window.loadLikedTracks === 'function') window.loadLikedTracks();
-        if (typeof connect === 'function') connect();
+        if (!silent) {
+          console.warn('[Auth Auto-login Error] Backend offline or waking up, using active session:', err);
+          updateHeaderProfileUI();
+          if (typeof window !== 'undefined' && typeof window.loadLikedTracks === 'function') window.loadLikedTracks();
+          if (typeof connect === 'function') connect({ force: false });
+        }
+        return null;
+      } finally {
+        authRefreshInFlight = null;
       }
+    })();
+
+    return authRefreshInFlight;
+  }
+
+  // Auth Initialization
+  async function initAuth() {
+    if (typeof localStorage === 'undefined') return;
+    token = localStorage.getItem('auth_token');
+    currentUser = localStorage.getItem('auth_user') ? JSON.parse(localStorage.getItem('auth_user')) : null;
+    authSyncedWithServer = false;
+
+    if (token) {
+      // Connect WebSocket and initialize Friend Activity immediately from cached session
+      const connect = (window.GP && window.GP.Social && window.GP.Social.connectWS) || (typeof window !== 'undefined' && window.connectWS);
+      const renderFriends = (window.GP && window.GP.Social && window.GP.Social.renderFriendActivity) || (typeof window !== 'undefined' && window.renderFriendActivity);
+      const loadFriends = (window.GP && window.GP.Social && window.GP.Social.loadMutualFriends) || (typeof window !== 'undefined' && window.loadMutualFriends);
+      if (typeof connect === 'function') connect({ force: false });
+      updateHeaderProfileUI();
+      if (window.GP?.Social?.Admin?.syncAdminEntrypoints) {
+        window.GP.Social.Admin.syncAdminEntrypoints();
+      }
+      if (typeof renderFriends === 'function') renderFriends();
+      if (typeof loadFriends === 'function') loadFriends();
+
+      await refreshAuthSession({ silent: false });
     } else {
       updateHeaderProfileUI();
+      if (window.GP?.Social?.Admin?.syncAdminEntrypoints) {
+        window.GP.Social.Admin.syncAdminEntrypoints();
+      }
       if (typeof window !== 'undefined' && typeof window.loadLikedTracks === 'function') window.loadLikedTracks();
     }
   }
@@ -308,6 +370,7 @@
       if (data.status === 'success') {
         token = data.token;
         currentUser = data.user;
+        authSyncedWithServer = true;
 
         // Smart Merge: Merge offline/guest likes & history into user account
         await mergeGuestDataToAccount(currentUser, token);
@@ -352,8 +415,11 @@
         showToast(isRegistering ? 'Регистрация успешна!' : 'Успешный вход!');
         const connect = (window.GP && window.GP.Social && window.GP.Social.connectWS) || (typeof window !== 'undefined' && window.connectWS);
         const loadFriends = (window.GP && window.GP.Social && window.GP.Social.loadMutualFriends) || (typeof window !== 'undefined' && window.loadMutualFriends);
-        if (typeof connect === 'function') connect();
+        if (typeof connect === 'function') connect({ force: true });
         if (typeof loadFriends === 'function') loadFriends();
+        if (window.GP?.Social?.Admin?.syncAdminEntrypoints) {
+          window.GP.Social.Admin.syncAdminEntrypoints();
+        }
         if (typeof window !== 'undefined' && typeof window.renderProfileContainer === 'function') {
           window.renderProfileContainer();
         }
@@ -385,6 +451,7 @@
   function handleLogout() {
     currentUser = null;
     token = null;
+    authSyncedWithServer = false;
     currentProfile = 'Default';
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem('auth_token');
@@ -400,6 +467,9 @@
       if (window.GP.Social.Friends) {
         const statuses = typeof window.GP.Social.Friends.getStatuses === 'function' && window.GP.Social.Friends.getStatuses();
         if (statuses && typeof statuses.clear === 'function') statuses.clear();
+        if (typeof window.GP.Social.Friends.clearFindFriendsCache === 'function') {
+          window.GP.Social.Friends.clearFindFriendsCache();
+        }
         if (typeof window !== 'undefined' && Array.isArray(window.mutualFriends)) {
           window.mutualFriends = [];
         }
@@ -407,13 +477,23 @@
           window.GP.Social.Friends.renderFriendActivity();
         }
       }
+      if (window.GP.Social.Admin && typeof window.GP.Social.Admin.syncAdminEntrypoints === 'function') {
+        window.GP.Social.Admin.syncAdminEntrypoints();
+      }
     }
     if (window.GP && window.GP.Social && window.GP.Social.Socket) {
-      if (typeof window.GP.Social.Socket.clearSocketTimers === 'function') window.GP.Social.Socket.clearSocketTimers();
-      const s = typeof window.GP.Social.Socket.getSocket === 'function' && window.GP.Social.Socket.getSocket();
-      if (s) {
-        try { s.close(); } catch (e) {}
+      if (typeof window.GP.Social.Socket.disconnectWS === 'function') {
+        window.GP.Social.Socket.disconnectWS('logout');
+      } else {
+        if (typeof window.GP.Social.Socket.clearSocketTimers === 'function') window.GP.Social.Socket.clearSocketTimers();
+        const s = typeof window.GP.Social.Socket.getSocket === 'function' && window.GP.Social.Socket.getSocket();
+        if (s) {
+          try { s.close(1000, 'logout'); } catch (e) {}
+        }
       }
+    }
+    if (typeof window !== 'undefined' && window.activeView === 'admin' && typeof window.loadHomeView === 'function') {
+      window.loadHomeView();
     }
     if (typeof window !== 'undefined' && typeof window.invalidateHomeRecommendations === 'function') {
       window.invalidateHomeRecommendations();
@@ -936,6 +1016,7 @@
       if (isSuccess && data && data.user) {
         token = data.token;
         currentUser = data.user;
+        authSyncedWithServer = true;
         if (typeof window !== 'undefined' && typeof window.invalidateHomeRecommendations === 'function') {
           window.invalidateHomeRecommendations();
         }
@@ -964,8 +1045,11 @@
         }
         const connect = (window.GP && window.GP.Social && window.GP.Social.connectWS) || (typeof window !== 'undefined' && window.connectWS);
         const loadFriends = (window.GP && window.GP.Social && window.GP.Social.loadMutualFriends) || (typeof window !== 'undefined' && window.loadMutualFriends);
-        if (typeof connect === 'function') connect();
+        if (typeof connect === 'function') connect({ force: true });
         if (typeof loadFriends === 'function') loadFriends();
+        if (window.GP?.Social?.Admin?.syncAdminEntrypoints) {
+          window.GP.Social.Admin.syncAdminEntrypoints();
+        }
 
         showToast(isModalRegistering ? 'Регистрация успешна!' : 'Успешный вход!');
         updateHeaderProfileUI();
@@ -1042,6 +1126,8 @@
   window.GP.Social = window.GP.Social || {};
   window.GP.Social.Auth = {
     initAuth,
+    refreshAuthSession,
+    isAuthSynced: () => authSyncedWithServer,
     handleAuthSubmit,
     handleLogout,
     updateHeaderProfileUI,
@@ -1071,6 +1157,7 @@
 
   // Backward compatibility global exports
   window.initAuth = initAuth;
+  window.refreshAuthSession = refreshAuthSession;
   window.handleAuthSubmit = handleAuthSubmit;
   window.handleLogout = handleLogout;
   window.updateHeaderProfileUI = updateHeaderProfileUI;

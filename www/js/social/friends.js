@@ -11,6 +11,14 @@
   let mutualFriends = [];          // Mutual friends list
   let friendActivityRefreshTimer = null;
   let lastFriendsLoadError = false;
+  let lastFriendsHttpSyncAt = 0;
+  let friendsLoadSeq = 0;
+
+  // Find Friends modal cache & race protection
+  let cachedAllUsers = null;
+  let cachedAllUsersAt = 0;
+  let findFriendsReqSeq = 0;
+  let findFriendsInputDebounce = null;
 
   function getBackendUrl() {
     return (typeof window !== 'undefined' && window.BACKEND_URL) ||
@@ -38,6 +46,21 @@
       } catch (e) {}
     }
     return t;
+  }
+
+  function syncCurrentUserFollowing(followingIds) {
+    if (!Array.isArray(followingIds)) return;
+    const normalized = followingIds.map(id => {
+      if (typeof id === 'object' && id !== null) return String(id.id || id._id || '');
+      return String(id || '');
+    }).filter(Boolean);
+    const u = getUser();
+    if (u) {
+      u.following = normalized;
+      if (typeof localStorage !== 'undefined') {
+        try { localStorage.setItem('auth_user', JSON.stringify(u)); } catch (_) {}
+      }
+    }
   }
 
   function showToast(msg, type, title) {
@@ -79,6 +102,7 @@
     return `gp_mutual_friends_${uid}`;
   }
 
+  // Restore cached mutual friends WITHOUT fake online/playing badges (server/WS will promote live statuses)
   function _restoreCachedFriends() {
     if (mutualFriends.length > 0 || typeof localStorage === 'undefined') return;
     const key = _getFriendsCacheKey();
@@ -88,16 +112,26 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          mutualFriends = parsed;
+          mutualFriends = parsed.map(f => ({
+            ...f,
+            isOnline: false,
+            isPlaying: false,
+            trackName: '',
+            artist: ''
+          }));
           mutualFriends.forEach(f => {
             const fId = String(f.id);
             if (!friendStatuses.has(fId)) {
               friendStatuses.set(fId, {
-                isOnline: Boolean(f.isOnline),
-                lastSeen: f.lastSeen || new Date(),
-                trackName: f.trackName || '',
-                artist: f.artist || '',
-                isPlaying: Boolean(f.isPlaying)
+                isOnline: false,
+                lastSeen: f.lastSeen || null,
+                trackName: '',
+                artist: '',
+                isPlaying: false,
+                fromCache: true,
+                source: 'cache',
+                ts: 0,
+                localReceivedAt: 0
               });
             }
           });
@@ -139,7 +173,7 @@
     }
   }
 
-  // Fetch mutual friends and update right sidebar
+  // Fetch mutual friends and update right sidebar (protected against stale HTTP responses)
   async function loadMutualFriends() {
     const token = getToken();
     if (!token) {
@@ -152,28 +186,72 @@
       renderFriendActivity();
     }
 
+    const seq = ++friendsLoadSeq;
+    const reqStartedAt = Date.now();
+
     try {
       const res = await _fetchBackend('/users/friends', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
+      if (seq !== friendsLoadSeq) return;
+
       if (res.status === 200) {
         const data = await res.json();
+        if (seq !== friendsLoadSeq) return;
         if (data.status === 'success') {
           lastFriendsLoadError = false;
-          mutualFriends = data.friends || [];
+          lastFriendsHttpSyncAt = Date.now();
+          if (Array.isArray(data.myFollowing)) {
+            syncCurrentUserFollowing(data.myFollowing);
+          }
+
+          mutualFriends = Array.isArray(data.friends) ? data.friends : [];
+          const validIds = new Set(mutualFriends.map(f => String(f.id)));
+
+          // Purge removed friends from friendStatuses so ex-friends never keep stale liveStatus
+          for (const key of Array.from(friendStatuses.keys())) {
+            if (!validIds.has(String(key))) {
+              friendStatuses.delete(key);
+            }
+          }
+
           const cacheKey = _getFriendsCacheKey();
           if (cacheKey && typeof localStorage !== 'undefined') {
-            try { localStorage.setItem(cacheKey, JSON.stringify(mutualFriends)); } catch (e) {}
+            try {
+              const sanitizedCache = mutualFriends.map(f => ({
+                id: f.id,
+                username: f.username,
+                displayName: f.displayName,
+                avatarBase64: f.avatarBase64,
+                bio: f.bio,
+                lastSeen: f.lastSeen || null,
+                isOnline: false,
+                isPlaying: false,
+                trackName: '',
+                artist: ''
+              }));
+              localStorage.setItem(cacheKey, JSON.stringify(sanitizedCache));
+            } catch (e) {}
           }
+
           mutualFriends.forEach(f => {
             const fId = String(f.id);
-            friendStatuses.set(fId, {
-              isOnline: Boolean(f.isOnline),
-              lastSeen: f.isOnline ? new Date() : (f.lastSeen || new Date()),
-              trackName: f.trackName || '',
-              artist: f.artist || '',
-              isPlaying: Boolean(f.isPlaying)
-            });
+            const prev = friendStatuses.get(fId);
+            // Do NOT let an older HTTP response roll back a fresher WebSocket update received after request start
+            const hasNewerWs = Boolean(prev && prev.source === 'ws' && (prev.localReceivedAt || 0) >= reqStartedAt);
+            if (!hasNewerWs) {
+              friendStatuses.set(fId, {
+                isOnline: Boolean(f.isOnline),
+                lastSeen: f.isOnline ? new Date() : (f.lastSeen || null),
+                trackName: f.trackName || '',
+                artist: f.artist || '',
+                isPlaying: Boolean(f.isPlaying),
+                fromCache: false,
+                source: 'http',
+                ts: typeof f.statusTs === 'number' ? f.statusTs : Date.now(),
+                localReceivedAt: Date.now()
+              });
+            }
           });
           renderFriendActivity();
         }
@@ -181,6 +259,7 @@
         renderFriendActivity();
       }
     } catch (error) {
+      if (seq !== friendsLoadSeq) return;
       lastFriendsLoadError = true;
       console.error('[Load Mutual Friends Error]:', error);
       renderFriendActivity();
@@ -231,7 +310,54 @@
     }
   }
 
-  // Render Friend Activity sidebar panel
+  function resolveFriendViewState(friend) {
+    const fId = String(friend.id);
+    const liveStatus = friendStatuses.get(fId) || friendStatuses.get(friend.id);
+    const isOnline = liveStatus !== undefined ? Boolean(liveStatus.isOnline) : Boolean(friend.isOnline);
+    const activeTrackName = (liveStatus && liveStatus.trackName) || (isOnline ? friend.trackName : '') || '';
+    const activeArtist = (liveStatus && liveStatus.artist) || (isOnline ? friend.artist : '') || '';
+    const isPlaying = isOnline && Boolean(activeTrackName) && (
+      liveStatus !== undefined ? Boolean(liveStatus.isPlaying) : Boolean(friend.isPlaying)
+    );
+    const lastSeen = (liveStatus && liveStatus.lastSeen) || (isOnline ? new Date() : friend.lastSeen);
+    const avatarHash = friend.avatarBase64 ? `${friend.avatarBase64.length}:${friend.avatarBase64.slice(-12)}` : '';
+    const sig = `${fId}|${isOnline ? 1 : 0}|${isPlaying ? 1 : 0}|${activeTrackName}|${activeArtist}|${friend.displayName || ''}|${avatarHash}`;
+    return { fId, isOnline, isPlaying, activeTrackName, activeArtist, lastSeen, sig };
+  }
+
+  function getSortedMutualFriends() {
+    return [...mutualFriends].sort((a, b) => {
+      const sA = resolveFriendViewState(a);
+      const sB = resolveFriendViewState(b);
+      if (sA.isOnline !== sB.isOnline) return sA.isOnline ? -1 : 1;
+      if (sA.isPlaying !== sB.isPlaying) return sA.isPlaying ? -1 : 1;
+      const tA = sA.lastSeen ? new Date(sA.lastSeen).getTime() : 0;
+      const tB = sB.lastSeen ? new Date(sB.lastSeen).getTime() : 0;
+      return tB - tA;
+    });
+  }
+
+  // Refresh offline relative timestamps in-place without tearing down DOM or resetting marquee animations
+  function refreshRelativeTimestampsInPlace() {
+    if (typeof document === 'undefined') return;
+    const containerEl = document.getElementById('friend-activity-list');
+    if (!containerEl || !containerEl.children || containerEl.children.length === 0) return;
+
+    const byId = new Map(mutualFriends.map(f => [String(f.id), f]));
+    for (const item of Array.from(containerEl.children)) {
+      const fid = item && item.dataset ? String(item.dataset.friendId || '') : '';
+      if (!fid || !byId.has(fid)) continue;
+      const st = resolveFriendViewState(byId.get(fid));
+      if (!st.isOnline) {
+        const badge = typeof item.querySelector === 'function' ? item.querySelector('.friend-status-badge.offline') : null;
+        if (badge) {
+          badge.textContent = _formatLastSeen(st.lastSeen);
+        }
+      }
+    }
+  }
+
+  // Render Friend Activity sidebar panel (preserves DOM & marquee animation when nothing structural changed)
   function renderFriendActivity() {
     if (typeof document === 'undefined') return;
     const containerEl = document.getElementById('friend-activity-list');
@@ -263,23 +389,36 @@
       return;
     }
 
+    const sortedFriends = getSortedMutualFriends();
+
+    // Check if existing DOM rows already match order + structural signature (skip rebuild to avoid marquee jump)
+    const existingChildren = Array.from(containerEl.children || []);
+    if (existingChildren.length === sortedFriends.length && existingChildren.length > 0) {
+      let allMatch = true;
+      for (let i = 0; i < sortedFriends.length; i++) {
+        const st = resolveFriendViewState(sortedFriends[i]);
+        const child = existingChildren[i];
+        if (!child || !child.dataset || child.dataset.renderSig !== st.sig) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (allMatch) {
+        refreshRelativeTimestampsInPlace();
+        return;
+      }
+    }
+
     containerEl.innerHTML = '';
 
-    mutualFriends.forEach(friend => {
-      const liveStatus = friendStatuses.get(friend.id) || friendStatuses.get(String(friend.id));
-      const isOnline = liveStatus !== undefined ? Boolean(liveStatus.isOnline) : Boolean(friend.isOnline);
-      const activeTrackName = (liveStatus && liveStatus.trackName) || friend.trackName || '';
-      const activeArtist = (liveStatus && liveStatus.artist) || friend.artist || '';
-      const isPlaying = isOnline && (
-        (liveStatus && liveStatus.isPlaying && Boolean(activeTrackName)) ||
-        (!liveStatus && friend.isPlaying && Boolean(activeTrackName))
-      );
-      const lastSeen = (liveStatus && liveStatus.lastSeen) || (isOnline ? new Date() : friend.lastSeen);
+    sortedFriends.forEach(friend => {
+      const { fId, isOnline, isPlaying, activeTrackName, activeArtist, lastSeen, sig } = resolveFriendViewState(friend);
       const fullDate = _getFullDateTooltip(lastSeen);
 
       const item = document.createElement('div');
       item.className = 'friend-activity-item';
       item.dataset.friendId = friend.id;
+      item.dataset.renderSig = sig;
 
       // Status avatar
       const avatarHtml = friend.avatarBase64
@@ -319,7 +458,7 @@
       const nameEl = item.querySelector('.friend-name');
       const openProfile = () => {
         if (typeof window !== 'undefined' && typeof window.loadFriendProfile === 'function') {
-          window.loadFriendProfile(friend.id);
+          window.loadFriendProfile(fId);
         }
       };
       if (avatarEl) {
@@ -360,6 +499,7 @@
           const u = getUser();
           if (u) {
             u.playlists = data.user.playlists;
+            if (Array.isArray(data.user.following)) u.following = data.user.following;
             if (typeof localStorage !== 'undefined') {
               localStorage.setItem('auth_user', JSON.stringify(u));
             }
@@ -383,34 +523,115 @@
     }
   }
 
-  // Search users in find friends modal
-  async function searchOtherUsers(query) {
+  function filterUsersByQuery(users, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return users;
+    return users.filter(u =>
+      (u.username && u.username.toLowerCase().includes(q)) ||
+      (u.displayName && u.displayName.toLowerCase().includes(q))
+    );
+  }
+
+  function clearFindFriendsCache() {
+    cachedAllUsers = null;
+    cachedAllUsersAt = 0;
+  }
+
+  // Search users in find friends modal (cached instant filtering + cold-start resilient remote refresh)
+  async function searchOtherUsers(query, options = {}) {
     const token = getToken();
     if (!token) return;
+
+    const forceRefresh = Boolean(options && options.forceRefresh);
+    const cacheFresh = Array.isArray(cachedAllUsers) && (Date.now() - cachedAllUsersAt < 25000);
+
+    if (!forceRefresh && cacheFresh) {
+      renderFindFriendsList(filterUsersByQuery(cachedAllUsers, query));
+      return;
+    }
+
+    const findFriendsList = typeof document !== 'undefined' ? document.getElementById('find-friends-list') : null;
+    if (findFriendsList && (!cachedAllUsers || cachedAllUsers.length === 0)) {
+      findFriendsList.innerHTML = '<div class="find-friends-loading">Загрузка пользователей...<br><span>Если сервер пробуждается, это займёт несколько секунд</span></div>';
+    } else if (Array.isArray(cachedAllUsers)) {
+      renderFindFriendsList(filterUsersByQuery(cachedAllUsers, query));
+    }
+
+    const seq = ++findFriendsReqSeq;
+
     try {
       const res = await _fetchBackend('/users', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
+      if (seq !== findFriendsReqSeq) return;
+
       if (res.status === 200) {
         const data = await res.json();
+        if (seq !== findFriendsReqSeq) return;
         if (data.status === 'success') {
-          const users = data.users || [];
-          const filtered = users.filter(u =>
-            (u.username && u.username.toLowerCase().includes(query.toLowerCase())) ||
-            (u.displayName && u.displayName.toLowerCase().includes(query.toLowerCase()))
-          );
-          renderFindFriendsList(filtered);
+          if (Array.isArray(data.myFollowing)) {
+            syncCurrentUserFollowing(data.myFollowing);
+          }
+          cachedAllUsers = Array.isArray(data.users) ? data.users : [];
+          cachedAllUsersAt = Date.now();
+
+          const liveInput = typeof document !== 'undefined' ? document.getElementById('find-friends-search') : null;
+          const activeQuery = liveInput ? liveInput.value.trim() : query;
+          renderFindFriendsList(filterUsersByQuery(cachedAllUsers, activeQuery));
+        }
+      } else if (findFriendsList) {
+        findFriendsList.innerHTML = '<div class="find-friends-loading">Сервер пробуждается или временно недоступен.<br><button id="retry-find-friends-btn" class="view-btn" style="margin: 10px auto 0; padding: 5px 14px; font-size: 11px;">Повторить</button></div>';
+        const retryBtn = findFriendsList.querySelector('#retry-find-friends-btn');
+        if (retryBtn) {
+          retryBtn.addEventListener('click', () => searchOtherUsers(query, { forceRefresh: true }));
         }
       }
     } catch (error) {
+      if (seq !== findFriendsReqSeq) return;
       console.error('[Search Users Error]:', error);
-      if (typeof document !== 'undefined') {
-        const findFriendsList = document.getElementById('find-friends-list');
-        if (findFriendsList) {
-          findFriendsList.innerHTML = '<div style="text-align: center; color: var(--text-dim); font-size: 12px; padding: 20px;">Не удалось подключиться к серверу. Попробуйте еще раз.</div>';
+      if (findFriendsList) {
+        findFriendsList.innerHTML = '<div class="find-friends-loading">Не удалось подключиться к серверу.<br><button id="retry-find-friends-btn" class="view-btn" style="margin: 10px auto 0; padding: 5px 14px; font-size: 11px;">Повторить</button></div>';
+        const retryBtn = findFriendsList.querySelector('#retry-find-friends-btn');
+        if (retryBtn) {
+          retryBtn.addEventListener('click', () => searchOtherUsers(query, { forceRefresh: true }));
         }
       }
     }
+  }
+
+  function refreshFindFriendsModal() {
+    if (typeof document === 'undefined') return;
+    const modal = document.getElementById('find-friends-modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    const input = document.getElementById('find-friends-search');
+    const q = input ? input.value.trim() : '';
+    searchOtherUsers(q, { forceRefresh: true });
+  }
+
+  function updateFindFriendsRowPresence(userId, status) {
+    if (!userId || !status) return;
+    const uidStr = String(userId);
+    if (Array.isArray(cachedAllUsers)) {
+      const cached = cachedAllUsers.find(u => String(u.id) === uidStr);
+      if (cached) {
+        cached.isOnline = Boolean(status.isOnline);
+        cached.lastSeen = status.isOnline ? new Date() : (status.lastSeen || cached.lastSeen);
+      }
+    }
+    if (typeof document === 'undefined') return;
+    const modal = document.getElementById('find-friends-modal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    const list = document.getElementById('find-friends-list');
+    if (!list || typeof list.querySelector !== 'function') return;
+    const statusEl = list.querySelector(`[data-user-status-id="${uidStr}"]`);
+    if (!statusEl) return;
+
+    const isOnline = Boolean(status.isOnline);
+    const lastSeen = isOnline ? new Date() : (status.lastSeen || new Date());
+    const fullDate = _getFullDateTooltip(lastSeen);
+    statusEl.innerHTML = isOnline
+      ? '<span style="color: #30d158; font-weight: 500;">в сети</span>'
+      : `<span style="opacity: 0.65;" title="${_escapeHTML(fullDate)}">${_escapeHTML(_formatLastSeen(lastSeen))}</span>`;
   }
 
   // Render users list in find friends modal
@@ -419,46 +640,91 @@
     const findFriendsList = document.getElementById('find-friends-list');
     if (!findFriendsList) return;
 
-    if (users.length === 0) {
+    if (!users || users.length === 0) {
       findFriendsList.innerHTML = '<div style="text-align: center; color: var(--text-dim); font-size: 12px; padding: 20px;">Пользователи не найдены</div>';
       return;
     }
 
     const currentUser = getUser();
     findFriendsList.innerHTML = '';
-    users.forEach(user => {
-      const isSelf = currentUser && String(currentUser.id || currentUser._id) === String(user.id);
-      const isFollowing = currentUser && Array.isArray(currentUser.following) && currentUser.following.some(f => {
+
+    const sortedUsers = [...users].sort((a, b) => {
+      if (Boolean(a.isOnline) !== Boolean(b.isOnline)) return a.isOnline ? -1 : 1;
+      if (Boolean(a.isMutual) !== Boolean(b.isMutual)) return a.isMutual ? -1 : 1;
+      return String(a.displayName || '').localeCompare(String(b.displayName || ''));
+    });
+
+    sortedUsers.forEach(user => {
+      const uidStr = String(user.id);
+      const isSelf = currentUser && String(currentUser.id || currentUser._id) === uidStr;
+      const fallbackFollowing = currentUser && Array.isArray(currentUser.following) && currentUser.following.some(f => {
         const fId = typeof f === 'object' && f !== null ? (f.id || f._id) : f;
-        return String(fId) === String(user.id);
+        return String(fId) === uidStr;
       });
-      const liveStatus = friendStatuses.get(user.id) || friendStatuses.get(String(user.id));
-      const isOnline = isSelf ? true : (liveStatus !== undefined ? Boolean(liveStatus.isOnline) : Boolean(user.isOnline));
-      const lastSeen = isSelf ? new Date() : ((liveStatus && liveStatus.lastSeen) || (isOnline ? new Date() : user.lastSeen));
+      // Prefer server-authoritative boolean so buttons never lag after server wake-up
+      const isFollowing = typeof user.isFollowing === 'boolean' ? user.isFollowing : Boolean(fallbackFollowing);
+      const isFollowedBy = typeof user.isFollowedBy === 'boolean' ? user.isFollowedBy : false;
+      const isMutual = typeof user.isMutual === 'boolean' ? user.isMutual : (isFollowing && isFollowedBy);
+
+      const liveStatus = friendStatuses.get(uidStr) || friendStatuses.get(user.id);
+      const useLive = Boolean(liveStatus && liveStatus.source === 'ws');
+      const isOnline = isSelf ? true : (useLive ? Boolean(liveStatus.isOnline) : Boolean(user.isOnline));
+      const lastSeen = isSelf ? new Date() : ((useLive && liveStatus.lastSeen) || (isOnline ? new Date() : user.lastSeen));
       const fullDate = _getFullDateTooltip(lastSeen);
       const statusHtml = isOnline
         ? '<span style="color: #30d158; font-weight: 500;">в сети</span>'
         : `<span style="opacity: 0.65;" title="${_escapeHTML(fullDate)}">${_escapeHTML(_formatLastSeen(lastSeen))}</span>`;
 
+      let relationPill = '';
+      if (!isSelf && isMutual) {
+        relationPill = '<span class="user-relation-pill mutual">Взаимно</span>';
+      } else if (!isSelf && isFollowedBy && !isFollowing) {
+        relationPill = '<span class="user-relation-pill follower">Подписан на вас</span>';
+      }
+
       const row = document.createElement('div');
       row.className = 'user-search-row';
+      row.dataset.userRowId = uidStr;
       row.innerHTML = `
-        <div class="user-search-info">
+        <div class="user-search-info user-search-clickable" title="Открыть профиль">
           ${user.avatarBase64 ? `<img src="${user.avatarBase64}" class="user-search-avatar" alt="">` : `<div class="user-search-avatar user-search-avatar-placeholder">${(user.displayName || 'U')[0].toUpperCase()}</div>`}
           <div class="user-search-copy">
-            <span class="user-search-name">${_escapeHTML(user.displayName)}</span>
-            <span class="user-search-username">${_formatUsername(_escapeHTML(user.username))} • ${statusHtml}</span>
+            <span class="user-search-name-line">
+              <span class="user-search-name">${_escapeHTML(user.displayName)}</span>
+              ${relationPill}
+            </span>
+            <span class="user-search-username">${_formatUsername(_escapeHTML(user.username))} • <span class="user-search-status" data-user-status-id="${uidStr}">${statusHtml}</span></span>
           </div>
         </div>
-        ${isSelf ? '' : `<button class="follow-btn ${isFollowing ? 'following' : ''}" data-user-id="${user.id}">${isFollowing ? 'Подписан' : 'Подписаться'}</button>`}
+        ${isSelf ? '' : `<button class="follow-btn ${isFollowing ? 'following' : ''}" data-user-id="${uidStr}">${isFollowing ? 'Подписан' : 'Подписаться'}</button>`}
       `;
+
+      const clickableInfo = row.querySelector('.user-search-info');
+      if (clickableInfo) {
+        clickableInfo.addEventListener('click', () => {
+          const modal = document.getElementById('find-friends-modal');
+          if (modal) modal.classList.add('hidden');
+          if (typeof window !== 'undefined' && typeof window.loadFriendProfile === 'function') {
+            window.loadFriendProfile(uidStr);
+          }
+        });
+      }
 
       const followBtn = row.querySelector('.follow-btn');
       if (followBtn) {
         followBtn.addEventListener('click', async (e) => {
-          const btn = e.target;
+          e.stopPropagation();
+          const btn = e.currentTarget || e.target;
+          if (btn.dataset.pending === '1') return;
+
           const targetId = btn.dataset.userId;
           const token = getToken();
+          if (!token) return;
+
+          btn.dataset.pending = '1';
+          btn.disabled = true;
+          const prevText = btn.textContent;
+          btn.textContent = '...';
 
           try {
             const fRes = await _fetchBackend(`/users/follow/${targetId}`, {
@@ -471,22 +737,52 @@
             if (fRes.status === 200) {
               const fData = await fRes.json();
               if (fData.status === 'success') {
-                const u = getUser();
-                if (u) {
-                  u.following = fData.following;
-                  if (typeof localStorage !== 'undefined') {
-                    localStorage.setItem('auth_user', JSON.stringify(u));
+                syncCurrentUserFollowing(fData.following);
+
+                // Keep cached Find Friends entry synchronized immediately
+                if (Array.isArray(cachedAllUsers)) {
+                  const targetEntry = cachedAllUsers.find(u => String(u.id) === String(targetId));
+                  if (targetEntry) {
+                    targetEntry.isFollowing = Boolean(fData.isFollowing);
+                    targetEntry.isMutual = Boolean(fData.isMutual);
                   }
                 }
 
-                btn.classList.toggle('following', fData.isFollowing);
+                btn.classList.toggle('following', Boolean(fData.isFollowing));
                 btn.textContent = fData.isFollowing ? 'Подписан' : 'Подписаться';
 
+                // Update relation pill inline
+                const nameLine = row.querySelector('.user-search-name-line');
+                if (nameLine) {
+                  const oldPill = nameLine.querySelector('.user-relation-pill');
+                  if (oldPill) oldPill.remove();
+                  if (fData.isMutual) {
+                    const pill = document.createElement('span');
+                    pill.className = 'user-relation-pill mutual';
+                    pill.textContent = 'Взаимно';
+                    nameLine.appendChild(pill);
+                  } else if (isFollowedBy && !fData.isFollowing) {
+                    const pill = document.createElement('span');
+                    pill.className = 'user-relation-pill follower';
+                    pill.textContent = 'Подписан на вас';
+                    nameLine.appendChild(pill);
+                  }
+                }
+
                 await loadMutualFriends();
+              } else {
+                btn.textContent = prevText;
               }
+            } else {
+              btn.textContent = prevText;
             }
           } catch (err) {
             console.error('[Toggle Follow Error]:', err);
+            btn.textContent = prevText;
+            showToast('Не удалось обновить подписку', 'error', 'Друзья');
+          } finally {
+            btn.dataset.pending = '0';
+            btn.disabled = false;
           }
         });
       }
@@ -640,7 +936,7 @@
         }
         if (findFriendsModal) findFriendsModal.classList.remove('hidden');
         if (findFriendsSearchInput) findFriendsSearchInput.value = '';
-        searchOtherUsers('');
+        searchOtherUsers('', { forceRefresh: true });
       });
     }
 
@@ -652,7 +948,15 @@
 
     if (findFriendsSearchInput) {
       findFriendsSearchInput.addEventListener('input', (e) => {
-        searchOtherUsers(e.target.value.trim());
+        const q = e.target.value.trim();
+        if (Array.isArray(cachedAllUsers)) {
+          renderFindFriendsList(filterUsersByQuery(cachedAllUsers, q));
+          return;
+        }
+        if (findFriendsInputDebounce) clearTimeout(findFriendsInputDebounce);
+        findFriendsInputDebounce = setTimeout(() => {
+          searchOtherUsers(q);
+        }, 250);
       });
     }
 
@@ -671,11 +975,15 @@
     }
   }
 
-  // Periodic refresh for friend timestamps (30s)
+  // Smart periodic refresh: update relative timestamps in-place every 30s; fallback HTTP sync every 90s when WS is connected (or 30s if offline)
   if (typeof window !== 'undefined') {
     if (friendActivityRefreshTimer) clearInterval(friendActivityRefreshTimer);
     friendActivityRefreshTimer = setInterval(() => {
-      if (getUser()) {
+      if (!getUser()) return;
+      refreshRelativeTimestampsInPlace();
+      const wsConnected = Boolean(window.GP?.Social?.Socket?.isConnected?.());
+      const syncThresholdMs = wsConnected ? 90000 : 30000;
+      if (Date.now() - lastFriendsHttpSyncAt >= syncThresholdMs) {
         loadMutualFriends();
       }
     }, 30000);
@@ -692,6 +1000,9 @@
     syncPlaylistsFromServer,
     searchOtherUsers,
     renderFindFriendsList,
+    refreshFindFriendsModal,
+    updateFindFriendsRowPresence,
+    clearFindFriendsCache,
     fetchBackend: _fetchBackend,
     getStatuses: () => friendStatuses,
     getMutualFriends: () => mutualFriends

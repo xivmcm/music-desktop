@@ -2295,8 +2295,14 @@ function startAntiDpiBridge() {
       clientSocket.pipe(tlsSock);
     });
 
-    tlsSock.on('error', () => clientSocket.destroy());
-    clientSocket.on('error', () => tlsSock.destroy());
+    const cleanupTunnel = () => {
+      if (!clientSocket.destroyed) clientSocket.destroy();
+      if (!tlsSock.destroyed) tlsSock.destroy();
+    };
+    tlsSock.on('error', cleanupTunnel);
+    tlsSock.on('close', cleanupTunnel);
+    clientSocket.on('error', cleanupTunnel);
+    clientSocket.on('close', cleanupTunnel);
   });
 
   // HTTPS / WSS CONNECT Tunnel (for Chromium PAC proxy requests to *.onrender.com:443)

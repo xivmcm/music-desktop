@@ -1,5 +1,5 @@
 const isElectron = Boolean(window.electronAPI);
-const APP_VERSION = '1.25.0';
+const APP_VERSION = '1.25.3';
 window.APP_VERSION = APP_VERSION;
 if (typeof document !== 'undefined') {
   const syncVersionBadges = () => {
@@ -986,6 +986,15 @@ window.DirectSoundCloudEngine = DirectSoundCloudEngine;
         console.log(`[Keep-Alive] Server awake. Uptime: ${d.uptime}s`);
         if (d.clientId && window.DirectSoundCloudEngine && typeof window.DirectSoundCloudEngine.setClientId === 'function') {
           window.DirectSoundCloudEngine.setClientId(d.clientId);
+        }
+        if (d.status === 'ok') {
+          const hasToken = Boolean((window.GP?.Social?.Auth?.getToken && window.GP.Social.Auth.getToken()) || localStorage.getItem('auth_token'));
+          if (hasToken && window.GP?.Social?.Auth?.isAuthSynced && !window.GP.Social.Auth.isAuthSynced()) {
+            window.GP.Social.Auth.refreshAuthSession?.({ silent: true });
+          }
+          if (hasToken && window.GP?.Social?.Socket?.connectWS) {
+            window.GP.Social.Socket.connectWS({ force: false });
+          }
         }
       })
       .catch(e => console.warn('[Keep-Alive] Ping failed:', e.message));

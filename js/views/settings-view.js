@@ -32,7 +32,7 @@
   }
 
   function getAppVersion() {
-    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.25.0';
+    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.25.3';
   }
 
   function getApiUrl() {
@@ -272,6 +272,12 @@
             <div class="profile-dashboard-bio">${escapeHTML(currentUser.bio || 'Нет описания')}</div>
           </div>
           <div class="profile-dashboard-actions">
+            ${currentUser.isAdmin === true ? `
+            <button id="profile-admin-panel-btn" class="profile-action-btn admin-trigger">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              Админ-панель
+            </button>
+            ` : ''}
             <button id="profile-edit-btn" class="profile-action-btn">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
               Редактировать
@@ -282,6 +288,17 @@
           </div>
         </div>
       `;
+
+      const adminBtn = document.getElementById('profile-admin-panel-btn');
+      if (adminBtn) {
+        adminBtn.addEventListener('click', () => {
+          if (window.GP?.Social?.Admin?.openAdminPanel) {
+            window.GP.Social.Admin.openAdminPanel();
+          } else if (typeof window.openAdminPanel === 'function') {
+            window.openAdminPanel();
+          }
+        });
+      }
 
       const editBtn = document.getElementById('profile-edit-btn');
       if (editBtn) {

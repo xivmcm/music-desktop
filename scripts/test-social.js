@@ -195,14 +195,16 @@ mockWindow.window = mockWindow;
 
 const context = vm.createContext(mockWindow);
 
-// Execute auth.js, socket.js, friends.js
+// Execute auth.js, socket.js, friends.js, admin.js
 const authCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'social', 'auth.js'), 'utf8');
 const socketCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'social', 'socket.js'), 'utf8');
 const friendsCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'social', 'friends.js'), 'utf8');
+const adminCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'social', 'admin.js'), 'utf8');
 
 vm.runInContext(authCode, context);
 vm.runInContext(socketCode, context);
 vm.runInContext(friendsCode, context);
+vm.runInContext(adminCode, context);
 
 console.log('====================================================');
 console.log('   GLASSPLAYER JS/SOCIAL MODULES UNIT TESTS         ');
@@ -332,10 +334,36 @@ try {
   const checkboxes = collabFriendsList.querySelectorAll('.collab-friend-checkbox');
   assert(checkboxes.length === 1, 'Collab modal rendered mutual friend checkbox');
 
-  // Test 10: Logout State Cleanup
+  // Test 10: Idempotent connectWS & Find Friends authoritative isFollowing & Admin gating
+  const prevWsInstance = context.window.ws;
+  context.window.connectWS();
+  assert(context.window.ws === prevWsInstance, 'Idempotent connectWS does not tear down active open socket');
+
+  const findListEl = getOrCreateElement('find-friends-list');
+  context.window.currentUser = { id: 'u_101', displayName: 'Alex', username: 'alex101', isAdmin: false };
+  context.window.renderFindFriendsList([
+    { id: 'u_202', displayName: 'Maria', username: 'maria', isFollowing: true, isMutual: true, isOnline: true }
+  ]);
+  assert(findListEl.children.length === 1, 'renderFindFriendsList rendered 1 user row');
+  assert(findListEl.children[0].innerHTML.includes('Подписан'), 'renderFindFriendsList trusts server isFollowing=true even when currentUser.following is missing');
+  assert(findListEl.children[0].innerHTML.includes('Взаимно'), 'renderFindFriendsList renders mutual pill');
+
+  assert(context.window.GP.Social.Admin !== undefined, 'GP.Social.Admin namespace exists');
+  assert(context.window.isCurrentUserAdmin() === false, 'Non-admin user cannot activate admin panel');
+  const adminBtnEl = getOrCreateElement('open-admin-panel-btn');
+  context.window.GP.Social.Admin.syncAdminEntrypoints();
+  assert(adminBtnEl.classList.contains('hidden'), 'Admin sidebar button remains hidden for non-admin');
+
+  context.window.currentUser = { id: 'u_101', displayName: 'Admin', username: 'admin', isAdmin: true };
+  context.window.GP.Social.Admin.syncAdminEntrypoints();
+  assert(context.window.isCurrentUserAdmin() === true, 'Verified isAdmin=true activates admin helper');
+  assert(!adminBtnEl.classList.contains('hidden'), 'Admin sidebar button unhides for verified admin');
+
+  // Test 11: Logout State Cleanup
   context.window.handleLogout();
   assert(context.window.currentUser === null, 'handleLogout set currentUser to null');
   assert(context.window.token === null, 'handleLogout set token to null');
+  assert(adminBtnEl.classList.contains('hidden'), 'handleLogout hides admin button again');
 
   console.log('\n----------------------------------------------------');
   console.log(`TEST RESULTS: ${passedTests} / ${totalTests} PASSED`);

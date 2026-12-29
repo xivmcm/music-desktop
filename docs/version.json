@@ -1,18 +1,18 @@
 {
-  "version": "1.25.2",
-  "pub_date": "2026-12-25T05:55:00Z",
-  "changelog": "GlassPlayer v1.25.2:\n- Медиатека → Избранное: исправлен порядок новых лайков (больше не улетают в конец при слиянии с облаком), добавлены метки времени likedAt и защита от воскрешения снятых лайков\n- Genius Авто-ритм и синхронизация: исправлен парсинг длительности mm:ss/мс и пересчёт при загрузке аудио, улучшены паузы между куплетами/припевами, исправлена подсветка при перемотке и синхронизация панелей текста",
+  "version": "1.25.3",
+  "pub_date": "2026-12-29T14:00:00Z",
+  "changelog": "GlassPlayer v1.25.3:\n- Friend Activity и Поиск друзей: исправлены статусы кнопок «Подписан»/«Взаимно» после пробуждения сервера, убраны ложные статусы «В сети» из кэша и шторм переподключений WebSocket\n- Реалтайм-присутствие: добавлен контроль обрыва соединения (pong-watchdog), мгновенный оффлайн при закрытии плеера, живое обновление «Слушает» в профиле и плавное обновление таймстампов без сброса бегущей строки\n- Безопасность: усилена проверка прав на совместные плейлисты, атомарные подписки и автовосстановление сессии после пробуждения Render",
   "platforms": {
     "win64": {
-      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.25.2.exe",
-      "filename": "GlassPlayer-Setup-1.25.2.exe"
+      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.25.3.exe",
+      "filename": "GlassPlayer-Setup-1.25.3.exe"
     }
   },
-  "releaseDate": "2026-12-25",
+  "releaseDate": "2026-12-29",
   "hotUpdate": {
     "url": "https://raw.githubusercontent.com/xivmcm/music-desktop/main/docs/hot-update.gz",
     "fallbackUrl": "https://xivmcm.github.io/music-desktop/hot-update.gz",
-    "sha256": "8c4030dde69650100a4efac8e2a286c0eb44a6078e232c33a3b931ebfba0b44c",
-    "size": 1016988
+    "sha256": "81896c7f062c134fb2ce14412d88176717d06e7661ccd9e6be88e7b06eb6e3ff",
+    "size": 1039033
   }
 }

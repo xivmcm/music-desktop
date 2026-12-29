@@ -1,7 +1,7 @@
 /**
  * GlassPlayer - Social WebSocket Collaboration & Presence Module
  * Namespace: window.GP.Social.Socket
- * Manages WebSocket connection, presence updates, heartbeat ping/pong, and real-time social events.
+ * Manages WebSocket connection, presence updates, heartbeat ping/pong watchdog, and real-time social events.
  */
 
 (function (window) {
@@ -10,12 +10,27 @@
   let ws = null;
   let wsReconnectTimeout = null;
   let wsPingInterval = null;
+  let wsPongTimeout = null;
   let wsPreferLocalBridge = false;
+  let currentWsUrl = '';
+  let currentWsUserId = '';
+  let currentWsToken = '';
+  let wsAuthenticated = false;
+  let serverClockOffsetMs = 0;
+  let authRejected = false;
+  let lifecycleBound = false;
+
+  const HEARTBEAT_INTERVAL_MS = 20000;
+  const PONG_TIMEOUT_MS = 10000;
 
   function clearSocketTimers() {
     if (wsPingInterval) {
       clearInterval(wsPingInterval);
       wsPingInterval = null;
+    }
+    if (wsPongTimeout) {
+      clearTimeout(wsPongTimeout);
+      wsPongTimeout = null;
     }
     if (wsReconnectTimeout) {
       clearTimeout(wsReconnectTimeout);
@@ -52,18 +67,80 @@
   }
 
   function scheduleReconnect(delay = 3500) {
+    if (authRejected) return;
     if (wsReconnectTimeout) clearTimeout(wsReconnectTimeout);
     wsReconnectTimeout = setTimeout(() => {
-      if (getUser() && getToken()) {
-        connectWS();
+      if (getUser() && getToken() && !authRejected) {
+        connectWS({ force: true });
       }
     }, delay);
   }
 
-  function connectWS() {
+  function sendPingProbe() {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    try {
+      ws.send(JSON.stringify({ type: 'ping' }));
+      if (wsPongTimeout) clearTimeout(wsPongTimeout);
+      wsPongTimeout = setTimeout(() => {
+        console.warn('[WS] Heartbeat pong timeout — reconnecting...');
+        const stale = ws;
+        ws = null;
+        wsAuthenticated = false;
+        clearSocketTimers();
+        if (stale) {
+          stale.onopen = stale.onmessage = stale.onclose = stale.onerror = null;
+          try { stale.close(); } catch (_) {}
+        }
+        scheduleReconnect(500);
+      }, PONG_TIMEOUT_MS);
+    } catch (e) {}
+  }
+
+  function disconnectWS(reason = 'logout') {
+    clearSocketTimers();
+    wsAuthenticated = false;
+    currentWsUrl = '';
+    currentWsUserId = '';
+    currentWsToken = '';
     if (ws) {
-      // Detach handlers first: otherwise the old socket's async onclose would clear
-      // the new socket's ping timer and schedule a spurious reconnect (reconnect loop)
+      const old = ws;
+      old.onopen = old.onmessage = old.onclose = old.onerror = null;
+      ws = null;
+      try {
+        old.close(1000, reason);
+      } catch (e) {
+        try { old.close(); } catch (_) {}
+      }
+    }
+  }
+
+  function connectWS(options = {}) {
+    const force = Boolean(options && options.force);
+    const user = getUser();
+    const token = getToken();
+    if (!user || !token) return;
+    if (typeof WebSocket === 'undefined') return;
+
+    const uid = String(user.id || user._id || '');
+    const hasElectronBridge = typeof window !== 'undefined' && Boolean(window.electronAPI);
+    const baseBackend = getBackendUrl();
+    const wsUrl = (hasElectronBridge && wsPreferLocalBridge && baseBackend.includes('onrender.com'))
+      ? 'ws://127.0.0.1:19527/api'
+      : baseBackend.replace(/^http/, 'ws');
+
+    // Idempotent guard: avoid tearing down an already-healthy socket for the same URL & session
+    const isAlreadyActive = ws &&
+      (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) &&
+      currentWsUrl === wsUrl &&
+      currentWsUserId === uid &&
+      currentWsToken === token;
+    if (!force && isAlreadyActive) {
+      return;
+    }
+
+    authRejected = false;
+
+    if (ws) {
       const old = ws;
       old.onopen = old.onmessage = old.onclose = old.onerror = null;
       ws = null;
@@ -72,21 +149,16 @@
       } catch (e) {}
     }
     clearSocketTimers();
+    wsAuthenticated = false;
 
-    const user = getUser();
-    const token = getToken();
-    if (!user || !token) return;
-
-    if (typeof WebSocket === 'undefined') return;
-
-    const hasElectronBridge = typeof window !== 'undefined' && Boolean(window.electronAPI);
-    const baseBackend = getBackendUrl();
-    const wsUrl = (hasElectronBridge && wsPreferLocalBridge && baseBackend.includes('onrender.com'))
-      ? 'ws://127.0.0.1:19527/api'
-      : baseBackend.replace(/^http/, 'ws');
     let openedOnce = false;
+    let socket;
     try {
-      ws = new WebSocket(wsUrl);
+      socket = new WebSocket(wsUrl);
+      ws = socket;
+      currentWsUrl = wsUrl;
+      currentWsUserId = uid;
+      currentWsToken = token;
     } catch (err) {
       console.warn('[WS Creation Error]:', err.message);
       if (hasElectronBridge) wsPreferLocalBridge = !wsPreferLocalBridge;
@@ -94,46 +166,98 @@
       return;
     }
 
-    ws.onopen = () => {
+    socket.onopen = () => {
+      if (ws !== socket) return;
       openedOnce = true;
       console.log('[WS] Connected to server.');
       try {
-        const uid = String(user.id || user._id || '');
         if (uid) {
-          ws.send(JSON.stringify({ type: 'auth', userId: uid, token }));
+          socket.send(JSON.stringify({ type: 'auth', userId: uid, token }));
         }
       } catch (e) {}
 
-      broadcastPlayerStatus();
-
-      const loadFriends = (window.GP && window.GP.Social && window.GP.Social.loadMutualFriends) ||
-        (typeof window !== 'undefined' && window.loadMutualFriends);
-      if (typeof loadFriends === 'function') {
-        loadFriends();
-      }
-
-      // Send heartbeat every 25 seconds to keep connection alive through proxies
+      // Heartbeat ping + pong timeout watchdog every 20 seconds
       if (wsPingInterval) clearInterval(wsPingInterval);
       wsPingInterval = setInterval(() => {
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          try {
-            ws.send(JSON.stringify({ type: 'ping' }));
-          } catch (e) {}
+        if (ws === socket && socket.readyState === WebSocket.OPEN) {
+          sendPingProbe();
         }
-      }, 25000);
+      }, HEARTBEAT_INTERVAL_MS);
     };
 
-    ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (ws !== socket) return;
       try {
         const data = JSON.parse(event.data);
+
+        if (data.type === 'pong') {
+          if (wsPongTimeout) {
+            clearTimeout(wsPongTimeout);
+            wsPongTimeout = null;
+          }
+          return;
+        }
+
+        if (data.type === 'auth_ok') {
+          wsAuthenticated = true;
+          if (typeof data.serverTime === 'number' && Number.isFinite(data.serverTime)) {
+            serverClockOffsetMs = data.serverTime - Date.now();
+          }
+
+          // Sync isAdmin flag immediately if user object already exists
+          const activeUser = getUser();
+          if (activeUser && typeof data.isAdmin === 'boolean' && Boolean(activeUser.isAdmin) !== data.isAdmin) {
+            activeUser.isAdmin = data.isAdmin;
+            if (typeof localStorage !== 'undefined') {
+              try { localStorage.setItem('auth_user', JSON.stringify(activeUser)); } catch (_) {}
+            }
+            if (window.GP?.Social?.Admin?.syncAdminEntrypoints) {
+              window.GP.Social.Admin.syncAdminEntrypoints();
+            }
+          }
+
+          broadcastPlayerStatus();
+
+          const loadFriends = (window.GP && window.GP.Social && window.GP.Social.loadMutualFriends) ||
+            (typeof window !== 'undefined' && window.loadMutualFriends);
+          if (typeof loadFriends === 'function') {
+            loadFriends();
+          }
+
+          // If initial /auth/me failed while Render was asleep, hydrate full session now (following, isAdmin, etc.)
+          const isSynced = window.GP?.Social?.Auth?.isAuthSynced?.();
+          if (!isSynced && typeof window.GP?.Social?.Auth?.refreshAuthSession === 'function') {
+            window.GP.Social.Auth.refreshAuthSession({ silent: true });
+          }
+          return;
+        }
+
+        if (data.type === 'auth_error') {
+          console.warn('[WS] Authentication rejected by server:', data.message || 'Invalid token');
+          authRejected = true;
+          disconnectWS('auth_error');
+          if (typeof window.GP?.Social?.Auth?.refreshAuthSession === 'function') {
+            window.GP.Social.Auth.refreshAuthSession({ silent: true });
+          }
+          return;
+        }
+
         if (data.type === 'friend_status_update') {
-          const { userId, status } = data;
+          const { userId, status, ts } = data;
+          const uidStr = String(userId);
           const friendStatuses = (window.GP && window.GP.Social && window.GP.Social.Friends && window.GP.Social.Friends.getStatuses && window.GP.Social.Friends.getStatuses()) ||
             (typeof window !== 'undefined' && window.friendStatuses);
 
+          const enrichedStatus = {
+            ...status,
+            ts: typeof ts === 'number' ? ts : Date.now(),
+            source: 'ws',
+            localReceivedAt: Date.now()
+          };
+
           if (friendStatuses && typeof friendStatuses.set === 'function') {
-            friendStatuses.set(String(userId), status);
-            friendStatuses.set(userId, status);
+            friendStatuses.set(uidStr, enrichedStatus);
+            if (userId !== uidStr) friendStatuses.set(userId, enrichedStatus);
           }
 
           const renderFriends = (window.GP && window.GP.Social && window.GP.Social.renderFriendActivity) ||
@@ -142,27 +266,32 @@
             renderFriends();
           }
 
-          // If currently viewing friend profile, update presence live in DOM
+          // Live update open Find Friends modal row if visible
+          if (window.GP?.Social?.Friends?.updateFindFriendsRowPresence) {
+            window.GP.Social.Friends.updateFindFriendsRowPresence(uidStr, enrichedStatus);
+          }
+
+          // If currently viewing friend profile, update presence & now-playing live in DOM
           if (typeof window !== 'undefined' && window.activeView === 'friend-profile' && typeof document !== 'undefined') {
             const presenceWrap = document.querySelector('.friend-profile-presence-wrap');
-            if (presenceWrap && (!window.activeFriendProfileId || String(window.activeFriendProfileId) === String(userId))) {
+            if (presenceWrap && (!window.activeFriendProfileId || String(window.activeFriendProfileId) === uidStr)) {
               const getFullDateTooltip = (window.GP && window.GP.Utils && window.GP.Utils.getFullDateTooltip) || window.getFullDateTooltip || ((d) => String(d || ''));
               const formatLastSeen = (window.GP && window.GP.Utils && window.GP.Utils.formatLastSeen) || window.formatLastSeen || ((d) => String(d || ''));
+              const escapeHTML = (window.GP && window.GP.Utils && window.GP.Utils.escapeHTML) || window.escapeHTML || ((s) => String(s || ''));
               const isOnline = Boolean(status.isOnline);
               const lastSeen = isOnline ? new Date() : (status.lastSeen || new Date());
               presenceWrap.innerHTML = isOnline
                 ? '<div class="friend-profile-presence online"><span class="presence-dot"></span><span>В сети</span></div>'
-                : `<div class="friend-profile-presence offline" title="${getFullDateTooltip(lastSeen)}"><span class="presence-dot"></span><span>${formatLastSeen(lastSeen)}</span></div>`;
+                : `<div class="friend-profile-presence offline" title="${escapeHTML(getFullDateTooltip(lastSeen))}"><span class="presence-dot"></span><span>${escapeHTML(formatLastSeen(lastSeen))}</span></div>`;
 
               // Live update now-playing container in friend profile
               const nowPlayingWrap = document.querySelector('.friend-profile-now-playing-wrap');
               if (nowPlayingWrap) {
                 const isPlaying = isOnline && Boolean(status.isPlaying) && Boolean(status.trackName);
                 if (isPlaying) {
-                  const escapeHTML = (window.GP && window.GP.Utils && window.GP.Utils.escapeHTML) || window.escapeHTML || ((s) => String(s || ''));
                   nowPlayingWrap.innerHTML = `
                     <div class="friend-profile-now-playing" title="Нажмите, чтобы включить этот трек" style="cursor: pointer;">
-                      <span class="now-playing-icon">🎵</span>
+                      <span class="now-playing-icon" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/></svg></span>
                       <span class="now-playing-text">Слушает: <strong>${escapeHTML(status.trackName)}</strong> — ${escapeHTML(status.artist)}</span>
                     </div>
                   `;
@@ -187,11 +316,17 @@
             window.renderPlaylists();
           }
         } else if (data.type === 'friends_updated') {
-          // Instant real-time friendship sync (friend added/followed back)
+          // Instant real-time friendship sync (friend added/followed back/unfollowed)
           const loadFriends = (window.GP && window.GP.Social && window.GP.Social.loadMutualFriends) ||
             (typeof window !== 'undefined' && window.loadMutualFriends);
           if (typeof loadFriends === 'function') {
             loadFriends();
+          }
+          if (typeof window.GP?.Social?.Auth?.refreshAuthSession === 'function') {
+            window.GP.Social.Auth.refreshAuthSession({ silent: true });
+          }
+          if (typeof window.GP?.Social?.Friends?.refreshFindFriendsModal === 'function') {
+            window.GP.Social.Friends.refreshFindFriendsModal();
           }
         } else if (data.type === 'playlist_updated' || data.type === 'playlist_added') {
           const { playlistId } = data;
@@ -204,9 +339,13 @@
       }
     };
 
-    ws.onclose = () => {
+    socket.onclose = () => {
+      if (ws !== socket) return;
       console.log('[WS] Disconnected, scheduling reconnect...');
+      ws = null;
+      wsAuthenticated = false;
       clearSocketTimers();
+      if (authRejected) return;
       if (!openedOnce && hasElectronBridge) {
         wsPreferLocalBridge = !wsPreferLocalBridge;
         scheduleReconnect(600);
@@ -215,8 +354,10 @@
       }
     };
 
-    ws.onerror = (err) => {
+    socket.onerror = (err) => {
+      if (ws !== socket) return;
       console.error('[WS Error]:', err);
+      if (authRejected) return;
       if (!ws || ws.readyState !== WebSocket.OPEN) {
         if (!openedOnce && hasElectronBridge) {
           wsPreferLocalBridge = !wsPreferLocalBridge;
@@ -272,11 +413,44 @@
     }
   }
 
+  function bindPresenceLifecycleListeners() {
+    if (lifecycleBound || typeof window === 'undefined') return;
+    lifecycleBound = true;
+
+    const handleClose = () => {
+      disconnectWS('app_closing');
+    };
+    if (typeof window.addEventListener === 'function') {
+      window.addEventListener('beforeunload', handleClose);
+      window.addEventListener('pagehide', handleClose);
+      window.addEventListener('online', () => {
+        if (getUser() && getToken()) {
+          connectWS({ force: true });
+        }
+      });
+    }
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && getUser() && getToken()) {
+          if (!ws || ws.readyState !== WebSocket.OPEN) {
+            connectWS({ force: false });
+          } else {
+            sendPingProbe();
+          }
+        }
+      });
+    }
+  }
+
   // --- Namespace & Export ---
   window.GP = window.GP || {};
   window.GP.Social = window.GP.Social || {};
   window.GP.Social.Socket = {
     connectWS,
+    disconnectWS,
+    isConnected: () => Boolean(ws && ws.readyState === WebSocket.OPEN && wsAuthenticated),
+    getServerClockOffset: () => serverClockOffsetMs,
     broadcastPlayerStatus,
     sendPresenceUpdate,
     sendCurrentTrack: broadcastPlayerStatus,
@@ -290,6 +464,7 @@
 
   // Backward compatibility global exports
   window.connectWS = connectWS;
+  window.disconnectWS = disconnectWS;
   window.broadcastPlayerStatus = broadcastPlayerStatus;
   window.sendPresenceUpdate = sendPresenceUpdate;
 
@@ -305,10 +480,12 @@
     configurable: true
   });
 
+  bindPresenceLifecycleListeners();
+
   // Call connectWS on startup if credentials exist
   if (typeof window !== 'undefined') {
     if (getToken() && getUser()) {
-      setTimeout(connectWS, 100);
+      setTimeout(() => connectWS({ force: false }), 100);
     }
   }
 

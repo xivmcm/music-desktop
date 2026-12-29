@@ -282,6 +282,66 @@
   min-width: 0;
 }
 
+.user-search-clickable {
+  cursor: pointer;
+  flex: 1;
+  transition: opacity 0.15s ease;
+}
+
+.user-search-clickable:hover {
+  opacity: 0.85;
+}
+
+.user-search-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.user-relation-pill {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.user-relation-pill.mutual {
+  background: rgba(48, 209, 88, 0.14);
+  color: #30d158;
+  border: 1px solid rgba(48, 209, 88, 0.28);
+}
+
+.user-relation-pill.follower {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-dim);
+  border: 1px solid var(--card-border);
+}
+
+.find-friends-loading {
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 12px;
+  padding: 22px 12px;
+  line-height: 1.5;
+}
+
+.find-friends-loading span {
+  font-size: 11px;
+  opacity: 0.72;
+}
+
+.admin-header-btn {
+  color: var(--accent-color);
+  border-color: color-mix(in srgb, var(--accent-color) 35%, var(--card-border));
+}
+
+.admin-header-btn.hidden {
+  display: none !important;
+}
+
 .user-search-name {
   color: var(--text-color);
   font-size: 13px;

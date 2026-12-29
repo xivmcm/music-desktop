@@ -68,7 +68,7 @@
   <!-- Sliding Left Sidebar -->
   <aside id="sidebar" class="sidebar">
     <div class="sidebar-header">
-      <div class="sidebar-logo">GLASSPLAYER <span class="app-version-badge">v1.25.2</span></div>
+      <div class="sidebar-logo">GLASSPLAYER <span class="app-version-badge">v1.25.3</span></div>
     </div>
     <nav class="sidebar-menu">
       <button id="home-button" class="sidebar-btn active" title="Home">
@@ -177,6 +177,9 @@
         <div class="friend-activity-header">
           <h3>Friend Activity</h3>
           <div class="friend-activity-header-actions">
+            <button id="open-admin-panel-btn" class="find-friends-btn admin-header-btn hidden" title="Панель администратора" aria-label="Панель администратора">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </button>
             <button id="find-friends-btn" class="find-friends-btn" title="Найти друзей">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" y1="8" x2="19" y2="14"></line><line x1="16" y1="11" x2="22" y2="11"></line></svg>
             </button>
@@ -771,6 +774,7 @@
   <script src="js/social/auth.js"></script>
   <script src="js/social/socket.js"></script>
   <script src="js/social/friends.js"></script>
+  <script src="js/social/admin.js"></script>
   <script src="js/player/player-controller.js"></script>
   <script src="js/player/wave-engine.js"></script>
   <script src="js/player/expanded-player.js"></script>

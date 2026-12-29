@@ -626,7 +626,7 @@
     }
   }
 
-  async function loadFriendProfile(userId) {
+  async function loadFriendProfile(userId, options = {}) {
     if (typeof window !== 'undefined') {
       window.activeView = 'friend-profile';
       window.activeFriendProfileId = String(userId);
@@ -682,19 +682,23 @@
           ? (friendStatuses.get(targetUserId) || friendStatuses.get(friend.id) || (friend._id && friendStatuses.get(friend._id)))
           : null;
 
-        const isOnline = isSelf ? true : (liveStatus !== null && liveStatus !== undefined ? Boolean(liveStatus.isOnline) : Boolean(friend.isOnline));
-        const lastSeen = isSelf ? new Date() : ((liveStatus && liveStatus.lastSeen) || (isOnline ? new Date() : friend.lastSeen));
+        const mutualList = (typeof window !== 'undefined' && Array.isArray(window.mutualFriends)) ? window.mutualFriends : [];
+        const isMutualInList = mutualList.some(m => m && String(m.id || m._id) === targetUserId);
+        const trustLiveStatus = Boolean(liveStatus && (liveStatus.source === 'ws' || isMutualInList));
+
+        const isOnline = isSelf ? true : (trustLiveStatus ? Boolean(liveStatus.isOnline) : Boolean(friend.isOnline));
+        const lastSeen = isSelf ? new Date() : ((trustLiveStatus && liveStatus.lastSeen) || (isOnline ? new Date() : friend.lastSeen));
 
         const getFullDateTooltip = (window.GP && window.GP.Utils && window.GP.Utils.getFullDateTooltip) || window.getFullDateTooltip || ((d) => String(d || ''));
         const formatLastSeen = (window.GP && window.GP.Utils && window.GP.Utils.formatLastSeen) || window.formatLastSeen || ((d) => String(d || ''));
         const formatUsername = (window.GP && window.GP.Utils && window.GP.Utils.formatUsername) || window.formatUsername || ((u) => '@' + String(u || ''));
 
         const isPlaying = isOnline && (
-          (liveStatus && liveStatus.isPlaying && liveStatus.trackName) ||
-          (!liveStatus && friend.isPlaying && friend.trackName)
+          (trustLiveStatus && liveStatus.isPlaying && liveStatus.trackName) ||
+          (!trustLiveStatus && friend.isPlaying && friend.trackName)
         );
-        const activeTrackName = (liveStatus && liveStatus.trackName) || friend.trackName || '';
-        const activeArtist = (liveStatus && liveStatus.artist) || friend.artist || '';
+        const activeTrackName = (trustLiveStatus && liveStatus.trackName) || friend.trackName || '';
+        const activeArtist = (trustLiveStatus && liveStatus.artist) || friend.artist || '';
 
         const fullDate = getFullDateTooltip(lastSeen);
         const presenceHtml = isOnline
@@ -707,10 +711,18 @@
             <span class="now-playing-text">Слушает: <strong>${escapeHTML(activeTrackName)}</strong> — ${escapeHTML(activeArtist)}</span>
           </div>
         ` : '';
-        const isFollowing = currentUser && Array.isArray(currentUser.following) && currentUser.following.some(f => {
+        const fallbackFollowing = currentUser && Array.isArray(currentUser.following) && currentUser.following.some(f => {
           const fId = typeof f === 'object' && f !== null ? (f.id || f._id) : f;
           return String(fId) === String(friend.id);
         });
+        const isFollowing = typeof friend.isFollowing === 'boolean' ? friend.isFollowing : Boolean(fallbackFollowing);
+
+        const isViewerAdmin = Boolean(currentUser && currentUser.isAdmin === true && !isSelf);
+        const hasAdminRevealable = isViewerAdmin && (
+          Boolean(friend.hideLikes) ||
+          Boolean(friend.adminCanRevealLikes) ||
+          Number(friend.adminPrivatePlaylistsCount || 0) > 0
+        );
 
         const followBtnHtml = !isSelf && currentUser ? `
           <button id="friend-profile-follow-btn" class="view-btn ${isFollowing ? 'active' : ''}" style="padding: 7px 18px; font-size: 12.5px; border-radius: 20px;">
@@ -718,7 +730,17 @@
           </button>
         ` : '';
 
+        const adminRevealBtnHtml = hasAdminRevealable ? `
+          <button id="admin-reveal-hidden-btn" type="button" class="admin-reveal-btn" title="Просмотреть скрытые лайки и приватные плейлисты (Admin)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Раскрыть скрытое</span>
+          </button>
+        ` : '';
+
         const isLikesHidden = Boolean(friend.hideLikes) && !isSelf;
+        const originalPlaylists = Array.isArray(friend.playlists) ? [...friend.playlists] : [];
+        let adminRevealed = false;
+        let adminHiddenPayload = null;
 
         const headerCard = document.createElement('div');
         headerCard.className = 'friend-profile-banner';
@@ -733,13 +755,13 @@
             <p class="friend-profile-bio">${escapeHTML(friend.bio || 'Нет описания')}</p>
             <div class="friend-profile-meta-row">
               <div class="friend-profile-stats">
-                <span><strong>${isLikesHidden ? 'Скрыто' : (friend.likedTracks ? friend.likedTracks.length : 0)}</strong> лайков</span>
-                <span><strong>${friend.playlists ? friend.playlists.length : 0}</strong> плейлистов</span>
+                <span id="friend-profile-likes-stat"><strong>${isLikesHidden ? 'Скрыто' : (friend.likedTracks ? friend.likedTracks.length : 0)}</strong> лайков</span>
+                <span id="friend-profile-playlists-stat"><strong>${originalPlaylists.length}</strong> плейлистов</span>
               </div>
-              ${nowPlayingHtml ? `<div class="friend-profile-now-playing-wrap">${nowPlayingHtml}</div>` : ''}
+              <div class="friend-profile-now-playing-wrap">${nowPlayingHtml}</div>
             </div>
           </div>
-          ${followBtnHtml ? `<div class="friend-profile-actions">${followBtnHtml}</div>` : ''}
+          ${(followBtnHtml || adminRevealBtnHtml) ? `<div class="friend-profile-actions">${followBtnHtml}${adminRevealBtnHtml}</div>` : ''}
         `;
         tracksContainer.appendChild(headerCard);
 
@@ -756,7 +778,9 @@
         const followBtn = headerCard.querySelector('#friend-profile-follow-btn');
         if (followBtn) {
           followBtn.addEventListener('click', async () => {
-            if (!token) return;
+            if (!token || followBtn.dataset.pending === '1') return;
+            followBtn.dataset.pending = '1';
+            followBtn.disabled = true;
             try {
               const fRes = (typeof window !== 'undefined' && typeof window.fetchBackend === 'function')
                 ? await window.fetchBackend(`/users/follow/${friend.id}`, {
@@ -782,12 +806,19 @@
                       localStorage.setItem('auth_user', JSON.stringify(currentUser));
                     }
                   }
-                  followBtn.classList.toggle('active', fData.isFollowing);
-                  followBtn.querySelector('span').textContent = fData.isFollowing ? 'Подписан' : 'Подписаться';
+                  followBtn.classList.toggle('active', Boolean(fData.isFollowing));
+                  const spanEl = followBtn.querySelector('span');
+                  if (spanEl) spanEl.textContent = fData.isFollowing ? 'Подписан' : 'Подписаться';
+                  if (typeof window !== 'undefined' && typeof window.loadMutualFriends === 'function') {
+                    window.loadMutualFriends();
+                  }
                 }
               }
             } catch (err) {
               console.error('[Friend Profile Follow Error]:', err);
+            } finally {
+              followBtn.dataset.pending = '0';
+              followBtn.disabled = false;
             }
           });
         }
@@ -812,33 +843,40 @@
           </div>
           <div class="friend-playlist-info">
             <span class="friend-playlist-name">Избранное</span>
-            <span class="friend-playlist-count">${isLikesHidden ? 'Скрыто автором' : `${likesCount} треков`}</span>
+            <span class="friend-playlist-count" id="friend-likes-tab-count">${isLikesHidden ? 'Скрыто автором' : `${likesCount} треков`}</span>
           </div>
         `;
         pRow.appendChild(likesCard);
 
-        const playlists = friend.playlists || [];
-        playlists.forEach(pl => {
-          const plCard = document.createElement('div');
-          plCard.className = 'friend-playlist-card';
-          plCard.dataset.playlistId = pl.id;
-          plCard.innerHTML = `
-            <div class="friend-playlist-cover">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
-            </div>
-            <div class="friend-playlist-info">
-              <span class="friend-playlist-name">${escapeHTML(pl.name)}</span>
-              <span class="friend-playlist-count">${pl.tracks ? pl.tracks.length : 0} треков</span>
-            </div>
-          `;
-          pRow.appendChild(plCard);
+        const renderPlaylistCards = (playlistsList) => {
+          Array.from(pRow.querySelectorAll('.friend-playlist-card:not(#friend-likes-tab)')).forEach(el => el.remove());
+          playlistsList.forEach(pl => {
+            const plCard = document.createElement('div');
+            plCard.className = `friend-playlist-card ${pl._adminRevealedPrivate ? 'private-revealed' : ''}`;
+            plCard.dataset.playlistId = pl.id;
+            const iconSvg = pl._adminRevealedPrivate
+              ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+              : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>';
+            plCard.innerHTML = `
+              <div class="friend-playlist-cover">
+                ${iconSvg}
+              </div>
+              <div class="friend-playlist-info">
+                <span class="friend-playlist-name">${escapeHTML(pl.name)}</span>
+                <span class="friend-playlist-count">${pl._adminRevealedPrivate ? 'Приватный • ' : ''}${pl.tracks ? pl.tracks.length : 0} треков</span>
+              </div>
+            `;
+            pRow.appendChild(plCard);
 
-          plCard.addEventListener('click', () => {
-            pRow.querySelectorAll('.friend-playlist-card').forEach(c => c.classList.remove('active'));
-            plCard.classList.add('active');
-            showFriendPlaylistTracks(friend, pl.id);
+            plCard.addEventListener('click', () => {
+              pRow.querySelectorAll('.friend-playlist-card').forEach(c => c.classList.remove('active'));
+              plCard.classList.add('active');
+              showFriendPlaylistTracks(friend, pl.id);
+            });
           });
-        });
+        };
+
+        renderPlaylistCards(originalPlaylists);
 
         likesCard.addEventListener('click', () => {
           pRow.querySelectorAll('.friend-playlist-card').forEach(c => c.classList.remove('active'));
@@ -864,12 +902,106 @@
         gridContainer.className = 'tracks-layout-grid';
         tracksContainer.appendChild(gridContainer);
 
+        const toggleAdminReveal = async () => {
+          if (!isViewerAdmin || !window.GP?.Social?.Admin?.fetchUserHiddenData) return;
+          const revealBtn = headerCard.querySelector('#admin-reveal-hidden-btn');
+          const likesStatEl = headerCard.querySelector('#friend-profile-likes-stat');
+          const playlistsStatEl = headerCard.querySelector('#friend-profile-playlists-stat');
+          const likesTabCountEl = likesCard.querySelector('#friend-likes-tab-count');
+
+          if (!adminRevealed) {
+            if (revealBtn) {
+              revealBtn.disabled = true;
+              const sp = revealBtn.querySelector('span');
+              if (sp) sp.textContent = 'Загрузка...';
+            }
+            try {
+              if (!adminHiddenPayload) {
+                const hiddenRes = await window.GP.Social.Admin.fetchUserHiddenData(targetUserId);
+                adminHiddenPayload = hiddenRes.user || null;
+              }
+              if (adminHiddenPayload) {
+                adminRevealed = true;
+                friend._adminLikesRevealed = true;
+                friend.likedTracks = Array.isArray(adminHiddenPayload.likedTracks) ? adminHiddenPayload.likedTracks : [];
+                const knownIds = new Set(originalPlaylists.map(p => String(p.id)));
+                const extraPrivate = (adminHiddenPayload.privatePlaylists || [])
+                  .filter(p => !knownIds.has(String(p.id)))
+                  .map(p => ({ ...p, _adminRevealedPrivate: true }));
+                friend.playlists = [...originalPlaylists, ...extraPrivate];
+
+                renderPlaylistCards(friend.playlists);
+                if (likesStatEl) {
+                  likesStatEl.innerHTML = `<strong>${friend.likedTracks.length}</strong> лайков${friend.hideLikes ? ' <span class="admin-inline-tag">скрыто</span>' : ''}`;
+                }
+                if (playlistsStatEl) {
+                  playlistsStatEl.innerHTML = `<strong>${friend.playlists.length}</strong> плейлистов${extraPrivate.length ? ` <span class="admin-inline-tag">+${extraPrivate.length} прив.</span>` : ''}`;
+                }
+                if (likesTabCountEl) {
+                  likesTabCountEl.textContent = `${friend.likedTracks.length} треков${friend.hideLikes ? ' (раскрыто)' : ''}`;
+                }
+                if (revealBtn) {
+                  revealBtn.classList.add('revealed');
+                  const sp = revealBtn.querySelector('span');
+                  if (sp) sp.textContent = 'Скрыть обратно';
+                }
+                pRow.querySelectorAll('.friend-playlist-card').forEach(c => c.classList.remove('active'));
+                likesCard.classList.add('active');
+                showFriendLikedTracks(friend);
+              }
+            } catch (err) {
+              console.error('[Admin Reveal Error]:', err);
+              showToast('Не удалось раскрыть скрытые данные', 'error', 'Админ');
+              if (revealBtn) {
+                const sp = revealBtn.querySelector('span');
+                if (sp) sp.textContent = 'Раскрыть скрытое';
+              }
+            } finally {
+              if (revealBtn) revealBtn.disabled = false;
+            }
+          } else {
+            adminRevealed = false;
+            friend._adminLikesRevealed = false;
+            if (isLikesHidden) friend.likedTracks = [];
+            friend.playlists = [...originalPlaylists];
+            renderPlaylistCards(originalPlaylists);
+            if (likesStatEl) {
+              likesStatEl.innerHTML = `<strong>${isLikesHidden ? 'Скрыто' : (friend.likedTracks ? friend.likedTracks.length : 0)}</strong> лайков`;
+            }
+            if (playlistsStatEl) {
+              playlistsStatEl.innerHTML = `<strong>${originalPlaylists.length}</strong> плейлистов`;
+            }
+            if (likesTabCountEl) {
+              likesTabCountEl.textContent = isLikesHidden ? 'Скрыто автором' : `${friend.likedTracks.length} треков`;
+            }
+            if (revealBtn) {
+              revealBtn.classList.remove('revealed');
+              const sp = revealBtn.querySelector('span');
+              if (sp) sp.textContent = 'Раскрыть скрытое';
+            }
+            pRow.querySelectorAll('.friend-playlist-card').forEach(c => c.classList.remove('active'));
+            likesCard.classList.add('active');
+            showFriendLikedTracks(friend);
+          }
+        };
+
+        const adminRevealBtn = headerCard.querySelector('#admin-reveal-hidden-btn');
+        if (adminRevealBtn) {
+          adminRevealBtn.addEventListener('click', toggleAdminReveal);
+        }
+
+        friend._toggleAdminReveal = hasAdminRevealable ? toggleAdminReveal : null;
+
         if (isLikesHidden) {
           const noTracksMsg = document.createElement('div');
           noTracksMsg.className = 'welcome-state';
           noTracksMsg.style.minHeight = '150px';
           noTracksMsg.style.marginTop = '10px';
-          noTracksMsg.innerHTML = '<p style="color: rgba(255,255,255,0.45);">Пользователь скрыл список избранных треков</p>';
+          noTracksMsg.innerHTML = hasAdminRevealable
+            ? '<p style="color: rgba(255,255,255,0.45); margin-bottom: 12px;">Пользователь скрыл список избранных треков</p><button type="button" class="admin-reveal-btn inline-reveal-trigger"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><span>Раскрыть лайки (Admin)</span></button>'
+            : '<p style="color: rgba(255,255,255,0.45);">Пользователь скрыл список избранных треков</p>';
+          const inlineBtn = noTracksMsg.querySelector('.inline-reveal-trigger');
+          if (inlineBtn) inlineBtn.addEventListener('click', toggleAdminReveal);
           gridContainer.appendChild(noTracksMsg);
         } else if (friend.likedTracks && friend.likedTracks.length > 0) {
           if (typeof window !== 'undefined') window.playlist = friend.likedTracks;
@@ -886,6 +1018,10 @@
         tracksContainer.classList.remove('hidden');
         if (typeof window.updateActiveTab === 'function') {
           window.updateActiveTab(null);
+        }
+
+        if (options && options.autoRevealAdmin && hasAdminRevealable) {
+          toggleAdminReveal();
         }
       } else {
         if (tracksContainer) {
@@ -919,12 +1055,18 @@
         gridContainer.innerHTML = '';
         const currentUser = (typeof window !== 'undefined' && window.currentUser) || null;
         const isSelf = currentUser && String(currentUser.id || currentUser._id) === String(friend.id);
-        if (friend.hideLikes && !isSelf) {
+        if (friend.hideLikes && !isSelf && !friend._adminLikesRevealed) {
           const noTracksMsg = document.createElement('div');
           noTracksMsg.className = 'welcome-state';
           noTracksMsg.style.minHeight = '150px';
           noTracksMsg.style.marginTop = '10px';
-          noTracksMsg.innerHTML = '<p style="color: rgba(255,255,255,0.45);">Пользователь скрыл список избранных треков</p>';
+          noTracksMsg.innerHTML = typeof friend._toggleAdminReveal === 'function'
+            ? '<p style="color: rgba(255,255,255,0.45); margin-bottom: 12px;">Пользователь скрыл список избранных треков</p><button type="button" class="admin-reveal-btn inline-reveal-trigger"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><span>Раскрыть лайки (Admin)</span></button>'
+            : '<p style="color: rgba(255,255,255,0.45);">Пользователь скрыл список избранных треков</p>';
+          const inlineBtn = noTracksMsg.querySelector('.inline-reveal-trigger');
+          if (inlineBtn && typeof friend._toggleAdminReveal === 'function') {
+            inlineBtn.addEventListener('click', friend._toggleAdminReveal);
+          }
           gridContainer.appendChild(noTracksMsg);
           return;
         }

@@ -216,7 +216,73 @@ test('friends_updated WS event automatically reloads mutual friends', () => {
   assert.strictEqual(reloadCalled, true);
 });
 
-// Test 5: CSS contains @keyframes pulse and .friend-profile-now-playing rules
+// Test 5: Cached friends restore as offline (never fake online before server confirms)
+test('Cached friends restore as offline so waking Render never shows fake green dots', () => {
+  context.window.currentUser = { id: 'usr_cache_test' };
+  context.window.token = 'jwt_token_cache';
+  context.window.mutualFriends = [];
+  context.window.friendStatuses.clear();
+  mockLocalStorage.setItem('gp_mutual_friends_usr_cache_test', JSON.stringify([
+    { id: 'f_stale', displayName: 'StaleFriend', username: 'stale', isOnline: true, isPlaying: true, trackName: 'Old Song' }
+  ]));
+  context.window.renderFriendActivity();
+  const cachedStatus = context.window.friendStatuses.get('f_stale');
+  assert.ok(cachedStatus, 'Cached friend status populated');
+  assert.strictEqual(cachedStatus.isOnline, false, 'Cached friend must start offline');
+  assert.strictEqual(cachedStatus.isPlaying, false, 'Cached friend must not start playing');
+});
+
+// Test 6: auth_ok handshake triggers broadcastPlayerStatus and syncs session
+test('auth_ok WS message triggers player status broadcast and server clock sync', () => {
+  context.window.currentUser = { id: 'usr_auth_ok', isAdmin: false };
+  context.window.token = 'jwt_token_ok';
+  context.window.activePlayingTrack = { id: 'tr_99', title: 'Time', artist: 'Pink Floyd' };
+  context.window.audioPlayer = { paused: false };
+  context.window.connectWS({ force: true });
+  const ws = MockWebSocket.lastInstance;
+  ws.onopen();
+  const countBefore = ws.sent.length;
+  ws.onmessage({ data: JSON.stringify({ type: 'auth_ok', userId: 'usr_auth_ok', isAdmin: true, serverTime: Date.now() }) });
+  assert.ok(ws.sent.length > countBefore, 'auth_ok triggered broadcastPlayerStatus');
+  const lastMsg = JSON.parse(ws.sent[ws.sent.length - 1]);
+  assert.strictEqual(lastMsg.type, 'update_status');
+  assert.strictEqual(lastMsg.trackName, 'Time');
+  assert.strictEqual(context.window.currentUser.isAdmin, true);
+});
+
+// Test 7: Monotonic WS status is NOT rolled back by older HTTP loadMutualFriends response
+test('Stale HTTP loadMutualFriends response does not overwrite fresher WS status', async () => {
+  context.window.currentUser = { id: 'usr_mono' };
+  context.window.token = 'jwt_mono';
+  let resolveFetch;
+  context.fetch = () => new Promise(res => { resolveFetch = res; });
+
+  const loadPromise = context.window.loadMutualFriends();
+  // While HTTP is in flight, WS delivers fresh online status
+  context.window.friendStatuses.set('friend_mono', {
+    isOnline: true,
+    isPlaying: true,
+    trackName: 'Live Track',
+    artist: 'Live Artist',
+    source: 'ws',
+    localReceivedAt: Date.now() + 50
+  });
+
+  resolveFetch({
+    status: 200,
+    json: async () => ({
+      status: 'success',
+      friends: [{ id: 'friend_mono', displayName: 'Mono', username: 'mono', isOnline: false, trackName: '', isPlaying: false }]
+    })
+  });
+  await loadPromise;
+
+  const st = context.window.friendStatuses.get('friend_mono');
+  assert.strictEqual(st.isOnline, true, 'Fresh WS status must not be overwritten by older HTTP response');
+  assert.strictEqual(st.trackName, 'Live Track');
+});
+
+// Test 8: CSS contains @keyframes pulse and .friend-profile-now-playing rules
 test('social-presence.css defines @keyframes pulse and now-playing styles', () => {
   const css = fs.readFileSync(path.join(__dirname, '../css/components/social-presence.css'), 'utf8');
   assert.ok(css.includes('@keyframes pulse {'));

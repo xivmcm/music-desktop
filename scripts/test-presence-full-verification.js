@@ -282,11 +282,43 @@ test('Stale HTTP loadMutualFriends response does not overwrite fresher WS status
   assert.strictEqual(st.trackName, 'Live Track');
 });
 
-// Test 8: CSS contains @keyframes pulse and .friend-profile-now-playing rules
-test('social-presence.css defines @keyframes pulse and now-playing styles', () => {
+// Test 8: Offline friend with null lastSeen never fabricates "только что"
+test('Offline WS update with null lastSeen preserves null and never fabricates current time', () => {
+  const utils = require(path.join(__dirname, '../js/core/utils.js'));
+  assert.strictEqual(utils.formatLastSeen(null), 'был(а) давно');
+  context.window.formatLastSeen = utils.formatLastSeen;
+  context.window.currentUser = { id: 'usr_null_ls' };
+  context.window.token = 'jwt_null_ls';
+  context.window.mutualFriends = [
+    { id: 'friend_old', displayName: 'OldFriend', username: 'oldfriend', isOnline: false, lastSeen: '2026-10-23T11:45:00.000Z' }
+  ];
+  context.window.friendStatuses.clear();
+  context.window.connectWS({ force: true });
+  const ws = MockWebSocket.lastInstance;
+  ws.onmessage({
+    data: JSON.stringify({
+      type: 'friend_status_update',
+      userId: 'friend_old',
+      ts: Date.now(),
+      status: { isOnline: false, lastSeen: null, trackName: '', artist: '', isPlaying: false }
+    })
+  });
+  const st = context.window.friendStatuses.get('friend_old');
+  assert.strictEqual(st.isOnline, false);
+  assert.strictEqual(st.lastSeen, null);
+  const listEl = mockDocument.getElementById('friend-activity-list');
+  listEl.children.length = 0;
+  context.window.renderFriendActivity();
+  assert.ok(listEl.children.length === 1);
+  assert.ok(!listEl.children[0].innerHTML.includes('только что'), 'Must NOT display только что for old offline friend');
+});
+
+// Test 9: CSS contains @keyframes pulse, .friend-profile-now-playing, and horizontal header actions
+test('social-presence.css defines @keyframes pulse, now-playing, and horizontal header actions', () => {
   const css = fs.readFileSync(path.join(__dirname, '../css/components/social-presence.css'), 'utf8');
   assert.ok(css.includes('@keyframes pulse {'));
   assert.ok(css.includes('.friend-profile-now-playing'));
+  assert.ok(css.includes('.friend-activity-header-actions'));
 });
 
 console.log('\n----------------------------------------------------');

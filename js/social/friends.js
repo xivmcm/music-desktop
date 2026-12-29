@@ -319,7 +319,7 @@
     const isPlaying = isOnline && Boolean(activeTrackName) && (
       liveStatus !== undefined ? Boolean(liveStatus.isPlaying) : Boolean(friend.isPlaying)
     );
-    const lastSeen = (liveStatus && liveStatus.lastSeen) || (isOnline ? new Date() : friend.lastSeen);
+    const lastSeen = isOnline ? new Date() : ((liveStatus && liveStatus.lastSeen) || friend.lastSeen || null);
     const avatarHash = friend.avatarBase64 ? `${friend.avatarBase64.length}:${friend.avatarBase64.slice(-12)}` : '';
     const sig = `${fId}|${isOnline ? 1 : 0}|${isPlaying ? 1 : 0}|${activeTrackName}|${activeArtist}|${friend.displayName || ''}|${avatarHash}`;
     return { fId, isOnline, isPlaying, activeTrackName, activeArtist, lastSeen, sig };
@@ -604,7 +604,7 @@
     const modal = document.getElementById('find-friends-modal');
     if (!modal || modal.classList.contains('hidden')) return;
     const input = document.getElementById('find-friends-search');
-    const q = input ? input.value.trim() : '';
+    const q = (input && typeof input.value === 'string') ? input.value.trim() : '';
     searchOtherUsers(q, { forceRefresh: true });
   }
 
@@ -627,7 +627,7 @@
     if (!statusEl) return;
 
     const isOnline = Boolean(status.isOnline);
-    const lastSeen = isOnline ? new Date() : (status.lastSeen || new Date());
+    const lastSeen = isOnline ? new Date() : (status.lastSeen || null);
     const fullDate = _getFullDateTooltip(lastSeen);
     statusEl.innerHTML = isOnline
       ? '<span style="color: #30d158; font-weight: 500;">в сети</span>'

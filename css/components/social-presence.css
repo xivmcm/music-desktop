@@ -37,6 +37,13 @@
   color: var(--text-color);
 }
 
+.friend-activity-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .find-friends-btn {
   background: transparent;
   border: 1px solid var(--card-border);

@@ -1,18 +1,18 @@
 {
-  "version": "1.25.3",
-  "pub_date": "2026-12-29T14:00:00Z",
-  "changelog": "GlassPlayer v1.25.3:\n- Friend Activity и Поиск друзей: исправлены статусы кнопок «Подписан»/«Взаимно» после пробуждения сервера, убраны ложные статусы «В сети» из кэша и шторм переподключений WebSocket\n- Реалтайм-присутствие: добавлен контроль обрыва соединения (pong-watchdog), мгновенный оффлайн при закрытии плеера, живое обновление «Слушает» в профиле и плавное обновление таймстампов без сброса бегущей строки\n- Безопасность: усилена проверка прав на совместные плейлисты, атомарные подписки и автовосстановление сессии после пробуждения Render",
+  "version": "1.25.4",
+  "pub_date": "2026-12-29T14:20:00Z",
+  "changelog": "GlassPlayer v1.25.4:\n- Исправлен ложный статус «был(а) только что» у давно не заходивших пользователей после подключения по WebSocket\n- Защищено время последнего визита от перезаписи при подписках/отписках и рестарте сервера\n- Поправлено горизонтальное выравнивание кнопок в шапке Friend Activity",
   "platforms": {
     "win64": {
-      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.25.3.exe",
-      "filename": "GlassPlayer-Setup-1.25.3.exe"
+      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.25.4.exe",
+      "filename": "GlassPlayer-Setup-1.25.4.exe"
     }
   },
   "releaseDate": "2026-12-29",
   "hotUpdate": {
     "url": "https://raw.githubusercontent.com/xivmcm/music-desktop/main/docs/hot-update.gz",
     "fallbackUrl": "https://xivmcm.github.io/music-desktop/hot-update.gz",
-    "sha256": "81896c7f062c134fb2ce14412d88176717d06e7661ccd9e6be88e7b06eb6e3ff",
-    "size": 1039033
+    "sha256": "c0352c94efd56958e7d3304c9f2821f8e3a9b4a989364cee7dfd75cdd3c5bfa2",
+    "size": 1039462
   }
 }

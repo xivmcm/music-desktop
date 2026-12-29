@@ -279,7 +279,7 @@
               const formatLastSeen = (window.GP && window.GP.Utils && window.GP.Utils.formatLastSeen) || window.formatLastSeen || ((d) => String(d || ''));
               const escapeHTML = (window.GP && window.GP.Utils && window.GP.Utils.escapeHTML) || window.escapeHTML || ((s) => String(s || ''));
               const isOnline = Boolean(status.isOnline);
-              const lastSeen = isOnline ? new Date() : (status.lastSeen || new Date());
+              const lastSeen = isOnline ? new Date() : (status.lastSeen || null);
               presenceWrap.innerHTML = isOnline
                 ? '<div class="friend-profile-presence online"><span class="presence-dot"></span><span>В сети</span></div>'
                 : `<div class="friend-profile-presence offline" title="${escapeHTML(getFullDateTooltip(lastSeen))}"><span class="presence-dot"></span><span>${escapeHTML(formatLastSeen(lastSeen))}</span></div>`;

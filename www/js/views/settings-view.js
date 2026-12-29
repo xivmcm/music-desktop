@@ -32,7 +32,7 @@
   }
 
   function getAppVersion() {
-    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.25.3';
+    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.25.4';
   }
 
   function getApiUrl() {

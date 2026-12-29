@@ -1,18 +1,18 @@
 {
-  "version": "1.25.4",
-  "pub_date": "2026-12-29T14:20:00Z",
-  "changelog": "GlassPlayer v1.25.4:\n- Исправлен ложный статус «был(а) только что» у давно не заходивших пользователей после подключения по WebSocket\n- Защищено время последнего визита от перезаписи при подписках/отписках и рестарте сервера\n- Поправлено горизонтальное выравнивание кнопок в шапке Friend Activity",
+  "version": "1.26.0",
+  "pub_date": "2026-12-29T16:00:00Z",
+  "changelog": "GlassPlayer v1.26.0:\n- Полная переработка оптики Liquid Glass v3 (saturate vibrancy, зеркальный блик, Ambient Mesh, 5 разблокированных пресетов)\n- Гибкая настройка Sidebar (прозрачность + восстановленная сфера), нижнего плеера (Плавающий/Пристыкованный), единые концентрические скругления и обновлённый Live Preview в Studio\n- Плавный 2-фазный Eco-Pipeline при сворачивании в капсулу, мини-плеер, трей и панель задач, фикс просвечивания модалок в мини-плеере",
   "platforms": {
     "win64": {
-      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.25.4.exe",
-      "filename": "GlassPlayer-Setup-1.25.4.exe"
+      "url": "https://github.com/xivmcm/music-desktop/releases/latest/download/GlassPlayer-Setup-1.26.0.exe",
+      "filename": "GlassPlayer-Setup-1.26.0.exe"
     }
   },
   "releaseDate": "2026-12-29",
   "hotUpdate": {
     "url": "https://raw.githubusercontent.com/xivmcm/music-desktop/main/docs/hot-update.gz",
     "fallbackUrl": "https://xivmcm.github.io/music-desktop/hot-update.gz",
-    "sha256": "c0352c94efd56958e7d3304c9f2821f8e3a9b4a989364cee7dfd75cdd3c5bfa2",
-    "size": 1039462
+    "sha256": "c590e26f56b1f6600a043b24f244c679418cd50b4f51599cc29f229cc2c02227",
+    "size": 1059181
   }
 }

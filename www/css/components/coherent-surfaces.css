@@ -141,7 +141,7 @@ body.mini-player-active .mini-player-block {
   width: 100%;
   max-width: none;
   padding: 13px 14px 15px;
-  border-radius: 18px;
+  border-radius: var(--radius-card, 16px);
   background:
     radial-gradient(125% 150% at 0% 0%, color-mix(in srgb, var(--toast-status) 22%, transparent) 0%, transparent 62%),
     linear-gradient(135deg,

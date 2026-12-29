@@ -82,14 +82,15 @@
   --text-color: var(--surface-text-color, #f5f5f7);
   --text-dim: var(--surface-text-dim, rgba(255, 255, 255, 0.45));
   position: fixed;
-  background: var(--surface-elevated, rgba(20, 20, 25, 0.95));
+  background: var(--surface-elevated, rgba(20, 20, 25, 0.92));
   color: var(--surface-text-color, #f5f5f7);
-  backdrop-filter: var(--blur-value, blur(28px));
-  -webkit-backdrop-filter: var(--blur-value, blur(28px));
-  border: var(--border-width, 1px) solid var(--card-border, rgba(255, 255, 255, 0.08));
-  border-radius: var(--window-radius, 16px);
+  backdrop-filter: var(--glass-filter, var(--blur-value, blur(26px)));
+  -webkit-backdrop-filter: var(--glass-filter, var(--blur-value, blur(26px)));
+  border: var(--border-width, 1px) solid var(--card-border, rgba(255, 255, 255, 0.12));
+  border-top-color: var(--card-border-top, var(--card-border));
+  border-radius: var(--radius-card, 16px);
   min-width: 190px;
-  box-shadow: var(--glass-shadow, 0 16px 48px rgba(0, 0, 0, 0.6)), var(--glass-glow, none);
+  box-shadow: var(--glass-shadow, 0 16px 48px rgba(0, 0, 0, 0.56)), var(--glass-glow, none);
   font-family: var(--font-family, inherit);
   padding: 6px;
   z-index: 2000;
@@ -104,7 +105,7 @@
   color: var(--surface-text-color, #f5f5f7);
   padding: 8px 12px;
   text-align: left;
-  border-radius: calc(var(--window-radius, 16px) - 4px);
+  border-radius: var(--radius-control, 10px);
   font-size: 13px;
   font-family: inherit;
   cursor: pointer;
@@ -201,12 +202,13 @@
   position: fixed;
   bottom: 118px;
   right: 24px;
-  background: var(--player-bg, rgba(20, 20, 25, 0.85)) !important;
-  backdrop-filter: var(--blur-value, blur(28px)) !important;
-  -webkit-backdrop-filter: var(--blur-value, blur(28px)) !important;
-  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.08)) !important;
-  border-radius: 16px;
-  box-shadow: var(--glass-shadow, 0 16px 48px rgba(0, 0, 0, 0.6)) !important;
+  background: var(--player-bg, rgba(20, 20, 25, 0.85));
+  backdrop-filter: var(--glass-filter, var(--blur-value, blur(26px)));
+  -webkit-backdrop-filter: var(--glass-filter, var(--blur-value, blur(26px)));
+  border: var(--border-width, 1px) solid var(--card-border, rgba(255, 255, 255, 0.12));
+  border-top-color: var(--card-border-top, var(--card-border));
+  border-radius: var(--radius-card, 16px);
+  box-shadow: var(--glass-shadow, 0 16px 48px rgba(0, 0, 0, 0.56)), var(--glass-glow, none);
   padding: 12px 16px;
   z-index: 10000;
   display: flex;
@@ -321,36 +323,31 @@
   width: 0%;
 }
 
-/* --- Step 3 Theme Variable Overrides --- */
+/* --- Unified Theme Surface Propagation (Cascade-clean, no !important lockouts) --- */
 .track-card {
-  background: var(--card-bg) !important;
-  border-color: var(--card-border) !important;
+  background-color: var(--card-bg);
+  border-color: var(--card-border);
 }
 
 .track-card:hover {
-  background: var(--card-hover-bg) !important;
-  border-color: var(--card-hover-border) !important;
+  background-color: var(--card-hover-bg);
+  border-color: var(--card-hover-border);
 }
 
 .track-card.active {
-  background: var(--card-hover-bg) !important;
-  border-color: var(--accent-color) !important;
+  background-color: var(--card-hover-bg);
+  border-color: var(--accent-color);
 }
 
 .card-title, .track-title, .view-header-title {
-  color: var(--text-color) !important;
+  color: var(--text-color);
 }
 
 .card-artist, .track-artist, .view-header-subtitle {
-  color: var(--text-dim) !important;
+  color: var(--text-dim);
 }
 
 .player-bar {
-  background: var(--player-bg) !important;
-  border-color: var(--player-border) !important;
-}
-
-.container.player-active .player-bar.bass-pulse {
-  transform: translateY(0) scale(1.02);
-  transition: transform 90ms ease-out;
+  background-color: var(--player-bg);
+  border-color: var(--player-border);
 }

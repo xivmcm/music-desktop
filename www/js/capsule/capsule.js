@@ -178,7 +178,7 @@
     if (surf === 'oled') {
       earColor = '#000000';
     } else if (surf === 'glass') {
-      earColor = isLight ? 'rgba(244, 247, 252, 0.86)' : 'rgba(16, 18, 28, 0.82)';
+      earColor = isLight ? 'rgba(250, 252, 255, 0.72)' : 'rgba(26, 30, 48, 0.62)';
     } else if (surf === 'sync' && isLight) {
       earColor = '#f5f8ff';
     } else if (surf === 'cover' || surf === 'custom') {

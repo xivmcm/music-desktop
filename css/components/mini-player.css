@@ -49,7 +49,7 @@ body.mini-player-active::after {
   -webkit-clip-path: inset(0 round var(--window-radius, 16px)) !important;
 }
 
-/* Hide standard UI fully */
+/* Hide standard UI and all overlays/modals fully in Mini-Player (prevents bleed-through at 370x110) */
 body.mini-player-active .titlebar,
 body.mini-player-active .container,
 body.mini-player-active .mobile-tab-bar,
@@ -59,7 +59,18 @@ body.mini-player-active .player-bar,
 body.mini-player-active #ambient-canvas,
 body.mini-player-active #app-splash-screen,
 body.mini-player-active .overlay,
-body.mini-player-active #expanded-player-overlay {
+body.mini-player-active #expanded-player-overlay,
+body.mini-player-active .modal,
+body.mini-player-active #changelog-modal-overlay,
+body.mini-player-active #lyrics-overlay,
+body.mini-player-active .gp-shortcuts-overlay,
+body.mini-player-active .gp-confirm-overlay,
+body.mini-player-active .bg-gallery-overlay,
+body.mini-player-active .bg-effect-layer,
+body.mini-player-active .gp-ctx-menu,
+body.mini-player-active .gp-sleep-popover,
+body.mini-player-active .playlist-menu,
+body.mini-player-active .update-banner {
   display: none !important;
 }
 
@@ -476,16 +487,17 @@ html.gp-motion-off body.mini-player-active.window-mode-exiting .mini-player-bloc
   bottom: auto;
   height: 38px;
   box-sizing: border-box;
-  background: rgba(16, 16, 24, 0.94);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
+  background: var(--surface-elevated, rgba(16, 16, 24, 0.92));
+  backdrop-filter: var(--mini-glass-filter, var(--glass-filter, blur(24px) saturate(180%)));
+  -webkit-backdrop-filter: var(--mini-glass-filter, var(--glass-filter, blur(24px) saturate(180%)));
+  border: var(--border-width, 1px) solid var(--player-border, rgba(255, 255, 255, 0.14));
+  border-top-color: var(--card-border-top, var(--player-border));
+  border-radius: calc(var(--radius-control, 10px) + 8px);
   padding: 0 5px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), var(--glass-glow, inset 0 1px 0 rgba(255, 255, 255, 0.14));
   z-index: 100002;
   opacity: 0;
   pointer-events: none;

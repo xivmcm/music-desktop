@@ -1,14 +1,18 @@
 /* Modular Theme Switches */
-html.gp-glass-off :is(.track-card, .track-card-horizontal, .carousel-banner-section, .toast-notification, .local-library-header, .mini-player-block, .player-bar, .settings-section, .sidebar, .sidebar-content) {
+html.gp-glass-off :is(.track-card, .track-card-horizontal, .album-card-horizontal, .playlist-card, .mood-card, .carousel-banner-section, .my-wave-card, .new-releases-prompt, .toast-notification, .local-library-header, .mini-player-block, .player-bar, .settings-section, .studio-group, .sidebar, .sidebar-content, .friend-activity-panel, .titlebar, .search-header, .search-box, .genre-chip-btn, .sources-pill-capsule, .modal-content, .changelog-modal, .gp-ctx-menu, .gp-sleep-popover, .gp-shortcuts-card) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  background-image: none !important;
 }
 
-html.gp-shadows-off :is(.track-card, .track-card-horizontal, .carousel-banner-section, .toast-notification, .local-library-header, .mini-player-block, .player-bar, .play-main, .mini-play-main) {
+html.gp-shadows-off :is(.track-card, .track-card-horizontal, .album-card-horizontal, .playlist-card, .mood-card, .carousel-banner-section, .my-wave-card, .toast-notification, .local-library-header, .mini-player-block, .player-bar, .play-main, .mini-play-main, .sidebar, .modal-content, .changelog-modal) {
   box-shadow: none !important;
 }
 
-html.gp-motion-off .bg-effect-layer * {
+html.gp-motion-off .bg-effect-layer,
+html.gp-motion-off .bg-effect-layer *,
+html.gp-motion-off .bg-effect-layer::before,
+html.gp-motion-off .bg-effect-layer::after {
   animation: none !important;
 }
 

@@ -1,5 +1,5 @@
 const isElectron = Boolean(window.electronAPI);
-const APP_VERSION = '1.25.4';
+const APP_VERSION = '1.26.0';
 window.APP_VERSION = APP_VERSION;
 if (typeof document !== 'undefined') {
   const syncVersionBadges = () => {
@@ -89,6 +89,7 @@ document.addEventListener('click', (event) => {
   if (!isElectron && action === 'toggleMiniPlayer') {
     const nextActive = document.body.classList.toggle('mini-player-active');
     document.documentElement.classList.toggle('mini-player-active', nextActive);
+    window.GP?.Eco?.setEcoMode?.(nextActive, nextActive ? 'mini' : 'normal');
   }
   if (!isElectron && action === 'toggleCapsule') {
     const custom = window.GP?.Theme?.getStoredCustomTheme?.() || {};
@@ -2257,39 +2258,116 @@ if (playerBarEl) {
 
 // --- Track Share Links (Extracted to js/components/share.js) ---
 
-// ── Dynamic Capsule Sync, Gaming Eco Mode & Global Media Controls (v1.25.0) ──
+// ── Dynamic Capsule Sync, Gaming Eco Mode & Global Media Controls (v1.26.0) ──
 (function initCapsuleAndDesktopBridge() {
   let _lastCapSyncAt = 0;
   let _isCapsuleMode = false;
   let _volFeedbackNonce = 0;
+  let _ecoFadeTimer = null;
+  let _ecoActive = false;
+
+  function finalizeEcoOn() {
+    _ecoFadeTimer = null;
+    _ecoActive = true;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.remove('gp-eco-fading');
+      document.body.classList.add('gp-gaming-eco');
+    }
+    const bgVideo = typeof document !== 'undefined' ? document.getElementById('bg-video-element') : null;
+    if (bgVideo) { try { bgVideo.pause(); } catch (_) {} }
+    try { window.GP?.Ambient?.stopAmbientParticles?.(); } catch (_) {}
+    try { window.GP?.Visualizer?.stopVisualizer?.(); } catch (_) {}
+    try { window.GP?.ExpandedPlayer?.stopWaveCanvas?.(); } catch (_) {}
+    try { window.GP?.Views?.Home?.stopCarouselTimer?.(); } catch (_) {}
+  }
+
+  function setEcoMode(enabled, mode = 'normal') {
+    if (_ecoFadeTimer) {
+      clearTimeout(_ecoFadeTimer);
+      _ecoFadeTimer = null;
+    }
+    if (enabled) {
+      if (_ecoActive || (typeof document !== 'undefined' && document.hidden) || mode === 'capsule' || mode === 'minimized') {
+        finalizeEcoOn();
+      } else if (typeof document !== 'undefined' && document.body) {
+        document.body.classList.add('gp-eco-fading');
+        _ecoFadeTimer = setTimeout(finalizeEcoOn, 160);
+      } else {
+        finalizeEcoOn();
+      }
+      return;
+    }
+
+    _ecoActive = false;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.remove('gp-eco-fading');
+      document.body.classList.remove('gp-gaming-eco');
+    }
+    const activeTheme = (window.GP?.Theme?.getActiveThemeConfig && window.GP.Theme.getActiveThemeConfig())
+      || (window.GP?.Theme?.getStoredCustomTheme && window.GP.Theme.getStoredCustomTheme())
+      || {};
+    const bgVideo = typeof document !== 'undefined' ? document.getElementById('bg-video-element') : null;
+    if (
+      bgVideo &&
+      typeof document !== 'undefined' &&
+      !document.hidden &&
+      !bgVideo.classList.contains('hidden') &&
+      bgVideo.src &&
+      activeTheme.animationsEnabled !== false
+    ) {
+      bgVideo.play().catch(() => {});
+    }
+    const bgEffect = activeTheme.bgEffect || (typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_effect')) || 'none';
+    if (bgEffect === 'particles' && activeTheme.animationsEnabled !== false) {
+      try { window.GP?.Ambient?.startAmbientParticles?.(); } catch (_) {}
+    }
+    if (
+      typeof document !== 'undefined' &&
+      !document.hidden &&
+      audioPlayer &&
+      !audioPlayer.paused &&
+      typeof localStorage !== 'undefined' &&
+      localStorage.getItem('gp_visualizer') === 'true'
+    ) {
+      try { window.GP?.Visualizer?.startVisualizer?.(); } catch (_) {}
+    }
+  }
+
+  window.GP = window.GP || {};
+  window.GP.Eco = {
+    setEcoMode,
+    isEcoActive: () => _ecoActive
+  };
 
   function collectCapsuleThemeTokens() {
     const rootStyle = (typeof document !== 'undefined' && document.documentElement && typeof getComputedStyle === 'function')
       ? getComputedStyle(document.documentElement)
       : null;
+    const active = (window.GP?.Theme?.getActiveThemeConfig && window.GP.Theme.getActiveThemeConfig()) || null;
     const stored = (window.GP?.Theme?.getStoredCustomTheme && window.GP.Theme.getStoredCustomTheme()) || {};
+    const src = active || stored;
     const tone = (document.documentElement?.dataset?.themeTone === 'light') ? 'light' : 'dark';
     const cssVar = (name, fb) => (rootStyle ? rootStyle.getPropertyValue(name).trim() : '') || fb;
 
     return {
-      shape: stored.capsuleShape || 'drop',
-      anchor: stored.capsuleAnchor || 'top-center',
+      shape: src.capsuleShape || stored.capsuleShape || 'drop',
+      anchor: src.capsuleAnchor || stored.capsuleAnchor || 'top-center',
       customX: (typeof stored.capsuleCustomX === 'number' && Number.isFinite(stored.capsuleCustomX)) ? stored.capsuleCustomX : null,
       customY: (typeof stored.capsuleCustomY === 'number' && Number.isFinite(stored.capsuleCustomY)) ? stored.capsuleCustomY : null,
-      surface: stored.capsuleSurface || 'sync',
-      locked: stored.capsuleLocked !== false,
-      peekOnTrack: stored.capsulePeekOnTrack !== false,
-      showLyrics: stored.capsuleShowLyrics !== false,
-      slimIdle: Boolean(stored.capsuleSlimIdle),
-      gamingEco: stored.capsuleGamingEco !== false,
-      idleOpacity: stored.capsuleIdleOpacity ?? 96,
+      surface: src.capsuleSurface || stored.capsuleSurface || 'sync',
+      locked: (src.capsuleLocked ?? stored.capsuleLocked) !== false,
+      peekOnTrack: (src.capsulePeekOnTrack ?? stored.capsulePeekOnTrack) !== false,
+      showLyrics: (src.capsuleShowLyrics ?? stored.capsuleShowLyrics) !== false,
+      slimIdle: Boolean(src.capsuleSlimIdle ?? stored.capsuleSlimIdle),
+      gamingEco: (src.capsuleGamingEco ?? stored.capsuleGamingEco) !== false,
+      idleOpacity: src.capsuleIdleOpacity ?? stored.capsuleIdleOpacity ?? 96,
       tone,
       accent: cssVar('--accent-color', tone === 'light' ? '#2563eb' : '#ffffff'),
       onAccent: cssVar('--on-accent', tone === 'light' ? '#ffffff' : '#0a0a0c'),
-      bg1: stored.playerBg || (tone === 'light' ? '#eef2fa' : '#141520'),
-      bg2: stored.bgColor2 || (tone === 'light' ? '#d7e0f0' : '#090a10'),
+      bg1: src.playerBg || (tone === 'light' ? '#eef2fa' : '#141520'),
+      bg2: src.bgColor2 || (tone === 'light' ? '#d7e0f0' : '#090a10'),
       text: cssVar('--player-text-color', cssVar('--text-color', tone === 'light' ? '#141826' : '#f5f5f7')),
-      blur: stored.blur ?? 24,
+      blur: src.blur ?? 26,
       bgImage: (typeof localStorage !== 'undefined' && localStorage.getItem('gp_capsule_bg_image')) || ''
     };
   }
@@ -2447,29 +2525,13 @@ if (playerBarEl) {
     window.electronAPI.onWindowModeChanged?.((payload) => {
       const mode = payload?.mode || 'normal';
       _isCapsuleMode = (mode === 'capsule');
+      window.__gpIsCapsuleMode = _isCapsuleMode;
       const ecoOn = Boolean(
         (mode === 'capsule' && payload?.gamingEco !== false) ||
-        mode === 'mini'
+        mode === 'mini' ||
+        mode === 'minimized'
       );
-      document.body.classList.toggle('gp-gaming-eco', ecoOn);
-      const bgVideo = document.getElementById('bg-video-element');
-      if (ecoOn) {
-        if (bgVideo) { try { bgVideo.pause(); } catch (_) {} }
-        try { window.GP?.Ambient?.stopAmbientParticles?.(); } catch (_) {}
-        try { window.GP?.Visualizer?.stopVisualizer?.(); } catch (_) {}
-        try { window.GP?.ExpandedPlayer?.stopWaveCanvas?.(); } catch (_) {}
-        try { window.GP?.Views?.Home?.stopCarouselTimer?.(); } catch (_) {}
-      } else {
-        if (bgVideo && !bgVideo.classList.contains('hidden') && bgVideo.src) {
-          bgVideo.play().catch(() => {});
-        }
-        if (typeof localStorage !== 'undefined' && localStorage.getItem('gp_bg_effect') === 'particles') {
-          try { window.GP?.Ambient?.startAmbientParticles?.(); } catch (_) {}
-        }
-        if (!document.hidden && audioPlayer && !audioPlayer.paused && localStorage.getItem('gp_visualizer') === 'true') {
-          try { window.GP?.Visualizer?.startVisualizer?.(); } catch (_) {}
-        }
-      }
+      setEcoMode(ecoOn, mode);
       if (_isCapsuleMode) syncCapsulePlaybackState(true);
     });
 

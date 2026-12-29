@@ -32,7 +32,7 @@
   }
 
   function getAppVersion() {
-    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.25.4';
+    return (typeof window !== 'undefined' && window.APP_VERSION) || '1.26.0';
   }
 
   function getApiUrl() {
@@ -388,9 +388,13 @@
       .sort((a, b) => b.count - a.count)
       .slice(0, 3);
 
-    const customTheme = (window.GP && window.GP.Theme && typeof window.GP.Theme.getStoredCustomTheme === 'function')
+    const currentTheme = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_theme')) || 'theme-dark-glass';
+    const storedCustomTheme = (window.GP && window.GP.Theme && typeof window.GP.Theme.getStoredCustomTheme === 'function')
       ? window.GP.Theme.getStoredCustomTheme()
       : ((typeof window.getStoredCustomTheme === 'function') ? window.getStoredCustomTheme() : (window.DEFAULT_CUSTOM_THEME || {}));
+    const customTheme = (currentTheme !== 'custom' && window.GP?.Theme?.getPresetTheme)
+      ? window.GP.Theme.getPresetTheme(currentTheme)
+      : storedCustomTheme;
 
     if (scope === 'stats' && (window.GP?.Views?.Stats?.renderStatsView || typeof window.renderStatsView === 'function')) {
       if (window.GP?.Views?.Stats?.renderStatsView) {
@@ -438,7 +442,6 @@
       ? 'settings-panel studio-workspace studio-visual-workspace'
       : (scope === 'studio' ? 'settings-panel studio-workspace' : 'settings-panel');
 
-    const currentTheme = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_theme')) || 'theme-dark-glass';
     const currentProfile = (typeof window !== 'undefined' && window.currentProfile) || (typeof localStorage !== 'undefined' && localStorage.getItem('gp_active_profile')) || 'Default';
     const currentMobileStyle = (typeof localStorage !== 'undefined' && localStorage.getItem('gp_mobile_player_style')) || 'minimal';
     const APP_VERSION = getAppVersion();
@@ -470,9 +473,31 @@
       : { grade: 'AAA', minRatio: 12.0 };
     const fontChoices = ['Inter', 'Plus Jakarta Sans', 'Space Grotesk', 'Outfit', 'Montserrat', 'Fira Code', 'Playfair Display'];
     const cardRadiusVal = customTheme.cardRadius !== undefined ? customTheme.cardRadius : 16;
+    const controlRadiusAuto = customTheme.controlRadius === null || customTheme.controlRadius === undefined;
+    const controlRadiusVal = controlRadiusAuto ? Math.max(4, Math.min(20, Math.round(cardRadiusVal * 0.65))) : customTheme.controlRadius;
     const headerStyleVal = customTheme.headerStyle || 'glass';
     const autoContrastVal = customTheme.autoContrast !== false;
     const wallpaperBlurVal = customTheme.wallpaperBlur !== undefined ? customTheme.wallpaperBlur : 0;
+    const sidebarTransSync = customTheme.sidebarTransparency === null || customTheme.sidebarTransparency === undefined;
+    const sidebarTransVal = sidebarTransSync ? Math.round((customTheme.panelTransparency ?? 0.56) * 100) : Math.round(customTheme.sidebarTransparency * 100);
+    const sidebarLiquidVal = customTheme.sidebarLiquidMode || 'organic';
+    const playerBarStyleVal = customTheme.playerBarStyle || 'floating';
+    const playerTransSync = customTheme.playerBarTransparency === null || customTheme.playerBarTransparency === undefined;
+    const playerTransVal = playerTransSync ? Math.round((customTheme.panelTransparency ?? 0.56) * 100) : Math.round(customTheme.playerBarTransparency * 100);
+    const playerBlurSync = customTheme.playerBarBlur === null || customTheme.playerBarBlur === undefined;
+    const playerBlurVal = playerBlurSync ? (customTheme.blur ?? 26) : customTheme.playerBarBlur;
+    const playerBassGlowVal = customTheme.playerBassGlow !== false;
+    const miniBlurSyncVal = customTheme.miniBlurSync !== undefined ? Boolean(customTheme.miniBlurSync) : (customTheme.miniBlur === null || customTheme.miniBlur === undefined);
+    const ambientMeshVal = customTheme.ambientMeshEnabled !== false;
+    const isMaterialGlassActive = Boolean(customTheme.glassEnabled !== false && customTheme.cardStyle !== 'solid' && customTheme.cardStyle !== 'material' && customTheme.cardStyle !== 'flat');
+    const PRESET_LABELS = {
+      'theme-dark-glass': 'Apple Dark Glass',
+      'theme-frosted-midnight': 'Frosted Midnight',
+      'theme-silver-matrix': 'Crystal Light',
+      'theme-pink-white': 'Rose Quartz',
+      'theme-oled-minimal': 'OLED Minimal',
+      'custom': 'Custom Studio'
+    };
 
     const renderSwatchField = (id, label, value) => {
       const hex = String(value || '#1e1e24').toUpperCase();
@@ -489,8 +514,8 @@
       `;
     };
 
-    const renderSliderRow = ({ id, valId, label, hint = '', valueText, min, max, step = 1, value, disabled = false }) => `
-      <div class="studio-slider-row ${disabled ? 'is-disabled' : ''}">
+    const renderSliderRow = ({ id, valId, label, hint = '', valueText, min, max, step = 1, value, disabled = false, extraClass = '', dataAttr = '' }) => `
+      <div class="studio-slider-row ${disabled ? 'is-disabled' : ''} ${extraClass}" ${dataAttr}>
         <div class="studio-slider-head">
           <div class="studio-slider-label-wrap">
             <span class="studio-control-label">${label}</span>
@@ -519,9 +544,9 @@
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
                 <span>Экспорт</span>
               </button>
-              <button type="button" id="theme-reset-btn" class="studio-pill-btn subtle" title="Сбросить кастомную тему">
+              <button type="button" id="theme-reset-btn" class="studio-pill-btn subtle" title="Сбросить настройки к выбранному пресету">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
-                <span>Сброс</span>
+                <span>Сбросить к пресету</span>
               </button>
             </div>
           ` : ''}
@@ -533,10 +558,10 @@
           <div class="settings-section studio-card" data-section="theme-presets">
             <div class="studio-section-head">
               <div>
-                <h3>Тема оформления</h3>
-                <p class="studio-section-desc">Базовые пресеты или полный контроль над каждой поверхностью в режиме Custom</p>
+                <h3>Тема оформления и пресеты Liquid Glass</h3>
+                <p class="studio-section-desc">Выберите готовую тему или сразу докрутите любой параметр ниже без блокировки конструктора</p>
               </div>
-              <span class="studio-mode-chip ${currentTheme === 'custom' ? 'is-custom' : ''}" id="studio-active-theme-chip">${currentTheme === 'custom' ? 'Custom активен' : 'Пресет'}</span>
+              <span class="studio-mode-chip ${currentTheme === 'custom' ? 'is-custom' : ''}" id="studio-active-theme-chip">${escapeHTML(PRESET_LABELS[currentTheme] || 'Custom активен')}</span>
             </div>
             <div class="theme-options studio-theme-cards" role="group" aria-label="Предустановки темы">
               <button type="button" class="theme-option-btn ${currentTheme === 'theme-dark-glass' ? 'active' : ''}" data-theme="theme-dark-glass" aria-pressed="${currentTheme === 'theme-dark-glass'}">
@@ -546,19 +571,19 @@
                   <span class="tmf-dock"></span>
                 </div>
                 <div class="theme-option-meta">
-                  <span class="theme-option-name">Dark Glass</span>
-                  <span class="theme-option-sub">Глубокий тёмный</span>
+                  <span class="theme-option-name">Apple Dark Glass</span>
+                  <span class="theme-option-sub">Живое тёмное стекло</span>
                 </div>
               </button>
-              <button type="button" class="theme-option-btn ${currentTheme === 'theme-pink-white' ? 'active' : ''}" data-theme="theme-pink-white" aria-pressed="${currentTheme === 'theme-pink-white'}">
-                <div class="theme-mini-frame pink">
+              <button type="button" class="theme-option-btn ${currentTheme === 'theme-frosted-midnight' ? 'active' : ''}" data-theme="theme-frosted-midnight" aria-pressed="${currentTheme === 'theme-frosted-midnight'}">
+                <div class="theme-mini-frame midnight">
                   <span class="tmf-bar"></span>
                   <span class="tmf-cards"><i></i><i></i></span>
                   <span class="tmf-dock"></span>
                 </div>
                 <div class="theme-option-meta">
-                  <span class="theme-option-name">Pink-White</span>
-                  <span class="theme-option-sub">Светлый пастельный</span>
+                  <span class="theme-option-name">Frosted Midnight</span>
+                  <span class="theme-option-sub">Глубокий синий мат</span>
                 </div>
               </button>
               <button type="button" class="theme-option-btn ${currentTheme === 'theme-silver-matrix' ? 'active' : ''}" data-theme="theme-silver-matrix" aria-pressed="${currentTheme === 'theme-silver-matrix'}">
@@ -568,15 +593,37 @@
                   <span class="tmf-dock"></span>
                 </div>
                 <div class="theme-option-meta">
-                  <span class="theme-option-name">Silver Matrix</span>
-                  <span class="theme-option-sub">Серебристый лёд</span>
+                  <span class="theme-option-name">Crystal Light</span>
+                  <span class="theme-option-sub">Светлое стекло macOS</span>
+                </div>
+              </button>
+              <button type="button" class="theme-option-btn ${currentTheme === 'theme-pink-white' ? 'active' : ''}" data-theme="theme-pink-white" aria-pressed="${currentTheme === 'theme-pink-white'}">
+                <div class="theme-mini-frame pink">
+                  <span class="tmf-bar"></span>
+                  <span class="tmf-cards"><i></i><i></i></span>
+                  <span class="tmf-dock"></span>
+                </div>
+                <div class="theme-option-meta">
+                  <span class="theme-option-name">Rose Quartz</span>
+                  <span class="theme-option-sub">Пастельный фрост</span>
+                </div>
+              </button>
+              <button type="button" class="theme-option-btn ${currentTheme === 'theme-oled-minimal' ? 'active' : ''}" data-theme="theme-oled-minimal" aria-pressed="${currentTheme === 'theme-oled-minimal'}">
+                <div class="theme-mini-frame oled">
+                  <span class="tmf-bar"></span>
+                  <span class="tmf-cards"><i></i><i></i></span>
+                  <span class="tmf-dock"></span>
+                </div>
+                <div class="theme-option-meta">
+                  <span class="theme-option-name">OLED Minimal</span>
+                  <span class="theme-option-sub">Строгий без блюра</span>
                 </div>
               </button>
               <button type="button" class="theme-option-btn ${currentTheme === 'custom' ? 'active' : ''}" data-theme="custom" aria-pressed="${currentTheme === 'custom'}">
-                <div class="theme-mini-frame custom" id="studio-custom-mini-frame" style="background: linear-gradient(${customTheme.bgAngle ?? 135}deg, ${customTheme.bgColor1 || '#1e1e24'}, ${customTheme.bgColor2 || '#0a0a0c'});">
-                  <span class="tmf-bar" style="background: ${customTheme.cardBg || '#1a1b26'};"></span>
-                  <span class="tmf-cards"><i style="background: ${customTheme.cardBg || '#1a1b26'};"></i><i style="background: ${customTheme.accentColor || '#ffffff'};"></i></span>
-                  <span class="tmf-dock" style="background: ${customTheme.playerBg || '#0c0c12'};"></span>
+                <div class="theme-mini-frame custom" id="studio-custom-mini-frame" style="background: linear-gradient(${customTheme.bgAngle ?? 135}deg, ${customTheme.bgColor1 || '#1a1d2b'}, ${customTheme.bgColor2 || '#090a10'});">
+                  <span class="tmf-bar" style="background: ${customTheme.cardBg || '#1c2030'};"></span>
+                  <span class="tmf-cards"><i style="background: ${customTheme.cardBg || '#1c2030'};"></i><i style="background: ${customTheme.accentColor || '#ffffff'};"></i></span>
+                  <span class="tmf-dock" style="background: ${customTheme.playerBg || '#11131d'};"></span>
                 </div>
                 <div class="theme-option-meta">
                   <span class="theme-option-name">Custom Studio</span>
@@ -607,13 +654,13 @@
             ` : ''}
           </div>
 
-          <div class="settings-section studio-card ${currentTheme !== 'custom' ? 'disabled-customizer' : ''}" data-section="theme-constructor" id="theme-constructor-section">
+          <div class="settings-section studio-card" data-section="theme-constructor" id="theme-constructor-section">
             <div class="studio-section-head">
               <div>
                 <h3>Конструктор темы</h3>
-                <p class="studio-section-desc">Точные настройки палитры, материалов стекла, геометрии и анимаций</p>
+                <p class="studio-section-desc">Точные настройки палитры, материалов стекла, Sidebar, нижнего плеера и скруглений</p>
               </div>
-              ${currentTheme !== 'custom' ? '<span class="studio-lock-badge">Включите Custom выше</span>' : '<span class="studio-live-badge">Live Sync</span>'}
+              <span class="studio-live-badge" id="studio-constructor-status-badge">Live Sync</span>
             </div>
 
             <!-- Группа 1: Палитра и типографика -->
@@ -725,6 +772,10 @@
                   </select>
                 </div>
 
+                <div id="studio-material-inactive-notice" class="studio-material-notice ${isMaterialGlassActive ? 'hidden' : ''}">
+                  Для выбранного материала (${customTheme.glassEnabled === false ? 'стекло выключено' : escapeHTML(customTheme.cardStyle)}) размытие, насыщенность и прозрачность стекла не применяются.
+                </div>
+
                 ${renderSliderRow({
                   id: 'theme-blur-slider',
                   valId: 'blur-val-text',
@@ -732,29 +783,158 @@
                   valueText: `${customTheme.blur}px`,
                   min: 0,
                   max: 60,
-                  value: customTheme.blur
+                  value: customTheme.blur,
+                  extraClass: isMaterialGlassActive ? '' : 'is-material-inactive',
+                  dataAttr: 'data-glass-dependent="1"'
                 })}
 
                 ${renderSliderRow({
                   id: 'theme-saturation-slider',
                   valId: 'sat-val-text',
-                  label: 'Насыщенность под стеклом',
-                  valueText: `${customTheme.saturation || 145}%`,
+                  label: 'Насыщенность под стеклом (Vibrancy)',
+                  hint: 'Оптическая компенсация цвета iOS/macOS (рекомендуется 160–185%)',
+                  valueText: `${customTheme.saturation || 175}%`,
                   min: 100,
                   max: 200,
-                  value: customTheme.saturation || 145
+                  value: customTheme.saturation || 175,
+                  extraClass: isMaterialGlassActive ? '' : 'is-material-inactive',
+                  dataAttr: 'data-glass-dependent="1"'
                 })}
 
                 ${renderSliderRow({
                   id: 'theme-transparency-slider',
                   valId: 'transparency-val-text',
-                  label: 'Прозрачность панелей',
-                  hint: '0% плотные — 100% воздушное стекло',
-                  valueText: `${Math.round((customTheme.panelTransparency ?? 0.52) * 100)}%`,
+                  label: 'Прозрачность панелей и карточек',
+                  hint: '0% плотные — 100% воздушное хрустальное стекло',
+                  valueText: `${Math.round((customTheme.panelTransparency ?? 0.56) * 100)}%`,
                   min: 0,
                   max: 100,
-                  value: Math.round((customTheme.panelTransparency ?? 0.52) * 100)
+                  value: Math.round((customTheme.panelTransparency ?? 0.56) * 100),
+                  extraClass: isMaterialGlassActive ? '' : 'is-material-inactive',
+                  dataAttr: 'data-glass-dependent="1"'
                 })}
+
+                <div class="studio-subdivider"></div>
+
+                <!-- Sidebar Transparency & Organic Orb -->
+                <div class="studio-subsection-box">
+                  <div class="studio-control-label" style="margin-bottom: 6px;">Боковая панель (Sidebar)</div>
+                  <div class="studio-switch-row compact">
+                    <div>
+                      <div class="studio-control-label">Синхронизировать Sidebar с панелями</div>
+                      <div class="studio-control-hint">Отключите для отдельной настройки прозрачности левого меню</div>
+                    </div>
+                    <label class="switch">
+                      <input type="checkbox" id="theme-sidebar-trans-sync" ${sidebarTransSync ? 'checked' : ''}>
+                      <span class="slider round"></span>
+                    </label>
+                  </div>
+
+                  ${renderSliderRow({
+                    id: 'theme-sidebar-transparency-slider',
+                    valId: 'sidebar-transparency-val-text',
+                    label: 'Прозрачность Sidebar',
+                    valueText: sidebarTransSync ? 'Как у панелей' : `${sidebarTransVal}%`,
+                    min: 0,
+                    max: 100,
+                    value: sidebarTransVal,
+                    disabled: sidebarTransSync,
+                    extraClass: isMaterialGlassActive ? '' : 'is-material-inactive',
+                    dataAttr: 'data-glass-dependent="1"'
+                  })}
+
+                  <div>
+                    <div class="studio-control-label" style="margin-bottom: 6px;">Нижняя анимация (пятно) в Sidebar</div>
+                    <div class="studio-segmented-row" role="group" aria-label="Анимация пятна в Sidebar">
+                      ${[
+                        { val: 'organic', label: 'Органика' },
+                        { val: 'aura', label: 'Аура' },
+                        { val: 'off', label: 'Выкл' }
+                      ].map(opt => `
+                        <button type="button" class="studio-seg-btn ${sidebarLiquidVal === opt.val ? 'active' : ''}" data-sidebar-liquid="${opt.val}">${opt.label}</button>
+                      `).join('')}
+                    </div>
+                    <select id="theme-sidebar-liquid-mode" class="sr-only" aria-label="Анимация пятна в Sidebar">
+                      <option value="organic" ${sidebarLiquidVal === 'organic' ? 'selected' : ''}>Органика</option>
+                      <option value="aura" ${sidebarLiquidVal === 'aura' ? 'selected' : ''}>Аура</option>
+                      <option value="off" ${sidebarLiquidVal === 'off' ? 'selected' : ''}>Выкл</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="studio-subdivider"></div>
+
+                <!-- Bottom Player Bar Customization -->
+                <div class="studio-subsection-box">
+                  <div class="studio-control-label" style="margin-bottom: 6px;">Нижняя панель плеера</div>
+                  <div class="studio-segmented-row" style="grid-template-columns: repeat(2, minmax(0, 1fr));" role="group" aria-label="Макет нижнего плеера">
+                    <button type="button" class="studio-seg-btn ${playerBarStyleVal === 'floating' ? 'active' : ''}" data-player-bar-style="floating">Плавающая пилюля</button>
+                    <button type="button" class="studio-seg-btn ${playerBarStyleVal === 'docked' ? 'active' : ''}" data-player-bar-style="docked">Пристыкованная</button>
+                  </div>
+                  <select id="theme-player-bar-style" class="sr-only" aria-label="Макет нижнего плеера">
+                    <option value="floating" ${playerBarStyleVal === 'floating' ? 'selected' : ''}>Плавающая</option>
+                    <option value="docked" ${playerBarStyleVal === 'docked' ? 'selected' : ''}>Пристыкованная</option>
+                  </select>
+
+                  <div class="studio-switch-row compact">
+                    <div>
+                      <div class="studio-control-label">Синхронизировать прозрачность плеера</div>
+                      <div class="studio-control-hint">Отключите, чтобы сделать нижний плеер плотнее или прозрачнее</div>
+                    </div>
+                    <label class="switch">
+                      <input type="checkbox" id="theme-player-trans-sync" ${playerTransSync ? 'checked' : ''}>
+                      <span class="slider round"></span>
+                    </label>
+                  </div>
+
+                  ${renderSliderRow({
+                    id: 'theme-player-transparency-slider',
+                    valId: 'player-transparency-val-text',
+                    label: 'Прозрачность нижнего плеера',
+                    valueText: playerTransSync ? 'Как у панелей' : `${playerTransVal}%`,
+                    min: 0,
+                    max: 100,
+                    value: playerTransVal,
+                    disabled: playerTransSync,
+                    extraClass: isMaterialGlassActive ? '' : 'is-material-inactive',
+                    dataAttr: 'data-glass-dependent="1"'
+                  })}
+
+                  <div class="studio-switch-row compact">
+                    <div>
+                      <div class="studio-control-label">Синхронизировать размытие плеера</div>
+                      <div class="studio-control-hint">Отключите для отдельной резкости стекла нижней панели</div>
+                    </div>
+                    <label class="switch">
+                      <input type="checkbox" id="theme-player-blur-sync" ${playerBlurSync ? 'checked' : ''}>
+                      <span class="slider round"></span>
+                    </label>
+                  </div>
+
+                  ${renderSliderRow({
+                    id: 'theme-player-blur-slider',
+                    valId: 'player-blur-val-text',
+                    label: 'Размытие нижнего плеера',
+                    valueText: playerBlurSync ? 'Как у панелей' : `${playerBlurVal}px`,
+                    min: 0,
+                    max: 60,
+                    value: playerBlurVal,
+                    disabled: playerBlurSync,
+                    extraClass: isMaterialGlassActive ? '' : 'is-material-inactive',
+                    dataAttr: 'data-glass-dependent="1"'
+                  })}
+
+                  <div class="studio-switch-row compact">
+                    <div>
+                      <div class="studio-control-label">Мягкое свечение на бас</div>
+                      <div class="studio-control-hint">Периферийный световой отклик кромки при визуализаторе без дёргания текста</div>
+                    </div>
+                    <label class="switch">
+                      <input type="checkbox" id="theme-player-bass-glow" ${playerBassGlowVal ? 'checked' : ''}>
+                      <span class="slider round"></span>
+                    </label>
+                  </div>
+                </div>
 
                 <div class="studio-subdivider"></div>
 
@@ -776,7 +956,7 @@
                   valueText: customTheme.miniTransparency !== null && customTheme.miniTransparency !== undefined ? `${Math.round(customTheme.miniTransparency * 100)}%` : 'Как у панелей',
                   min: 0,
                   max: 100,
-                  value: customTheme.miniTransparency !== null && customTheme.miniTransparency !== undefined ? Math.round(customTheme.miniTransparency * 100) : Math.round((customTheme.panelTransparency ?? 0.52) * 100),
+                  value: customTheme.miniTransparency !== null && customTheme.miniTransparency !== undefined ? Math.round(customTheme.miniTransparency * 100) : Math.round((customTheme.panelTransparency ?? 0.56) * 100),
                   disabled: customTheme.miniTransparency === null || customTheme.miniTransparency === undefined
                 })}
               </div>
@@ -811,24 +991,63 @@
                   ${renderSwatchField('theme-glow-color', 'Цвет свечения', customTheme.glowColor || '#ffffff')}
                 </div>
 
+                <div>
+                  <div class="studio-control-label" style="margin-bottom: 6px;">Пресеты скругления углов</div>
+                  <div class="studio-radius-presets" role="group" aria-label="Пресеты скругления углов">
+                    ${[
+                      { id: 'sharp', label: 'Острые', card: 6, win: 8, ctrl: 5 },
+                      { id: 'standard', label: 'Стандарт', card: 14, win: 14, ctrl: 10 },
+                      { id: 'apple', label: 'Apple Soft', card: 20, win: 18, ctrl: 13 },
+                      { id: 'pillow', label: 'Pillow', card: 26, win: 24, ctrl: 16 }
+                    ].map(rp => `
+                      <button type="button" class="studio-radius-preset-btn ${cardRadiusVal === rp.card ? 'active' : ''}" data-radius-card="${rp.card}" data-radius-win="${rp.win}" data-radius-ctrl="${rp.ctrl}">
+                        <span>${rp.label}</span>
+                        <small>${rp.card}px</small>
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+
                 ${renderSliderRow({
                   id: 'theme-card-radius-slider',
                   valId: 'card-radius-val-text',
-                  label: 'Скругление карточек и элементов',
+                  label: 'Скругление карточек, модалок и плашек',
                   valueText: `${cardRadiusVal}px`,
                   min: 0,
                   max: 28,
                   value: cardRadiusVal
                 })}
 
+                <div class="studio-switch-row compact">
+                  <div>
+                    <div class="studio-control-label">Авто-скругление кнопок, поиска и чипов</div>
+                    <div class="studio-control-hint">Концентрический расчёт от радиуса карточек</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="theme-control-radius-auto" ${controlRadiusAuto ? 'checked' : ''}>
+                    <span class="slider round"></span>
+                  </label>
+                </div>
+
+                ${renderSliderRow({
+                  id: 'theme-control-radius-slider',
+                  valId: 'control-radius-val-text',
+                  label: 'Скругление контролов и чипов',
+                  valueText: controlRadiusAuto ? `Авто (${controlRadiusVal}px)` : `${controlRadiusVal}px`,
+                  min: 0,
+                  max: 22,
+                  value: controlRadiusVal,
+                  disabled: controlRadiusAuto
+                })}
+
                 ${renderSliderRow({
                   id: 'theme-radius-slider',
                   valId: 'radius-val-text',
                   label: 'Скругление окна приложения',
-                  valueText: `${customTheme.windowRadius !== undefined ? customTheme.windowRadius : 14}px`,
+                  valueText: `${customTheme.windowRadius !== undefined ? customTheme.windowRadius : 16}px`,
                   min: 0,
                   max: 32,
-                  value: customTheme.windowRadius !== undefined ? customTheme.windowRadius : 14
+                  value: customTheme.windowRadius !== undefined ? customTheme.windowRadius : 16
                 })}
 
                 ${renderSliderRow({
@@ -884,6 +1103,17 @@
 
                 <div class="studio-switch-row compact">
                   <div>
+                    <div class="studio-control-label">Атмосферная глубина фона (Mesh)</div>
+                    <div class="studio-control-hint">Мягкая подсветка под стеклом, чтобы панели выглядели объёмно даже без обоев</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="theme-ambient-mesh-enabled" ${ambientMeshVal ? 'checked' : ''}>
+                    <span class="slider round"></span>
+                  </label>
+                </div>
+
+                <div class="studio-switch-row compact">
+                  <div>
                     <div class="studio-control-label">Плавные анимации интерфейса и фона</div>
                     <div class="studio-control-hint">Отключите для режима максимальной экономии энергии</div>
                   </div>
@@ -922,7 +1152,7 @@
             </div>
           </div>
 
-          <div class="settings-section studio-card ${currentTheme !== 'custom' ? 'disabled-customizer' : ''}" data-section="background-image" id="background-image-section">
+          <div class="settings-section studio-card" data-section="background-image" id="background-image-section">
             <div class="studio-section-head">
               <div>
                 <h3>Обои и живой фон</h3>
@@ -1001,7 +1231,7 @@
             </div>
           </div>
 
-          <div class="settings-section studio-card ${currentTheme !== 'custom' ? 'disabled-customizer' : ''}" data-section="mini-player-studio" id="mini-player-studio-section">
+          <div class="settings-section studio-card" data-section="mini-player-studio" id="mini-player-studio-section">
             <div class="studio-section-head">
               <div>
                 <h3>Дизайн мини-плеера</h3>
@@ -1109,15 +1339,27 @@
                 value: customTheme.miniWallpaperBlur ?? 0
               })}
 
+              <div class="studio-switch-row compact">
+                <div>
+                  <div class="studio-control-label">Синхронизировать размытие мини-плеера</div>
+                  <div class="studio-control-hint">Отключите, чтобы задать мини-плееру отдельный Backdrop Blur</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="theme-mini-blur-sync" ${miniBlurSyncVal ? 'checked' : ''}>
+                  <span class="slider round"></span>
+                </label>
+              </div>
+
               ${renderSliderRow({
                 id: 'theme-mini-blur-slider',
                 valId: 'mini-glass-blur-val-text',
                 label: 'Стеклянное размытие (Backdrop Blur)',
                 hint: 'Управляет резкостью подложки мини-плеера отдельно от окна',
-                valueText: customTheme.miniBlur !== null && customTheme.miniBlur !== undefined ? `${customTheme.miniBlur}px` : 'Как в плеере',
+                valueText: !miniBlurSyncVal && customTheme.miniBlur !== null && customTheme.miniBlur !== undefined ? `${customTheme.miniBlur}px` : 'Как в плеере',
                 min: 0,
                 max: 48,
-                value: customTheme.miniBlur !== null && customTheme.miniBlur !== undefined ? customTheme.miniBlur : (customTheme.blur ?? 24)
+                value: !miniBlurSyncVal && customTheme.miniBlur !== null && customTheme.miniBlur !== undefined ? customTheme.miniBlur : (customTheme.blur ?? 26),
+                disabled: miniBlurSyncVal
               })}
             </div>
           </div>
@@ -1246,7 +1488,7 @@
               <div class="studio-switch-row">
                 <div>
                   <div class="studio-control-label">Игровой Эко-режим (0% FPS Drop)</div>
-                  <div class="studio-control-hint">При сворачивании в капсулу останавливает видеофоны, визуализатор и ограничивает FPS главного окна до 1</div>
+                  <div class="studio-control-hint">При сворачивании в капсулу, мини-плеер или трей плавно останавливает видеофоны, визуализатор, CSS-анимации и размытие главного окна</div>
                 </div>
                 <label class="switch">
                   <input type="checkbox" id="cap-eco-checkbox" ${capEcoVal ? 'checked' : ''}>
@@ -1750,47 +1992,61 @@
                 <div class="stage-avatar-dot"></div>
               </div>
 
-              <div class="stage-body">
-                <div class="stage-hero-row">
-                  <div class="stage-greeting-group">
-                    <div class="stage-greeting">Добрый вечер</div>
-                    <div class="stage-subgreeting">Персональная подборка GlassPlayer</div>
+              <div class="stage-workspace-body">
+                <div class="stage-mini-sidebar" id="stage-mini-sidebar">
+                  <span class="stage-sb-logo">GP</span>
+                  <div class="stage-sb-nav">
+                    <i class="is-active"></i>
+                    <i></i>
+                    <i></i>
+                    <i></i>
                   </div>
-                  <button type="button" class="stage-cta-btn" tabindex="-1">Слушать</button>
-                </div>
-
-                <div class="stage-cards-list">
-                  <div class="stage-track-card is-active">
-                    <div class="stage-cover cover-a"></div>
-                    <div class="stage-track-meta">
-                      <div class="stage-track-title">Midnight Reflections</div>
-                      <div class="stage-track-artist">Glass Collective · 3:24</div>
-                    </div>
-                    <span class="stage-play-circle">
-                      <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-                    </span>
-                  </div>
-                  <div class="stage-track-card">
-                    <div class="stage-cover cover-b"></div>
-                    <div class="stage-track-meta">
-                      <div class="stage-track-title">Velvet Horizon</div>
-                      <div class="stage-track-artist">Nocturne Audio · 2:51</div>
-                    </div>
-                    <span class="stage-like-dot">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                    </span>
+                  <div class="stage-sb-orb-wrap ${sidebarLiquidVal === 'off' ? 'hidden' : ''}" id="stage-sb-orb-wrap">
+                    <span class="stage-liquid-sphere mode-${escapeHTML(sidebarLiquidVal)}" id="stage-liquid-sphere"></span>
                   </div>
                 </div>
-
-                <div class="stage-player-dock">
-                  <div class="stage-dock-cover"></div>
-                  <div class="stage-dock-info">
-                    <div class="stage-dock-title">Midnight Reflections</div>
-                    <div class="stage-dock-bar"><span style="width: 62%;"></span></div>
+                <div class="stage-body">
+                  <div class="stage-hero-row">
+                    <div class="stage-greeting-group">
+                      <div class="stage-greeting">Добрый вечер</div>
+                      <div class="stage-subgreeting">Персональная подборка GlassPlayer</div>
+                    </div>
+                    <button type="button" class="stage-cta-btn" tabindex="-1">Слушать</button>
                   </div>
-                  <span class="stage-dock-play">
-                    <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
-                  </span>
+
+                  <div class="stage-cards-list">
+                    <div class="stage-track-card is-active">
+                      <div class="stage-cover cover-a"></div>
+                      <div class="stage-track-meta">
+                        <div class="stage-track-title">Midnight Reflections</div>
+                        <div class="stage-track-artist">Glass Collective · 3:24</div>
+                      </div>
+                      <span class="stage-play-circle">
+                        <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                      </span>
+                    </div>
+                    <div class="stage-track-card">
+                      <div class="stage-cover cover-b"></div>
+                      <div class="stage-track-meta">
+                        <div class="stage-track-title">Velvet Horizon</div>
+                        <div class="stage-track-artist">Nocturne Audio · 2:51</div>
+                      </div>
+                      <span class="stage-like-dot">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="stage-player-dock ${playerBarStyleVal === 'docked' ? 'is-docked' : ''}" id="stage-player-dock">
+                    <div class="stage-dock-cover"></div>
+                    <div class="stage-dock-info">
+                      <div class="stage-dock-title">Midnight Reflections</div>
+                      <div class="stage-dock-bar"><span style="width: 62%;"></span></div>
+                    </div>
+                    <span class="stage-dock-play">
+                      <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1858,35 +2114,33 @@
     }
 
     const btns = panel.querySelectorAll('.theme-option-btn');
+    let activeBasePreset = (currentTheme !== 'custom' && PRESET_LABELS[currentTheme])
+      ? currentTheme
+      : (customTheme.basePreset || 'theme-dark-glass');
 
-    function setCustomControlsState(enabled) {
+    function setCustomControlsState(enabled, presetKey) {
+      // Never lock or inert controls on presets — users can customize immediately!
       ['#theme-constructor-section', '#background-image-section', '#mini-player-studio-section'].forEach((selector) => {
         const section = panel.querySelector(selector);
         if (!section) return;
-        section.classList.toggle('disabled-customizer', !enabled);
-        if (typeof section.toggleAttribute === 'function') {
-          section.toggleAttribute('inert', !enabled);
+        section.classList.remove('disabled-customizer');
+        if (typeof section.removeAttribute === 'function') {
+          section.removeAttribute('inert');
         }
-        section.setAttribute('aria-disabled', String(!enabled));
-        section.querySelectorAll('input').forEach((control) => { control.disabled = !enabled; });
-        section.querySelectorAll('select').forEach((control) => { control.disabled = !enabled; });
-        section.querySelectorAll('button').forEach((control) => { control.disabled = !enabled; });
+        section.setAttribute('aria-disabled', 'false');
       });
 
       const modeChip = panel.querySelector('#studio-active-theme-chip');
       if (modeChip) {
-        modeChip.textContent = enabled ? 'Custom активен' : 'Пресет';
+        const label = enabled ? 'Custom активен' : (PRESET_LABELS[presetKey || activeBasePreset] || 'Пресет');
+        modeChip.textContent = label;
         modeChip.classList.toggle('is-custom', enabled);
       }
 
-      const lockBadge = panel.querySelector('.studio-lock-badge');
-      const liveBadge = panel.querySelector('.studio-live-badge');
-      if (lockBadge) {
-        lockBadge.textContent = enabled ? 'Live Sync' : 'Включите Custom выше';
-        lockBadge.className = enabled ? 'studio-live-badge' : 'studio-lock-badge';
-      } else if (liveBadge && !enabled) {
-        liveBadge.textContent = 'Включите Custom выше';
-        liveBadge.className = 'studio-lock-badge';
+      const statusBadge = panel.querySelector('#studio-constructor-status-badge');
+      if (statusBadge) {
+        statusBadge.textContent = enabled ? 'Live Sync · Custom' : `Live Sync · ${PRESET_LABELS[presetKey || activeBasePreset] || 'Пресет'}`;
+        statusBadge.className = 'studio-live-badge';
       }
     }
 
@@ -1894,8 +2148,10 @@
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem('gp_theme', 'custom');
       }
-      if (typeof document !== 'undefined' && document.body) {
-        document.body.classList.remove('theme-dark-glass', 'theme-pink-white', 'theme-silver-matrix');
+      if (typeof document !== 'undefined' && document.body && document.body.classList) {
+        ['theme-dark-glass', 'theme-pink-white', 'theme-silver-matrix', 'theme-frosted-midnight', 'theme-oled-minimal'].forEach((c) => {
+          document.body.classList.remove(c);
+        });
         document.body.classList.add('theme-custom');
       }
       btns.forEach(b => {
@@ -1906,19 +2162,55 @@
       setCustomControlsState(true);
     }
 
+    function syncMaterialControlStates(theme) {
+      const glassActive = Boolean(
+        theme.glassEnabled !== false &&
+        theme.cardStyle !== 'solid' &&
+        theme.cardStyle !== 'material' &&
+        theme.cardStyle !== 'flat'
+      );
+      panel.querySelectorAll('[data-glass-dependent="1"]').forEach((row) => {
+        row.classList.toggle('is-material-inactive', !glassActive);
+      });
+      const notice = panel.querySelector('#studio-material-inactive-notice');
+      if (notice) {
+        notice.classList.toggle('hidden', glassActive);
+        if (!glassActive) {
+          const reason = theme.glassEnabled === false ? 'стекло выключено' : (theme.cardStyle || 'solid');
+          notice.textContent = `Для выбранного материала (${reason}) размытие, насыщенность и прозрачность стекла не применяются.`;
+        }
+      }
+    }
+
     function updateStudioLiveDisplays(theme) {
       const setText = (id, text) => {
         const el = panel.querySelector(id);
         if (el) el.textContent = text;
       };
 
+      const cardRad = theme.cardRadius !== undefined ? theme.cardRadius : 16;
+      const ctrlRadAuto = theme.controlRadius === null || theme.controlRadius === undefined;
+      const ctrlRadEffective = ctrlRadAuto ? Math.max(4, Math.min(20, Math.round(cardRad * 0.65))) : theme.controlRadius;
+
       setText('#angle-val-text', `${theme.bgAngle}°`);
       setText('#blur-val-text', `${theme.blur}px`);
       setText('#sat-val-text', `${theme.saturation}%`);
       setText('#transparency-val-text', `${Math.round(theme.panelTransparency * 100)}%`);
-      setText('#mini-transparency-val-text', theme.miniTransparency !== null ? `${Math.round(theme.miniTransparency * 100)}%` : 'Как у панелей');
+      setText('#sidebar-transparency-val-text', theme.sidebarTransparency !== null && theme.sidebarTransparency !== undefined
+        ? `${Math.round(theme.sidebarTransparency * 100)}%`
+        : 'Как у панелей');
+      setText('#player-transparency-val-text', theme.playerBarTransparency !== null && theme.playerBarTransparency !== undefined
+        ? `${Math.round(theme.playerBarTransparency * 100)}%`
+        : 'Как у панелей');
+      setText('#player-blur-val-text', theme.playerBarBlur !== null && theme.playerBarBlur !== undefined
+        ? `${theme.playerBarBlur}px`
+        : 'Как у панелей');
+      setText('#mini-transparency-val-text', theme.miniTransparency !== null && theme.miniTransparency !== undefined
+        ? `${Math.round(theme.miniTransparency * 100)}%`
+        : 'Как у панелей');
       setText('#glow-val-text', `${Math.round(theme.glow * 100)}%`);
-      setText('#card-radius-val-text', `${theme.cardRadius !== undefined ? theme.cardRadius : 16}px`);
+      setText('#card-radius-val-text', `${cardRad}px`);
+      setText('#control-radius-val-text', ctrlRadAuto ? `Авто (${ctrlRadEffective}px)` : `${ctrlRadEffective}px`);
       setText('#radius-val-text', `${theme.windowRadius}px`);
       setText('#border-width-val-text', theme.borderWidth);
       setText('#scrim-val-text', `${Math.round(theme.wallpaperDim * 100)}%`);
@@ -1926,7 +2218,25 @@
       setText('#mini-bg-opacity-val-text', `${theme.miniBgOpacity ?? 85}%`);
       setText('#mini-scrim-val-text', `${Math.round((theme.miniWallpaperDim ?? 0.34) * 100)}%`);
       setText('#mini-wp-blur-val-text', `${theme.miniWallpaperBlur ?? 0}px`);
-      setText('#mini-glass-blur-val-text', theme.miniBlur !== null && theme.miniBlur !== undefined ? `${theme.miniBlur}px` : 'Как в плеере');
+      const isMiniBlurSynced = theme.miniBlurSync !== false || theme.miniBlur === null || theme.miniBlur === undefined;
+      setText('#mini-glass-blur-val-text', !isMiniBlurSynced ? `${theme.miniBlur}px` : 'Как в плеере');
+
+      // Update Live Preview Sidebar orb & Docked/Floating player dock
+      const stageOrbWrap = panel.querySelector('#stage-sb-orb-wrap');
+      const stageOrb = panel.querySelector('#stage-liquid-sphere');
+      const liquidMode = theme.sidebarLiquidMode || 'organic';
+      if (stageOrbWrap) stageOrbWrap.classList.toggle('hidden', liquidMode === 'off');
+      if (stageOrb) stageOrb.className = `stage-liquid-sphere mode-${liquidMode}`;
+
+      const stageDock = panel.querySelector('#stage-player-dock');
+      if (stageDock) stageDock.classList.toggle('is-docked', theme.playerBarStyle === 'docked');
+
+      // Update radius preset pill active state
+      panel.querySelectorAll('.studio-radius-preset-btn').forEach((rp) => {
+        rp.classList.toggle('active', Number(rp.dataset.radiusCard) === cardRad);
+      });
+
+      syncMaterialControlStates(theme);
 
       const miniPreviewEl = panel.querySelector('#studio-mini-preview');
       if (miniPreviewEl) {
@@ -2020,6 +2330,19 @@
         const el = panel.querySelector(id);
         if (el) el.checked = Boolean(v);
       };
+      const setRowDisabled = (sliderId, isDis) => {
+        const sl = panel.querySelector(sliderId);
+        const row = sl?.closest?.('.studio-slider-row');
+        if (row) row.classList.toggle('is-disabled', Boolean(isDis));
+      };
+
+      const sbSync = theme.sidebarTransparency === null || theme.sidebarTransparency === undefined;
+      const plTransSync = theme.playerBarTransparency === null || theme.playerBarTransparency === undefined;
+      const plBlurSync = theme.playerBarBlur === null || theme.playerBarBlur === undefined;
+      const miniTransSynced = theme.miniTransparency === null || theme.miniTransparency === undefined;
+      const miniBlurSynced = theme.miniBlurSync !== false || theme.miniBlur === null || theme.miniBlur === undefined;
+      const ctrlRadAuto = theme.controlRadius === null || theme.controlRadius === undefined;
+      const cardRad = theme.cardRadius !== undefined ? theme.cardRadius : 16;
 
       setVal('#theme-bg-color1', theme.bgColor1);
       setVal('#theme-bg-color2', theme.bgColor2);
@@ -2033,18 +2356,47 @@
       setChk('#theme-glass-enabled', theme.glassEnabled !== false);
       setVal('#theme-blur-slider', theme.blur);
       setVal('#theme-saturation-slider', theme.saturation);
-      setVal('#theme-transparency-slider', Math.round((theme.panelTransparency ?? 0.52) * 100));
-      setChk('#theme-mini-trans-sync', theme.miniTransparency === null || theme.miniTransparency === undefined);
-      setVal('#theme-mini-transparency-slider', theme.miniTransparency !== null && theme.miniTransparency !== undefined
-        ? Math.round(theme.miniTransparency * 100)
-        : Math.round((theme.panelTransparency ?? 0.52) * 100));
+      setVal('#theme-transparency-slider', Math.round((theme.panelTransparency ?? 0.56) * 100));
+
+      setChk('#theme-sidebar-trans-sync', sbSync);
+      setVal('#theme-sidebar-transparency-slider', sbSync
+        ? Math.round((theme.panelTransparency ?? 0.56) * 100)
+        : Math.round(theme.sidebarTransparency * 100));
+      setRowDisabled('#theme-sidebar-transparency-slider', sbSync);
+      setVal('#theme-sidebar-liquid-mode', theme.sidebarLiquidMode || 'organic');
+
+      setVal('#theme-player-bar-style', theme.playerBarStyle || 'floating');
+      setChk('#theme-player-trans-sync', plTransSync);
+      setVal('#theme-player-transparency-slider', plTransSync
+        ? Math.round((theme.panelTransparency ?? 0.56) * 100)
+        : Math.round(theme.playerBarTransparency * 100));
+      setRowDisabled('#theme-player-transparency-slider', plTransSync);
+      setChk('#theme-player-blur-sync', plBlurSync);
+      setVal('#theme-player-blur-slider', plBlurSync ? (theme.blur ?? 26) : theme.playerBarBlur);
+      setRowDisabled('#theme-player-blur-slider', plBlurSync);
+      setChk('#theme-player-bass-glow', theme.playerBassGlow !== false);
+
+      setChk('#theme-mini-trans-sync', miniTransSynced);
+      setVal('#theme-mini-transparency-slider', miniTransSynced
+        ? Math.round((theme.panelTransparency ?? 0.56) * 100)
+        : Math.round(theme.miniTransparency * 100));
+      setRowDisabled('#theme-mini-transparency-slider', miniTransSynced);
+
+      setChk('#theme-mini-blur-sync', miniBlurSynced);
+      setVal('#theme-mini-blur-slider', miniBlurSynced ? (theme.blur ?? 26) : theme.miniBlur);
+      setRowDisabled('#theme-mini-blur-slider', miniBlurSynced);
+
       setVal('#theme-card-style', theme.cardStyle);
       setVal('#theme-header-style', theme.headerStyle || 'glass');
       setChk('#theme-glow-enabled', theme.glowEnabled !== false);
-      setVal('#theme-glow-slider', Math.round((theme.glow ?? 0.22) * 100));
+      setVal('#theme-glow-slider', Math.round((theme.glow ?? 0.34) * 100));
       setVal('#theme-glow-color', theme.glowColor);
       setChk('#theme-shadows-enabled', theme.shadowsEnabled !== false);
-      setVal('#theme-card-radius-slider', theme.cardRadius !== undefined ? theme.cardRadius : 16);
+      setChk('#theme-ambient-mesh-enabled', theme.ambientMeshEnabled !== false);
+      setVal('#theme-card-radius-slider', cardRad);
+      setChk('#theme-control-radius-auto', ctrlRadAuto);
+      setVal('#theme-control-radius-slider', ctrlRadAuto ? Math.max(4, Math.min(20, Math.round(cardRad * 0.65))) : theme.controlRadius);
+      setRowDisabled('#theme-control-radius-slider', ctrlRadAuto);
       setVal('#theme-radius-slider', theme.windowRadius);
       setVal('#theme-border-width', parseFloat(theme.borderWidth || '1'));
       setVal('#theme-bg-effect', theme.bgEffect);
@@ -2062,15 +2414,15 @@
       panel.querySelectorAll('.studio-seg-btn[data-header-style]').forEach(seg => {
         seg.classList.toggle('active', seg.dataset.headerStyle === (theme.headerStyle || 'glass'));
       });
+      panel.querySelectorAll('.studio-seg-btn[data-sidebar-liquid]').forEach(seg => {
+        seg.classList.toggle('active', seg.dataset.sidebarLiquid === (theme.sidebarLiquidMode || 'organic'));
+      });
+      panel.querySelectorAll('.studio-seg-btn[data-player-bar-style]').forEach(seg => {
+        seg.classList.toggle('active', seg.dataset.playerBarStyle === (theme.playerBarStyle || 'floating'));
+      });
       panel.querySelectorAll('.studio-effect-pill').forEach(pill => {
         pill.classList.toggle('active', pill.dataset.bgEffect === theme.bgEffect);
       });
-
-      const miniSlider = panel.querySelector('#theme-mini-transparency-slider');
-      const miniRow = miniSlider?.closest?.('.studio-slider-row');
-      if (miniRow) {
-        miniRow.classList.toggle('is-disabled', theme.miniTransparency === null || theme.miniTransparency === undefined);
-      }
 
       updateStudioLiveDisplays(theme);
     }
@@ -2078,6 +2430,9 @@
     btns.forEach(btn => {
       btn.addEventListener('click', (e) => {
         const selectedTheme = e.currentTarget.dataset.theme;
+        if (selectedTheme !== 'custom') {
+          activeBasePreset = selectedTheme;
+        }
         if (window.GP && window.GP.Theme && typeof window.GP.Theme.applyTheme === 'function') {
           window.GP.Theme.applyTheme(selectedTheme);
         } else if (typeof window.applyTheme === 'function') {
@@ -2088,12 +2443,14 @@
           b.classList.toggle('active', isSel);
           b.setAttribute('aria-pressed', String(isSel));
         });
-        setCustomControlsState(selectedTheme === 'custom');
+        setCustomControlsState(selectedTheme === 'custom', selectedTheme);
         if (selectedTheme === 'custom') {
           const stored = (window.GP && window.GP.Theme && typeof window.GP.Theme.getStoredCustomTheme === 'function')
             ? window.GP.Theme.getStoredCustomTheme()
             : customTheme;
           syncControlsFromTheme(stored);
+        } else if (window.GP?.Theme?.getPresetTheme) {
+          syncControlsFromTheme(window.GP.Theme.getPresetTheme(selectedTheme));
         }
       });
     });
@@ -2202,12 +2559,30 @@
       const isGlass = checked('#theme-glass-enabled', stored.glassEnabled);
       const isGlow = checked('#theme-glow-enabled', stored.glowEnabled);
       const isShadows = checked('#theme-shadows-enabled', stored.shadowsEnabled);
+      const isAmbientMesh = checked('#theme-ambient-mesh-enabled', stored.ambientMeshEnabled !== false);
       const isAnimations = checked('#theme-animations-enabled', stored.animationsEnabled);
       const isAutoContrast = checked('#theme-auto-contrast', stored.autoContrast !== false);
 
       const blurVal = panel.querySelector('#theme-blur-slider') ? parseInt(panel.querySelector('#theme-blur-slider').value, 10) : stored.blur;
-      const satVal = panel.querySelector('#theme-saturation-slider') ? parseInt(panel.querySelector('#theme-saturation-slider').value, 10) : (stored.saturation || 145);
+      const satVal = panel.querySelector('#theme-saturation-slider') ? parseInt(panel.querySelector('#theme-saturation-slider').value, 10) : (stored.saturation || 175);
       const transVal = panel.querySelector('#theme-transparency-slider') ? parseFloat(panel.querySelector('#theme-transparency-slider').value) / 100 : stored.panelTransparency;
+
+      const syncSidebar = checked('#theme-sidebar-trans-sync', true);
+      const sidebarTransVal = (!syncSidebar && panel.querySelector('#theme-sidebar-transparency-slider'))
+        ? parseFloat(panel.querySelector('#theme-sidebar-transparency-slider').value) / 100
+        : null;
+      const sidebarLiquidMode = val('#theme-sidebar-liquid-mode', stored.sidebarLiquidMode || 'organic');
+
+      const playerBarStyle = val('#theme-player-bar-style', stored.playerBarStyle || 'floating');
+      const syncPlayerTrans = checked('#theme-player-trans-sync', true);
+      const playerBarTransVal = (!syncPlayerTrans && panel.querySelector('#theme-player-transparency-slider'))
+        ? parseFloat(panel.querySelector('#theme-player-transparency-slider').value) / 100
+        : null;
+      const syncPlayerBlur = checked('#theme-player-blur-sync', true);
+      const playerBarBlurVal = (!syncPlayerBlur && panel.querySelector('#theme-player-blur-slider'))
+        ? parseInt(panel.querySelector('#theme-player-blur-slider').value, 10)
+        : null;
+      const playerBassGlow = checked('#theme-player-bass-glow', stored.playerBassGlow !== false);
 
       const syncMini = checked('#theme-mini-trans-sync', true);
       let miniTransVal = null;
@@ -2215,9 +2590,19 @@
         miniTransVal = parseFloat(panel.querySelector('#theme-mini-transparency-slider').value) / 100;
       }
 
+      const miniBlurSync = checked('#theme-mini-blur-sync', true);
+      const miniGlassBlurSliderEl = panel.querySelector('#theme-mini-blur-slider');
+      const miniGlassBlurVal = (!miniBlurSync && miniGlassBlurSliderEl)
+        ? parseInt(miniGlassBlurSliderEl.value, 10)
+        : null;
+
       const glowVal = panel.querySelector('#theme-glow-slider') ? parseFloat(panel.querySelector('#theme-glow-slider').value) / 100 : stored.glow;
       const angleVal = panel.querySelector('#theme-bg-angle') ? parseInt(panel.querySelector('#theme-bg-angle').value, 10) : stored.bgAngle;
       const cardRadius = panel.querySelector('#theme-card-radius-slider') ? parseInt(panel.querySelector('#theme-card-radius-slider').value, 10) : (stored.cardRadius ?? 16);
+      const controlRadiusAuto = checked('#theme-control-radius-auto', true);
+      const controlRadius = (!controlRadiusAuto && panel.querySelector('#theme-control-radius-slider'))
+        ? parseInt(panel.querySelector('#theme-control-radius-slider').value, 10)
+        : null;
       const radiusVal = panel.querySelector('#theme-radius-slider') ? parseInt(panel.querySelector('#theme-radius-slider').value, 10) : stored.windowRadius;
       const borderVal = panel.querySelector('#theme-border-width') ? `${panel.querySelector('#theme-border-width').value}px` : stored.borderWidth;
       const scrimVal = panel.querySelector('#theme-scrim-slider') ? parseFloat(panel.querySelector('#theme-scrim-slider').value) / 100 : stored.wallpaperDim;
@@ -2225,13 +2610,10 @@
       const miniBgOpacityVal = panel.querySelector('#theme-mini-bg-opacity-slider') ? parseInt(panel.querySelector('#theme-mini-bg-opacity-slider').value, 10) : (stored.miniBgOpacity ?? 85);
       const miniScrimVal = panel.querySelector('#theme-mini-scrim-slider') ? parseFloat(panel.querySelector('#theme-mini-scrim-slider').value) / 100 : (stored.miniWallpaperDim ?? 0.34);
       const miniWpBlurVal = panel.querySelector('#theme-mini-wp-blur-slider') ? parseInt(panel.querySelector('#theme-mini-wp-blur-slider').value, 10) : (stored.miniWallpaperBlur ?? 0);
-      const miniGlassBlurSliderEl = panel.querySelector('#theme-mini-blur-slider');
-      const miniGlassBlurVal = miniGlassBlurSliderEl && miniGlassBlurSliderEl.dataset.touched === '1'
-        ? parseInt(miniGlassBlurSliderEl.value, 10)
-        : stored.miniBlur;
 
       const rawTheme = {
-        version: 2,
+        version: 3,
+        basePreset: activeBasePreset || stored.basePreset || 'theme-dark-glass',
         bgColor1: val('#theme-bg-color1', stored.bgColor1),
         bgColor2: val('#theme-bg-color2', stored.bgColor2),
         bgAngle: angleVal,
@@ -2245,14 +2627,23 @@
         blur: blurVal,
         saturation: satVal,
         panelTransparency: transVal,
+        sidebarTransparency: sidebarTransVal,
+        sidebarLiquidMode,
+        playerBarStyle,
+        playerBarTransparency: playerBarTransVal,
+        playerBarBlur: playerBarBlurVal,
+        playerBassGlow,
         miniTransparency: miniTransVal,
+        miniBlurSync,
         cardStyle: val('#theme-card-style', stored.cardStyle),
         headerStyle: val('#theme-header-style', stored.headerStyle || 'glass'),
         cardRadius,
+        controlRadius,
         glowEnabled: isGlow,
         glow: glowVal,
         glowColor: val('#theme-glow-color', stored.glowColor),
         shadowsEnabled: isShadows,
+        ambientMeshEnabled: isAmbientMesh,
         windowRadius: radiusVal,
         borderWidth: borderVal,
         bgEffect: val('#theme-bg-effect', stored.bgEffect),
@@ -2320,10 +2711,7 @@
     constructorInputs.forEach(input => {
       if (input.id === 'theme-save-name-input' || input.id === 'theme-import-input' || input.id === 'mini-bg-file-input') return;
       if (input.type === 'color' || input.type === 'range') {
-        input.addEventListener('input', () => {
-          if (input.id === 'theme-mini-blur-slider') input.dataset.touched = '1';
-          updateCustomThemeFromUI();
-        });
+        input.addEventListener('input', updateCustomThemeFromUI);
       } else if (input.type === 'checkbox' || input.tagName === 'SELECT') {
         input.addEventListener('change', updateCustomThemeFromUI);
       }
@@ -2822,36 +3210,102 @@
       });
     });
 
-    // Sync Mini Player Transparency toggle
-    const themeMiniTransSyncCheck = panel.querySelector('#theme-mini-trans-sync');
-    const themeMiniTransparencySlider = panel.querySelector('#theme-mini-transparency-slider');
-    if (themeMiniTransSyncCheck && themeMiniTransparencySlider) {
-      themeMiniTransSyncCheck.addEventListener('change', () => {
-        const miniRow = themeMiniTransparencySlider.closest?.('.studio-slider-row');
-        if (themeMiniTransSyncCheck.checked) {
-          if (miniRow) miniRow.classList.add('is-disabled');
-          const transSlider = panel.querySelector('#theme-transparency-slider');
-          if (transSlider) themeMiniTransparencySlider.value = transSlider.value;
+    // Sidebar Liquid Mode Segmented Buttons -> synced with #theme-sidebar-liquid-mode
+    panel.querySelectorAll('.studio-seg-btn[data-sidebar-liquid]').forEach(seg => {
+      seg.addEventListener('click', () => {
+        const mode = seg.dataset.sidebarLiquid;
+        const select = panel.querySelector('#theme-sidebar-liquid-mode');
+        if (select) select.value = mode;
+        panel.querySelectorAll('.studio-seg-btn[data-sidebar-liquid]').forEach(s => s.classList.toggle('active', s.dataset.sidebarLiquid === mode));
+        updateCustomThemeFromUI();
+      });
+    });
+
+    // Bottom Player Bar Style Segmented Buttons -> synced with #theme-player-bar-style
+    panel.querySelectorAll('.studio-seg-btn[data-player-bar-style]').forEach(seg => {
+      seg.addEventListener('click', () => {
+        const style = seg.dataset.playerBarStyle;
+        const select = panel.querySelector('#theme-player-bar-style');
+        if (select) select.value = style;
+        panel.querySelectorAll('.studio-seg-btn[data-player-bar-style]').forEach(s => s.classList.toggle('active', s.dataset.playerBarStyle === style));
+        updateCustomThemeFromUI();
+      });
+    });
+
+    // Concentric Corner Radius Quick Presets
+    panel.querySelectorAll('.studio-radius-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cardR = Number(btn.dataset.radiusCard);
+        const winR = Number(btn.dataset.radiusWin);
+        const ctrlR = Number(btn.dataset.radiusCtrl);
+        const cardEl = panel.querySelector('#theme-card-radius-slider');
+        const winEl = panel.querySelector('#theme-radius-slider');
+        const ctrlAutoEl = panel.querySelector('#theme-control-radius-auto');
+        const ctrlEl = panel.querySelector('#theme-control-radius-slider');
+        if (cardEl) cardEl.value = String(cardR);
+        if (winEl) winEl.value = String(winR);
+        if (ctrlAutoEl) ctrlAutoEl.checked = true;
+        if (ctrlEl) {
+          ctrlEl.value = String(ctrlR);
+          const row = ctrlEl.closest?.('.studio-slider-row');
+          if (row) row.classList.add('is-disabled');
+        }
+        updateCustomThemeFromUI();
+      });
+    });
+
+    // Helper for sync checkboxes controlling dependent slider rows
+    function bindSyncToggle(checkId, sliderId, sourceSliderId) {
+      const checkEl = panel.querySelector(checkId);
+      const sliderEl = panel.querySelector(sliderId);
+      if (!checkEl || !sliderEl) return;
+      checkEl.addEventListener('change', () => {
+        const row = sliderEl.closest?.('.studio-slider-row');
+        if (checkEl.checked) {
+          if (row) row.classList.add('is-disabled');
+          const src = sourceSliderId ? panel.querySelector(sourceSliderId) : null;
+          if (src) sliderEl.value = src.value;
         } else {
-          if (miniRow) miniRow.classList.remove('is-disabled');
+          if (row) row.classList.remove('is-disabled');
         }
         updateCustomThemeFromUI();
       });
     }
 
-    // Reset Theme to Default
+    bindSyncToggle('#theme-sidebar-trans-sync', '#theme-sidebar-transparency-slider', '#theme-transparency-slider');
+    bindSyncToggle('#theme-player-trans-sync', '#theme-player-transparency-slider', '#theme-transparency-slider');
+    bindSyncToggle('#theme-player-blur-sync', '#theme-player-blur-slider', '#theme-blur-slider');
+    bindSyncToggle('#theme-mini-trans-sync', '#theme-mini-transparency-slider', '#theme-transparency-slider');
+    bindSyncToggle('#theme-mini-blur-sync', '#theme-mini-blur-slider', '#theme-blur-slider');
+    bindSyncToggle('#theme-control-radius-auto', '#theme-control-radius-slider', null);
+
+    // Reset Theme to Active Preset (or default Apple Dark Glass)
     const themeResetBtn = panel.querySelector('#theme-reset-btn');
     if (themeResetBtn) {
       themeResetBtn.addEventListener('click', () => {
-        const defaultTheme = (window.GP && window.GP.Theme && window.GP.Theme.DEFAULT_CUSTOM_THEME) || window.DEFAULT_CUSTOM_THEME;
-        activateCustomMode();
-        if (window.GP && window.GP.Theme && typeof window.GP.Theme.commitCustomTheme === 'function') {
-          window.GP.Theme.commitCustomTheme(defaultTheme, { persist: true });
-        } else if (typeof window.commitCustomTheme === 'function') {
-          window.commitCustomTheme(defaultTheme, { persist: true });
+        const targetPreset = activeBasePreset || 'theme-dark-glass';
+        const resetTheme = (window.GP?.Theme?.getPresetTheme)
+          ? window.GP.Theme.getPresetTheme(targetPreset)
+          : ((window.GP && window.GP.Theme && window.GP.Theme.DEFAULT_CUSTOM_THEME) || window.DEFAULT_CUSTOM_THEME);
+        if (window.GP?.Theme?.applyTheme) {
+          window.GP.Theme.applyTheme(targetPreset);
+        } else if (typeof window.applyTheme === 'function') {
+          window.applyTheme(targetPreset);
         }
-        syncControlsFromTheme(defaultTheme);
-        showToast('Тема сброшена к стандартной.', 'info', 'Тема оформления');
+        if (window.GP?.Theme?.commitCustomTheme) {
+          window.GP.Theme.commitCustomTheme(resetTheme, { persist: true });
+        }
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('gp_theme', targetPreset);
+        }
+        btns.forEach(b => {
+          const isSel = b.dataset.theme === targetPreset;
+          b.classList.toggle('active', isSel);
+          b.setAttribute('aria-pressed', String(isSel));
+        });
+        setCustomControlsState(false, targetPreset);
+        syncControlsFromTheme(resetTheme);
+        showToast(`Настройки сброшены к пресету «${PRESET_LABELS[targetPreset] || 'Apple Dark Glass'}».`, 'info', 'Тема оформления');
       });
     }
 

@@ -36,7 +36,19 @@ const pairs = [
   ['js/components/track-card.js', 'www/js/components/track-card.js'],
   ['css/views/studio-redesign.css', 'www/css/views/studio-redesign.css'],
   ['css/base.css', 'www/css/base.css'],
+  ['css/variables.css', 'www/css/variables.css'],
   ['css/components/ui-polish.css', 'www/css/components/ui-polish.css'],
+  ['css/components/sidebar.css', 'www/css/components/sidebar.css'],
+  ['css/components/player-bar.css', 'www/css/components/player-bar.css'],
+  ['css/components/popovers-banners.css', 'www/css/components/popovers-banners.css'],
+  ['css/components/header.css', 'www/css/components/header.css'],
+  ['css/components/modals.css', 'www/css/components/modals.css'],
+  ['css/components/changelog.css', 'www/css/components/changelog.css'],
+  ['css/components/spotify-moods.css', 'www/css/components/spotify-moods.css'],
+  ['css/components/coherent-surfaces.css', 'www/css/components/coherent-surfaces.css'],
+  ['css/components/search-tabs.css', 'www/css/components/search-tabs.css'],
+  ['css/effects/theme-builder.css', 'www/css/effects/theme-builder.css'],
+  ['js/visualizer/ambient.js', 'www/js/visualizer/ambient.js'],
   ['js/audio/audio-engine.js', 'www/js/audio/audio-engine.js']
 ];
 

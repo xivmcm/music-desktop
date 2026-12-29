@@ -28,12 +28,14 @@
   width: 100%;
   max-width: 520px;
   max-height: 84vh;
-  background: var(--player-bg, rgba(20, 20, 25, 0.88));
-  backdrop-filter: var(--blur-value, blur(28px));
-  -webkit-backdrop-filter: var(--blur-value, blur(28px));
-  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.1));
-  border-radius: 20px;
-  box-shadow: var(--glass-shadow, 0 24px 64px rgba(0, 0, 0, 0.7)), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  background: var(--surface-elevated, rgba(20, 20, 25, 0.9));
+  background-image: var(--surface-sheen, none);
+  backdrop-filter: var(--glass-filter, var(--blur-value, blur(26px)));
+  -webkit-backdrop-filter: var(--glass-filter, var(--blur-value, blur(26px)));
+  border: var(--border-width, 1px) solid var(--card-border, rgba(255, 255, 255, 0.12));
+  border-top-color: var(--card-border-top, var(--card-border));
+  border-radius: var(--radius-card, 18px);
+  box-shadow: var(--glass-shadow, 0 24px 64px rgba(0, 0, 0, 0.7)), var(--glass-glow, none);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -114,7 +116,7 @@
 .changelog-section {
   background: var(--card-bg, rgba(255, 255, 255, 0.03));
   border: 1px solid var(--card-border, rgba(255, 255, 255, 0.06));
-  border-radius: 14px;
+  border-radius: var(--radius-control, 12px);
   padding: 12px 14px;
   display: flex;
   flex-direction: column;

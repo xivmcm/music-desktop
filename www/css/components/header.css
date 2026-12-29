@@ -66,18 +66,33 @@
 }
 
 .home-btn, .favorites-btn, .history-btn, .playlists-btn, .profile-btn, .settings-btn {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 20px;
-  color: var(--text-color);
-  padding: 8px 16px;
+  background: var(--control-bg, rgba(255, 255, 255, 0.06));
+  border: var(--border-width, 1px) solid var(--control-border, rgba(255, 255, 255, 0.12));
+  border-radius: var(--radius-control, 10px);
+  color: var(--header-text-color, var(--text-color));
+  padding: 8px 14px;
   display: flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
-  transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+  transition: all 0.24s cubic-bezier(0.25, 1, 0.5, 1);
+  -webkit-app-region: no-drag;
+}
+
+.friend-activity-toggle-btn {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--control-bg, rgba(255, 255, 255, 0.06));
+  border: var(--border-width, 1px) solid var(--control-border, var(--card-border));
+  border-radius: var(--radius-control, 10px);
+  color: var(--header-text-dim, var(--text-dim));
+  cursor: pointer;
+  transition: all 0.24s cubic-bezier(0.25, 1, 0.5, 1);
   -webkit-app-region: no-drag;
 }
 
@@ -126,13 +141,14 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  background: var(--card-bg, rgba(20, 20, 25, 0.95));
-  backdrop-filter: var(--blur-value, blur(24px));
-  -webkit-backdrop-filter: var(--blur-value, blur(24px));
-  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.12));
-  border-radius: var(--window-radius, 16px);
+  background: var(--surface-elevated, rgba(20, 20, 25, 0.94));
+  backdrop-filter: var(--glass-filter, var(--blur-value, blur(26px)));
+  -webkit-backdrop-filter: var(--glass-filter, var(--blur-value, blur(26px)));
+  border: var(--border-width, 1px) solid var(--card-border, rgba(255, 255, 255, 0.12));
+  border-top-color: var(--card-border-top, var(--card-border));
+  border-radius: var(--radius-card, 16px);
   min-width: 190px;
-  box-shadow: var(--card-shadow, 0 12px 40px rgba(0, 0, 0, 0.4));
+  box-shadow: var(--glass-shadow, 0 12px 40px rgba(0, 0, 0, 0.4)), var(--glass-glow, none);
   padding: 8px;
   z-index: 200;
   display: flex;

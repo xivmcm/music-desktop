@@ -59,7 +59,7 @@
 .carousel-banner-section {
   padding: 20px 22px;
   margin-bottom: 20px;
-  border-radius: 18px;
+  border-radius: calc(var(--radius-card, 16px) + 2px);
   background: var(--panel-bg);
   border-color: var(--card-border);
   box-shadow: 0 14px 42px rgba(0, 0, 0, 0.16), var(--glass-glow);
@@ -206,7 +206,7 @@
   flex-basis: 310px;
   width: 310px;
   padding: 10px;
-  border-radius: 13px;
+  border-radius: var(--radius-card, 16px);
   background: var(--card-bg);
   box-shadow: var(--glass-glow);
 }
@@ -342,29 +342,31 @@
   opacity: 0.58;
 }
 
-body.glass-style-glass :is(.track-card, .track-card-horizontal, .carousel-banner-section, .toast-notification, .local-library-header, .mini-player-block, .expanded-side-panel, .expanded-mode-switcher, .my-wave-card) {
-  backdrop-filter: var(--glass-filter) !important;
-  -webkit-backdrop-filter: var(--glass-filter) !important;
-  box-shadow: var(--card-shadow, 0 8px 32px 0 rgba(0, 0, 0, 0.2)), var(--glass-glow, none) !important;
+body.glass-style-glass :is(.track-card, .track-card-horizontal, .album-card-horizontal, .playlist-card, .mood-card, .carousel-banner-section, .toast-notification, .local-library-header, .mini-player-block, .expanded-side-panel, .expanded-mode-switcher, .my-wave-card, .new-releases-prompt, .studio-group, .search-box, .genre-chip-btn, .sources-pill-capsule, .friend-activity-panel, .modal-content, .changelog-modal, .gp-ctx-menu, .gp-sleep-popover, .gp-shortcuts-card) {
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  box-shadow: var(--card-shadow, 0 10px 32px rgba(0, 0, 0, 0.24)), var(--glass-glow, none);
 }
 
-body.glass-style-frosted :is(.track-card, .track-card-horizontal, .carousel-banner-section, .toast-notification, .local-library-header, .mini-player-block, .expanded-side-panel, .expanded-mode-switcher, .my-wave-card) {
-  backdrop-filter: var(--glass-filter, blur(35px) saturate(1.12)) !important;
-  -webkit-backdrop-filter: var(--glass-filter, blur(35px) saturate(1.12)) !important;
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.24), var(--glass-glow, none) !important;
+body.glass-style-frosted :is(.track-card, .track-card-horizontal, .album-card-horizontal, .playlist-card, .mood-card, .carousel-banner-section, .toast-notification, .local-library-header, .mini-player-block, .expanded-side-panel, .expanded-mode-switcher, .my-wave-card, .new-releases-prompt, .studio-group, .search-box, .genre-chip-btn, .sources-pill-capsule, .friend-activity-panel, .modal-content, .changelog-modal, .gp-ctx-menu, .gp-sleep-popover, .gp-shortcuts-card) {
+  backdrop-filter: var(--glass-filter, blur(34px) saturate(185%));
+  -webkit-backdrop-filter: var(--glass-filter, blur(34px) saturate(185%));
+  box-shadow: var(--card-shadow, 0 16px 42px rgba(0, 0, 0, 0.26)), var(--glass-glow, none);
 }
 
-body.glass-style-solid :is(.track-card, .track-card-horizontal, .carousel-banner-section, .toast-notification, .local-library-header, .mini-player-block, .expanded-side-panel, .expanded-mode-switcher, .my-wave-card),
-body.glass-style-material :is(.track-card, .track-card-horizontal, .carousel-banner-section, .toast-notification, .local-library-header, .mini-player-block, .expanded-side-panel, .expanded-mode-switcher, .my-wave-card) {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24) !important;
+body.glass-style-solid :is(.track-card, .track-card-horizontal, .album-card-horizontal, .playlist-card, .mood-card, .carousel-banner-section, .toast-notification, .local-library-header, .mini-player-block, .expanded-side-panel, .expanded-mode-switcher, .my-wave-card, .new-releases-prompt, .studio-group, .search-box, .genre-chip-btn, .sources-pill-capsule, .friend-activity-panel, .modal-content, .changelog-modal, .gp-ctx-menu, .gp-sleep-popover, .gp-shortcuts-card, .sidebar, .player-bar),
+body.glass-style-material :is(.track-card, .track-card-horizontal, .album-card-horizontal, .playlist-card, .mood-card, .carousel-banner-section, .toast-notification, .local-library-header, .mini-player-block, .expanded-side-panel, .expanded-mode-switcher, .my-wave-card, .new-releases-prompt, .studio-group, .search-box, .genre-chip-btn, .sources-pill-capsule, .friend-activity-panel, .modal-content, .changelog-modal, .gp-ctx-menu, .gp-sleep-popover, .gp-shortcuts-card, .sidebar, .player-bar) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-image: none;
+  box-shadow: var(--card-shadow, 0 8px 24px rgba(0, 0, 0, 0.24));
 }
 
-body.glass-style-flat :is(.track-card, .track-card-horizontal, .carousel-banner-section, .toast-notification, .local-library-header, .mini-player-block, .expanded-side-panel, .expanded-mode-switcher, .my-wave-card) {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  box-shadow: none !important;
+body.glass-style-flat :is(.track-card, .track-card-horizontal, .album-card-horizontal, .playlist-card, .mood-card, .carousel-banner-section, .toast-notification, .local-library-header, .mini-player-block, .expanded-side-panel, .expanded-mode-switcher, .my-wave-card, .new-releases-prompt, .studio-group, .search-box, .genre-chip-btn, .sources-pill-capsule, .friend-activity-panel, .modal-content, .changelog-modal, .gp-ctx-menu, .gp-sleep-popover, .gp-shortcuts-card, .sidebar, .player-bar) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-image: none;
+  box-shadow: none;
 }
 
 /* --- My Wave Banner Card --- */
@@ -376,12 +378,14 @@ body.glass-style-flat :is(.track-card, .track-card-horizontal, .carousel-banner-
   gap: 20px;
   padding: 20px 24px;
   margin-bottom: 24px;
-  border-radius: 18px;
+  border-radius: var(--radius-card, 16px);
   background: var(--card-bg, rgba(255, 255, 255, 0.05));
-  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.12));
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2), var(--glass-glow);
-  backdrop-filter: var(--glass-filter, blur(20px));
-  -webkit-backdrop-filter: var(--glass-filter, blur(20px));
+  background-image: var(--surface-sheen, none);
+  border: var(--border-width, 1px) solid var(--card-border, rgba(255, 255, 255, 0.12));
+  border-top-color: var(--card-border-top, var(--card-border));
+  box-shadow: var(--card-shadow, 0 10px 30px rgba(0, 0, 0, 0.2)), var(--glass-glow);
+  backdrop-filter: var(--glass-filter, blur(26px));
+  -webkit-backdrop-filter: var(--glass-filter, blur(26px));
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -580,9 +584,9 @@ html.gp-motion-off .my-wave-card.is-live .my-wave-icon-wrap .wave-bar {
   display: flex;
   flex-direction: column;
   padding: 12px;
-  border-radius: 14px;
+  border-radius: var(--radius-card, 16px);
   background: var(--card-bg, rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--card-border, rgba(255, 255, 255, 0.08));
+  border: var(--border-width, 1px) solid var(--card-border, rgba(255, 255, 255, 0.08));
   cursor: pointer;
   transition: transform 0.25s ease, background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
   user-select: none;

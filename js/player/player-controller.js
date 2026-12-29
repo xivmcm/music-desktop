@@ -602,6 +602,16 @@
   function setPlayState(isPlaying) {
     if (typeof document === 'undefined') return;
 
+    if (document.body && document.body.classList) {
+      if (typeof document.body.classList.toggle === 'function') {
+        document.body.classList.toggle('is-playing', Boolean(isPlaying));
+      } else if (isPlaying) {
+        document.body.classList.add('is-playing');
+      } else {
+        document.body.classList.remove('is-playing');
+      }
+    }
+
     const playIcon = document.getElementById('play-icon');
     const pauseIcon = document.getElementById('pause-icon');
     const miniPlayIcon = document.getElementById('mini-play-icon');
@@ -1452,39 +1462,41 @@
         const current = currentSeekOffset + player.currentTime;
         const duration = currentTrackDuration || player.duration || 0;
 
-        if (currentTimeText) currentTimeText.textContent = _formatTime(current);
+        if (!(typeof window !== 'undefined' && window.__gpIsCapsuleMode)) {
+          if (currentTimeText) currentTimeText.textContent = _formatTime(current);
 
-        if (duration > 0) {
-          const pct = Math.max(0, Math.min(100, (current / duration) * 100));
-          if (totalTimeText) totalTimeText.textContent = _formatTime(duration);
-          if (progressSlider) {
-            progressSlider.max = 100;
-            progressSlider.value = pct;
-            if (progressSlider.style && typeof progressSlider.style.setProperty === 'function') {
-              progressSlider.style.setProperty('--range-progress', `${pct}%`);
+          if (duration > 0) {
+            const pct = Math.max(0, Math.min(100, (current / duration) * 100));
+            if (totalTimeText) totalTimeText.textContent = _formatTime(duration);
+            if (progressSlider) {
+              progressSlider.max = 100;
+              progressSlider.value = pct;
+              if (progressSlider.style && typeof progressSlider.style.setProperty === 'function') {
+                progressSlider.style.setProperty('--range-progress', `${pct}%`);
+              }
             }
-          }
-          if (miniProgressBar) {
-            miniProgressBar.style.width = `${pct}%`;
-          }
-          const mobileProgressFill = document.getElementById('mobile-mini-progress-fill');
-          if (mobileProgressFill) {
-            mobileProgressFill.style.width = `${pct}%`;
-          }
-          if (miniProgressSlider && (!miniProgressSlider.matches || !miniProgressSlider.matches(':active'))) {
-            miniProgressSlider.value = pct;
-          }
-        } else {
-          if (progressSlider) {
-            progressSlider.value = 0;
-            if (progressSlider.style && typeof progressSlider.style.setProperty === 'function') {
-              progressSlider.style.setProperty('--range-progress', '0%');
+            if (miniProgressBar) {
+              miniProgressBar.style.width = `${pct}%`;
             }
+            const mobileProgressFill = document.getElementById('mobile-mini-progress-fill');
+            if (mobileProgressFill) {
+              mobileProgressFill.style.width = `${pct}%`;
+            }
+            if (miniProgressSlider && (!miniProgressSlider.matches || !miniProgressSlider.matches(':active'))) {
+              miniProgressSlider.value = pct;
+            }
+          } else {
+            if (progressSlider) {
+              progressSlider.value = 0;
+              if (progressSlider.style && typeof progressSlider.style.setProperty === 'function') {
+                progressSlider.style.setProperty('--range-progress', '0%');
+              }
+            }
+            if (miniProgressBar) miniProgressBar.style.width = '0%';
+            const mobileProgressFill = document.getElementById('mobile-mini-progress-fill');
+            if (mobileProgressFill) mobileProgressFill.style.width = '0%';
+            if (miniProgressSlider) miniProgressSlider.value = 0;
           }
-          if (miniProgressBar) miniProgressBar.style.width = '0%';
-          const mobileProgressFill = document.getElementById('mobile-mini-progress-fill');
-          if (mobileProgressFill) mobileProgressFill.style.width = '0%';
-          if (miniProgressSlider) miniProgressSlider.value = 0;
         }
 
         // Accurate playback time & play qualification tracker

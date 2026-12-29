@@ -95,6 +95,16 @@
   }
 
   function startAmbientParticles() {
+    if (typeof document !== 'undefined') {
+      if (
+        document.hidden ||
+        document.body?.classList?.contains('gp-gaming-eco') ||
+        document.body?.classList?.contains('mini-player-active') ||
+        document.documentElement?.classList?.contains('gp-motion-off')
+      ) {
+        return;
+      }
+    }
     if (!ambientCanvas) {
       initAmbientCanvas();
     }

@@ -3094,6 +3094,7 @@ function registerIpcHandlers() {
     const win = getEventWindow(event);
     if (!win) return;
     if (desktopPrefs.closeToTray && !isQuitting && win === mainWindow) {
+      sendToWindow(win, 'window-mode-changed', { mode: 'minimized', gamingEco: true });
       win.hide();
       return;
     }
@@ -4706,15 +4707,26 @@ function createWindow() {
     enforceMiniPlayerOnTop(window);
   };
   window.on('blur', reassertMiniPlayerOnTop);
+  window.on('minimize', () => {
+    sendToWindow(window, 'window-mode-changed', { mode: 'minimized', gamingEco: true });
+  });
   window.on('restore', () => {
     if (!isCapsuleActive && !isCapsuleTransitioning) {
       try { window.setOpacity(0); } catch (_) {}
       sendToWindow(window, 'window-reveal', { phase: 'entering' });
       animateWindowOpacityGlobal(window, 0, 1, 180);
+      if (!state.isMiniPlayer) {
+        sendToWindow(window, 'window-mode-changed', { mode: 'normal', gamingEco: false });
+      }
     }
     reassertMiniPlayerOnTop();
   });
-  window.on('show', reassertMiniPlayerOnTop);
+  window.on('show', () => {
+    reassertMiniPlayerOnTop();
+    if (!isCapsuleActive && !isCapsuleTransitioning && !state.isMiniPlayer) {
+      sendToWindow(window, 'window-mode-changed', { mode: 'normal', gamingEco: false });
+    }
+  });
   window.on('always-on-top-changed', (event, isAlwaysOnTop) => {
     if (!isAlwaysOnTop && state.isMiniPlayer && !isCapsuleActive && !isCapsuleTransitioning && window.isVisible()) {
       setImmediate(reassertMiniPlayerOnTop);
@@ -4729,6 +4741,7 @@ function createWindow() {
   window.on('close', (e) => {
     if (desktopPrefs.closeToTray && !isQuitting) {
       e.preventDefault();
+      sendToWindow(window, 'window-mode-changed', { mode: 'minimized', gamingEco: true });
       window.hide();
     }
   });

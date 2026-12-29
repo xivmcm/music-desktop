@@ -153,7 +153,7 @@ const themeCode = fs.readFileSync(path.join(__dirname, '../js/theme/theme-engine
 vm.runInNewContext(themeCode, sandbox);
 
 assert(sandbox.GP && sandbox.GP.Theme, 'GP.Theme namespace exists');
-assert(sandbox.DEFAULT_CUSTOM_THEME && sandbox.DEFAULT_CUSTOM_THEME.version === 2, 'DEFAULT_CUSTOM_THEME exists with version 2');
+assert(sandbox.DEFAULT_CUSTOM_THEME && sandbox.DEFAULT_CUSTOM_THEME.version === 3, 'DEFAULT_CUSTOM_THEME exists with version 3');
 assert(typeof sandbox.normalizeCustomTheme === 'function', 'normalizeCustomTheme function exists');
 assert(typeof sandbox.applyCustomTheme === 'function', 'applyCustomTheme function exists');
 assert(typeof sandbox.commitCustomTheme === 'function', 'commitCustomTheme function exists');
@@ -165,7 +165,7 @@ assert(typeof sandbox.extractDominantColor === 'function', 'extractDominantColor
 
 // 3. Test normalizeCustomTheme
 const normalizedDefault = sandbox.normalizeCustomTheme(null);
-assert(normalizedDefault.bgColor1 === '#1e1e24', 'normalizeCustomTheme handles null fallback');
+assert(normalizedDefault.bgColor1 === '#1a1d2b', 'normalizeCustomTheme handles null fallback');
 assert(normalizedDefault.cardStyle === 'glass', 'normalizeCustomTheme defaults cardStyle to glass');
 
 const customInput = {
@@ -257,6 +257,67 @@ assert(rootStyle.getPropertyValue('--bg-zoom') === '250', 'applyCustomTheme sets
 const lightHeartTheme = sandbox.normalizeCustomTheme({ bgColor1: '#f0f2f8', bgColor2: '#e2e8f0', textColor: '#141724' });
 sandbox.applyCustomTheme(lightHeartTheme);
 assert(rootStyle.getPropertyValue('--like-color') === '#be123c', 'Light theme sets deeper ruby --like-color (#be123c)');
+
+// 10. Verify v1.26.0 Theme Engine v3 features (presets, migration, wide alpha, sidebar, player bar, concentric radii, Liquid Glass tokens)
+const v2Sample = {
+  version: 2,
+  bgColor1: '#221133',
+  bgColor2: '#0b0612',
+  cardRadius: 20,
+  panelTransparency: 0.65
+};
+const migratedV3 = sandbox.GP.Theme.migrateThemeV2toV3(v2Sample);
+assert(migratedV3.version === 3, 'migrateThemeV2toV3 upgrades version to 3');
+assert(migratedV3.bgColor1 === '#221133' && migratedV3.cardRadius === 20, 'migrateThemeV2toV3 preserves user colors & cardRadius');
+assert(migratedV3.sidebarLiquidMode === 'organic', 'migrateThemeV2toV3 defaults sidebarLiquidMode to organic');
+assert(migratedV3.playerBarStyle === 'floating', 'migrateThemeV2toV3 defaults playerBarStyle to floating');
+assert(migratedV3.ambientMeshEnabled === true, 'migrateThemeV2toV3 defaults ambientMeshEnabled to true');
+
+const presets = sandbox.GP.Theme.BUILTIN_THEME_PRESETS;
+['theme-dark-glass', 'theme-frosted-midnight', 'theme-silver-matrix', 'theme-pink-white', 'theme-oled-minimal'].forEach((key) => {
+  assert(Boolean(presets && presets[key]), `BUILTIN_THEME_PRESETS contains ${key}`);
+});
+
+sandbox.applyTheme('theme-frosted-midnight');
+const activeCfg = sandbox.GP.Theme.getActiveThemeConfig();
+assert(activeCfg && activeCfg.basePreset === 'theme-frosted-midnight', 'getActiveThemeConfig returns active preset config');
+
+// Wide dynamic transparency range & sidebarTransparency override
+const mOpaque = sandbox.computeThemeSurfaceModel({ panelTransparency: 0, cardStyle: 'glass', glassEnabled: true });
+const mSheer = sandbox.computeThemeSurfaceModel({ panelTransparency: 1, cardStyle: 'glass', glassEnabled: true });
+assert((mOpaque.cardAlpha - mSheer.cardAlpha) >= 0.45, `Wide cardAlpha range (${mOpaque.cardAlpha} -> ${mSheer.cardAlpha})`);
+assert((mOpaque.sidebarAlpha - mSheer.sidebarAlpha) >= 0.45, `Wide sidebarAlpha range (${mOpaque.sidebarAlpha} -> ${mSheer.sidebarAlpha})`);
+const mCustomSidebar = sandbox.computeThemeSurfaceModel({ panelTransparency: 0, sidebarTransparency: 0.9, cardStyle: 'glass', glassEnabled: true });
+assert(mCustomSidebar.sidebarAlpha < mOpaque.sidebarAlpha, `sidebarTransparency override reduces sidebarAlpha (${mCustomSidebar.sidebarAlpha} < ${mOpaque.sidebarAlpha})`);
+
+// Body classes for playerBarStyle, sidebarLiquidMode, ambientMeshEnabled
+sandbox.applyCustomTheme({
+  playerBarStyle: 'docked',
+  sidebarLiquidMode: 'aura',
+  ambientMeshEnabled: true,
+  cardRadius: 20,
+  controlRadius: null,
+  blur: 26,
+  wallpaperBlur: 18,
+  miniBlurSync: false,
+  miniBlur: 10,
+  miniWallpaperBlur: 4
+});
+assert(bodyClassList.has('player-bar-docked'), 'playerBarStyle docked adds body.player-bar-docked');
+assert(bodyClassList.has('sidebar-liquid-aura'), 'sidebarLiquidMode aura adds body.sidebar-liquid-aura');
+assert(bodyClassList.has('ambient-mesh-on'), 'ambientMeshEnabled true adds body.ambient-mesh-on');
+assert(rootStyle.getPropertyValue('--radius-control') === '13px', 'Auto concentric --radius-control = Math.round(cardRadius * 0.65)');
+assert(rootStyle.getPropertyValue('--mini-wallpaper-blur') === '4px', 'miniWallpaperBlur sets --mini-wallpaper-blur independently');
+assert(rootStyle.getPropertyValue('--mini-glass-filter').includes('blur(10px)'), 'miniBlurSync false applies independent miniBlur to --mini-glass-filter');
+
+// Explicit controlRadius override & Liquid Glass optical CSS tokens
+sandbox.applyCustomTheme({ cardRadius: 20, controlRadius: 8, blur: 26, saturation: 175, cardStyle: 'glass', glassEnabled: true });
+assert(rootStyle.getPropertyValue('--radius-control') === '8px', 'Explicit controlRadius overrides concentric --radius-control');
+assert(rootStyle.getPropertyValue('--glass-filter').includes('saturate('), '--glass-filter includes saturate()');
+assert(rootStyle.getPropertyValue('--card-border-top').length > 0, '--card-border-top specular token emitted');
+assert(rootStyle.getPropertyValue('--sidebar-filter').length > 0, '--sidebar-filter token emitted');
+assert(rootStyle.getPropertyValue('--player-bar-filter').length > 0, '--player-bar-filter token emitted');
+assert(rootStyle.getPropertyValue('--surface-sheen').length > 0, '--surface-sheen token emitted');
 
 console.log('\n----------------------------------------------------');
 console.log(`TEST RESULTS: ${passCount} / ${passCount + failCount} PASSED`);

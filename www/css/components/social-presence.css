@@ -1,10 +1,11 @@
 /* Friend Activity Panel */
 .friend-activity-panel {
   width: 250px;
-  background: var(--player-bg);
-  backdrop-filter: var(--blur-value);
-  -webkit-backdrop-filter: var(--blur-value);
-  border-left: 1px solid var(--card-border);
+  background: var(--sidebar-bg, var(--player-bg));
+  background-image: var(--surface-sheen, none);
+  backdrop-filter: var(--sidebar-filter, var(--glass-filter, var(--blur-value)));
+  -webkit-backdrop-filter: var(--sidebar-filter, var(--glass-filter, var(--blur-value)));
+  border-left: var(--border-width, 1px) solid var(--card-border);
   display: flex;
   flex-direction: column;
   transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
@@ -12,6 +13,8 @@
   flex-shrink: 0;
   box-shadow: var(--glass-shadow);
   height: 100%;
+  --text-color: var(--sidebar-text-color, var(--surface-text-color));
+  --text-dim: var(--sidebar-text-dim, var(--surface-text-dim));
 }
 
 .friend-activity-panel.hidden {
